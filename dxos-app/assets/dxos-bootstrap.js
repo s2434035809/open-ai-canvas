@@ -461,7 +461,12 @@
         || parsed.host === location.host
         || parsed.hostname === '127.0.0.1'
         || parsed.hostname === 'localhost';
-      return local ? parsed.pathname + parsed.search : '';
+      if (!local) return '';
+      var outPath = parsed.pathname + parsed.search;
+      if (parsed.pathname.indexOf('/api/dxos-doll/') === 0 && outPath.indexOf('_cors=') === -1) {
+        outPath += (parsed.search ? '&' : '?') + '_cors=2';
+      }
+      return outPath;
     }
     // 应用自身挂在 /api/developer-runtime/<token>/ 下，但构建产物按“站点根目录”写地址，
     // 于是 /short-drama-styles/x.jpg 会落到宿主源 404（页面里的灵感图、风格图全空）。
@@ -521,6 +526,14 @@
       if (parsed.pathname.indexOf(appRuntimePrefix) === 0) return '';
       return parsed.origin + appRuntimePrefix + parsed.pathname.slice(runtimeMarker.length) + parsed.search + parsed.hash;
     }
+    function ensureAnonymousCrossOrigin(element) {
+      if (!element || typeof element.getAttribute !== 'function') return;
+      var tag = String(element.tagName || '').toUpperCase();
+      if (tag !== 'VIDEO' && tag !== 'IMG' && tag !== 'AUDIO') return;
+      if (!element.getAttribute('crossorigin')) {
+        try { element.crossOrigin = 'anonymous'; } catch (_) {}
+      }
+    }
     function applyMediaURL(element, key, value, assign) {
       var path = backendMediaPath(value);
       if (!path) {
@@ -529,11 +542,13 @@
         assign(fixed || value);
         return;
       }
+      ensureAnonymousCrossOrigin(element);
       setLogical(element, key, value);
       if (backendOrigin) { assign(backendOrigin + path); return; }
       probeBackendOrigin().then(function (origin) {
         // 探测期间组件可能已经换了地址，过期的回调不能再覆盖。
         if (getLogical(element, key) !== value) return;
+        ensureAnonymousCrossOrigin(element);
         assign(origin ? origin + path : value);
       });
     }
@@ -553,7 +568,7 @@
         set: function (value) {
           var element = this;
           var text = String(value == null ? '' : value);
-          if (backendOrigin && text.indexOf(backendOrigin + '/api/') === 0) { nativeSet.call(element, value); return; }
+          if (backendOrigin && text.indexOf(backendOrigin + '/api/') === 0) { ensureAnonymousCrossOrigin(element); nativeSet.call(element, value); return; }
           applyMediaURL(element, prop, value, function (next) { nativeSet.call(element, next); });
         }
       });
@@ -570,7 +585,7 @@
         if (key !== 'src' && key !== 'poster') return nativeSetAttribute.call(this, name, value);
         var element = this;
         var text = String(value == null ? '' : value);
-        if (backendOrigin && text.indexOf(backendOrigin + '/api/') === 0) return nativeSetAttribute.call(element, name, value);
+        if (backendOrigin && text.indexOf(backendOrigin + '/api/') === 0) { ensureAnonymousCrossOrigin(element); return nativeSetAttribute.call(element, name, value); }
         var path = backendMediaPath(text);
         if (!path) {
           var fixed = appStaticValue(text);
@@ -578,10 +593,12 @@
           setLogical(element, key, text);
           return nativeSetAttribute.call(element, name, fixed);
         }
+        ensureAnonymousCrossOrigin(element);
         setLogical(element, key, text);
         if (backendOrigin) return nativeSetAttribute.call(element, name, backendOrigin + path);
         probeBackendOrigin().then(function (origin) {
           if (getLogical(element, key) !== text) return;
+          ensureAnonymousCrossOrigin(element);
           nativeSetAttribute.call(element, name, origin ? origin + path : text);
         });
         return undefined;

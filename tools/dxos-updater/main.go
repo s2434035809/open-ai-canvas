@@ -29,7 +29,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	token := strings.TrimSpace(os.Getenv("UPDATER_TOKEN"))
+	token := resolveToken()
 	manager, err := newDXOSManager()
 	if err != nil {
 		return err
@@ -93,6 +93,31 @@ func removeStaleSocket(path string) {
 		return
 	}
 	_ = os.Remove(path)
+}
+
+// resolveToken 优先读 UPDATER_TOKEN，其次读 UPDATER_TOKEN_FILE。
+// launchd 的 plist 里不适合写密钥，所以常驻场景把 token 落在 0600 文件里。
+func resolveToken() string {
+	if token := strings.TrimSpace(os.Getenv("UPDATER_TOKEN")); token != "" {
+		return token
+	}
+	path := strings.TrimSpace(os.Getenv("UPDATER_TOKEN_FILE"))
+	if path == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			path = filepath.Join(home, ".yingce", "dxos-updater-token")
+		}
+	}
+	if path == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("读取 UPDATER_TOKEN_FILE 失败：%v", err)
+		}
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 func defaultSocketPath() string {

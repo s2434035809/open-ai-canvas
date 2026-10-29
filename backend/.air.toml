@@ -5,9 +5,14 @@ tmp_dir = "/tmp/open-ai-canvas-air"
 bin = "/tmp/open-ai-canvas-air/server"
 cmd = "go build -o /tmp/open-ai-canvas-air/server ./cmd/server"
 delay = 800
-exclude_dir = ["data", "tmp", "vendor"]
+exclude_dir = ["data", "tmp", "vendor", "node_modules"]
 exclude_regex = ["_test\\.go"]
 include_ext = ["go", "mod", "sum"]
+# macOS 上宿主机仓库是 Docker bind mount，宿主机里的 checkout/patch 不会产生
+# 容器内的 fsnotify 事件，air 就一直用旧二进制跑（曾表现为「代码已更新、health
+# 里的 commit 没变」）。改成轮询，代价是每秒一次 stat，换来宿主机改动必然生效。
+poll = true
+poll_interval = 1000
 kill_delay = "500ms"
 send_interrupt = true
 stop_on_error = true

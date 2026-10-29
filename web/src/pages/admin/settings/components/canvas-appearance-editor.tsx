@@ -31,6 +31,7 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
     const [bundleLoading, setBundleLoading] = useState(false);
     const [bundleError, setBundleError] = useState("");
     const [selectedAvatarState, setSelectedAvatarState] = useState<AgentAvatarState>("idle");
+    const [previewBundleFailed, setPreviewBundleFailed] = useState(false);
     const url = value.live2dResourceId ? live2DModelURL(value.live2dResourceId, value.live2dEntry, true) : "";
     const bundleID = value.avatarBundleResourceId;
     const bundleManifestURL = bundleID ? agentAvatarBundleFileURL(bundleID, "avatar.json", true) : "/doll/avatar.json";
@@ -38,6 +39,7 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
     const previewFile = bundleManifest?.clips[previewClip] || "";
     const previewBundleURL = previewFile ? (bundleID ? agentAvatarBundleFileURL(bundleID, previewFile, true) : `/doll/${encodeURIComponent(previewFile)}`) : "";
     const change = (patch: Partial<CanvasAppearance>) => onChange({ ...value, ...patch });
+    useEffect(() => setPreviewBundleFailed(false), [previewBundleURL]);
     useEffect(() => {
         if (value.avatarType !== "bundle") return;
         const controller = new AbortController();
@@ -290,7 +292,7 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
                                 setError(reason);
                             }}
                         />
-                    ) : value.avatarType === "bundle" && previewBundleURL && bundleManifest ? (
+                    ) : value.avatarType === "bundle" && previewBundleURL && bundleManifest && !previewBundleFailed ? (
                         <div
                             className="relative mx-auto overflow-hidden"
                             style={{
@@ -298,7 +300,12 @@ export function CanvasAppearanceEditor({ value, onChange, disabled, onUploading 
                                 height: Math.round(bundleManifest.height * Math.min(1, 220 / Math.max(bundleManifest.width, bundleManifest.height))),
                             }}
                         >
-                            <AgentAvatarVideo src={previewBundleURL} loop={!["completed", "failed"].includes(selectedAvatarState)} />
+                            <AgentAvatarVideo
+                                key={previewBundleURL}
+                                src={previewBundleURL}
+                                loop={!["completed", "failed"].includes(selectedAvatarState)}
+                                onError={() => setPreviewBundleFailed(true)}
+                            />
                         </div>
                     ) : (
                         <FluidOrb size={60} color="#7164f6" />

@@ -4,14 +4,24 @@
 依赖：本机 Go 1.25+ 与 Xcode 命令行工具（sqlite3 驱动走 cgo，必须有 clang）。
 仓库里已有完整的 Go 模块缓存（.local/cache/go-mod），模块齐全时无需联网。
 """
-import argparse, datetime, os, shutil, subprocess, sys
+import argparse, datetime, hashlib, json, os, shutil, subprocess, sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent
 REPO = Path(os.environ.get("YINGCE_SOURCE_ROOT") or APP.parent)
 DEFAULT_OUTPUT = APP / "backend-bin" / "yingce-backend"
+BUILD_INFO_SUFFIX = ".build.json"
 MODCACHE = REPO / ".local" / "cache" / "go-mod"
 BUILDCACHE = REPO / ".local" / "cache" / "go-build"
+
+
+def build_info_path(output):
+    """编译产物旁的构建指纹：记录这份二进制到底是用哪个提交编出来的。
+
+    二进制本身只带版本号和提交号，没法在打包阶段可靠反查来源；没有 sidecar 时
+    打包只能盲信调用方，历史上就是这么把旧后端混进新包里的。
+    """
+    return output.with_name(output.name + BUILD_INFO_SUFFIX)
 
 def find_go():
     candidates = [
@@ -88,7 +98,15 @@ def main():
         subprocess.run(command, cwd=REPO / "backend", env=env, check=True)
         output.chmod(0o755)
         print(f"  {name}: {output.stat().st_size / 1048576:.1f} MB")
+    digest = hashlib.sha256(targets[0][2].read_bytes()).hexdigest()
+    build_info_path(targets[0][2]).write_text(json.dumps({
+        "version": version,
+        "commit": commit,
+        "buildTime": build_time,
+        "sha256": digest,
+    }, indent=2) + "\n", encoding="utf-8")
     print(f"\n版本 {version}，提交 {commit}")
+    print(f"后端指纹：{build_info_path(targets[0][2])}")
     print(f"下一步：python3 dxos-app/build.py --backend bundled --backend-bin {targets[0][2]}")
 
 if __name__ == "__main__": main()

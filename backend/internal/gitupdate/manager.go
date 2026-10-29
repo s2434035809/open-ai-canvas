@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -153,8 +154,18 @@ func (m *Manager) Check(ctx context.Context) (Status, error) {
 		return m.snapshotLocked(), nil
 	}
 
-	// 工作区有未提交改动时只告警不阻断：合并由 git 自己判断是否冲突，
-	// 任何冲突都会在下面的预演里被判为阻塞。
+	// 工作区有未提交改动时必须单独判定：预演在干净 worktree 中进行，
+	// 看不到这些改动；而真实合并在主工作区执行，git 会拒绝覆盖同文件改动。
+	if blocked, detail := m.dirtyConflictsWithUpstream(ctx); blocked {
+		m.status.Mergeable = false
+		m.status.Checks = append(m.status.Checks, Check{
+			Key: "working-tree", Label: "工作区改动", Status: "failed", Blocking: true, Detail: detail,
+		})
+		m.status.Phase = PhaseBlocked
+		m.status.FinishedAt = ptrTime(time.Now())
+		m.logf(PhaseBlocked, "未提交改动会被上游覆盖，未改动 %s", m.config.Branch)
+		return m.snapshotLocked(), nil
+	}
 	m.status.Checks = append(m.status.Checks, dirtyCheck(m.status.Dirty))
 
 	m.logf(PhaseChecking, "在临时 worktree 中预演合并")
@@ -227,12 +238,32 @@ func (m *Manager) Apply(ctx context.Context) (Status, error) {
 		return m.snapshotLocked(), errors.New("上游已变化，请重新检查")
 	}
 
+	// 检查到确认之间工作区可能已被改动：这里再挡一次，避免带着会被覆盖的
+	// 未提交改动进入 merge，从而把「可合并」变成一次注定失败的操作。
+	m.logf(PhaseMerging, "复核工作区未提交改动")
+	if err := m.loadLocalState(ctx); err != nil {
+		m.fail(PhaseMerging, err)
+		return m.snapshotLocked(), err
+	}
+	if blocked, detail := m.dirtyConflictsWithUpstream(ctx); blocked {
+		m.fail(PhaseMerging, errors.New(detail))
+		return m.snapshotLocked(), errors.New(detail)
+	}
+
 	m.logf(PhaseMerging, "合并 %s 到 %s", m.config.UpstreamRef, m.config.Branch)
 	if _, err := m.git.run(ctx, m.config.RepoDir, "merge", "--no-edit", m.config.UpstreamRef); err != nil {
-		// 兜底：并发或状态漂移导致真实合并失败时，立即 abort 恢复工作区。
+		// 保留冲突文件与原始错误：先收集再 abort，否则诊断信息会被清掉。
+		// 冲突文件用 -z 读取，避免中文/空格路径被按行裁剪截断。
+		conflicts, _ := m.git.run(context.Background(), m.config.RepoDir, "diff", "--name-only", "--diff-filter=U", "-z")
+		m.status.Merge.ConflictFiles = splitNul(conflicts)
 		_, _ = m.git.run(context.Background(), m.config.RepoDir, "merge", "--abort")
-		m.fail(PhaseMerging, fmt.Errorf("合并失败，已恢复工作区：%w", err))
-		return m.snapshotLocked(), err
+		detail := strings.TrimSpace(err.Error())
+		if len(m.status.Merge.ConflictFiles) > 0 {
+			detail = fmt.Sprintf("以下文件冲突：%s", strings.Join(m.status.Merge.ConflictFiles, "、"))
+		}
+		m.status.Mergeable = false
+		m.fail(PhaseMerging, fmt.Errorf("合并失败，已恢复工作区：%s", detail))
+		return m.snapshotLocked(), errors.New(detail)
 	}
 
 	m.status.Mergeable = true
@@ -273,6 +304,16 @@ func (m *Manager) loadLocalState(ctx context.Context) error {
 	}
 	m.status.Checks = append(m.status.Checks, Check{Key: "branch", Label: "当前分支", Status: "passed", Detail: m.status.Branch})
 
+	// 上一次合并没有收尾（冲突没解完、或 merge 被中断）时，git 会拒绝任何新的
+	// 合并（unmerged files）。这种状态下预演仍可能通过，必须在这里直接点明，
+	// 否则页面只会反复报「合并失败」，用户无从判断要先收尾。
+	if inProgress, detail := m.mergeInProgress(ctx); inProgress {
+		m.status.Checks = append(m.status.Checks, Check{
+			Key: "merge-state", Label: "未完成的合并", Status: "failed", Blocking: true, Detail: detail,
+		})
+		return errors.New(detail)
+	}
+
 	head, err := m.git.run(ctx, m.config.RepoDir, "rev-parse", "--short", "HEAD")
 	if err != nil {
 		return fmt.Errorf("读取当前提交失败：%w", err)
@@ -291,6 +332,122 @@ func (m *Manager) loadLocalState(ctx context.Context) error {
 	}
 	m.status.Untracked = parseLines(untracked)
 	return nil
+}
+
+// isFullCommitID 校验 rev-parse 输出确实是完整提交哈希。
+// 只认 40 位（SHA-1）或 64 位（SHA-256）十六进制，避免把空输出或
+// 分支名之类的非提交结果误当成「合并进行中」。
+func isFullCommitID(raw string) bool {
+	value := strings.TrimSpace(raw)
+	if len(value) != 40 && len(value) != 64 {
+		return false
+	}
+	for _, r := range value {
+		switch {
+		case r >= '0' && r <= '9':
+		case r >= 'a' && r <= 'f':
+		case r >= 'A' && r <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// mergeInProgress 判断仓库是否停在一次未完成的合并里。
+//
+// 只有 MERGE_HEAD 存在才算；单纯有未提交改动属于正常工作区，由 dirty 检查处理。
+// 用 rev-parse -q --verify 而非直接读文件：仓库可能不是普通 .git 目录
+// （worktree / submodule），交给 git 自己解析路径才不会误判。
+func (m *Manager) mergeInProgress(ctx context.Context) (bool, string) {
+	head, err := m.git.run(ctx, m.config.RepoDir, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	if err != nil || !isFullCommitID(head) {
+		return false, ""
+	}
+	unmerged, _ := m.git.run(ctx, m.config.RepoDir, "diff", "--name-only", "--diff-filter=U", "-z")
+	files := splitNul(unmerged)
+	detail := "仓库停在上一次未完成的合并中，git 会拒绝新的合并。请先解决冲突后提交，或执行 git merge --abort 放弃该次合并。"
+	if len(files) > 0 {
+		detail = fmt.Sprintf("仓库停在上一次未完成的合并中（未解决：%s），git 会拒绝新的合并。请先解决冲突后提交，或执行 git merge --abort 放弃该次合并。",
+			strings.Join(files, "、"))
+	}
+	return true, detail
+}
+
+// dirtyConflictsWithUpstream 判断未提交改动是否会被上游覆盖。
+//
+// previewMerge 在独立 worktree 上运行，看不到主工作区的未提交改动，因此预演
+// 通过并不代表真实合并能成功：git 在合并时若发现某文件的本地改动或未跟踪文件
+// 会被上游写入覆盖，会直接中止（Your local changes ... would be overwritten）。
+// 这里提前用「本地待处理路径 ∩ 上游相对 merge-base 改动的文件」给出确定结论，
+// 让阻塞原因在检查阶段就可见，而不是等到 Apply 才失败。
+func (m *Manager) dirtyConflictsWithUpstream(ctx context.Context) (bool, string) {
+	pending := m.pendingLocalPaths(ctx)
+	if len(pending) == 0 {
+		return false, ""
+	}
+	raw, err := m.git.run(ctx, m.config.RepoDir, "diff", "--name-only", "-z", "HEAD..."+m.config.UpstreamRef)
+	if err != nil {
+		// 无法判定时不阻断预演：交给真实 merge 兜底，但不谎报为安全。
+		return false, ""
+	}
+	incoming := map[string]struct{}{}
+	for _, path := range splitNul(raw) {
+		incoming[path] = struct{}{}
+	}
+	var hit []string
+	for _, path := range pending {
+		if _, ok := incoming[path]; ok {
+			hit = append(hit, path)
+		}
+	}
+	if len(hit) == 0 {
+		return false, ""
+	}
+	return true, fmt.Sprintf(
+		"以下 %d 个文件有未提交改动或未跟踪文件，且上游本次也会修改它们，合并会拒绝覆盖：%s。请先提交或移走这些改动。",
+		len(hit), strings.Join(hit, "、"))
+}
+
+// pendingLocalPaths 汇总会被 merge 视为「本地改动」的路径：工作区改动、
+// 已暂存改动、以及未跟踪文件。三者都可能让 merge 拒绝写入。
+//
+// 使用 -z 而非按行解析：git 会对含中文/空格/引号的路径加引号，
+// 按行裁剪会截错文件名（本仓库存在中文目录）。
+func (m *Manager) pendingLocalPaths(ctx context.Context) []string {
+	seen := map[string]struct{}{}
+	paths := []string{}
+	commands := [][]string{
+		{"diff", "--name-only", "-z"},
+		{"diff", "--cached", "--name-only", "-z"},
+		{"ls-files", "--others", "--exclude-standard", "-z"},
+	}
+	for _, args := range commands {
+		raw, err := m.git.run(ctx, m.config.RepoDir, args...)
+		if err != nil {
+			continue
+		}
+		for _, path := range splitNul(raw) {
+			if _, ok := seen[path]; ok {
+				continue
+			}
+			seen[path] = struct{}{}
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// splitNul 解析 git -z 输出：以 NUL 分隔，路径原样保留，不做裁剪。
+func splitNul(raw string) []string {
+	paths := []string{}
+	for _, part := range strings.Split(raw, "\x00") {
+		if part != "" {
+			paths = append(paths, part)
+		}
+	}
+	return paths
 }
 
 func (m *Manager) fetch(ctx context.Context) error {
@@ -360,8 +517,8 @@ func (m *Manager) previewMerge(ctx context.Context) (string, string, error) {
 		return "", "", fmt.Errorf("创建预演 worktree 失败：%w", err)
 	}
 	if _, err := m.git.run(ctx, preview, "merge", "--no-edit", m.config.UpstreamRef); err != nil {
-		conflicts, _ := m.git.run(ctx, preview, "diff", "--name-only", "--diff-filter=U")
-		m.status.Merge.ConflictFiles = parseLines(conflicts)
+		conflicts, _ := m.git.run(ctx, preview, "diff", "--name-only", "--diff-filter=U", "-z")
+		m.status.Merge.ConflictFiles = splitNul(conflicts)
 		if len(m.status.Merge.ConflictFiles) == 0 {
 			// 非冲突型失败（例如本地改动会被覆盖）也归为阻塞，附带原始错误。
 			m.status.Merge.ConflictFiles = []string{strings.TrimSpace(err.Error())}

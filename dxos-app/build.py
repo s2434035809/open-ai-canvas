@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Package the current web/dist as a DX OS native-window application."""
-import argparse, json, os, posixpath, re, shutil, subprocess, tempfile, time, zipfile
+import argparse, hashlib, json, os, posixpath, re, shutil, subprocess, tempfile, time, zipfile
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent
@@ -28,6 +28,13 @@ MAX_ENTRIES = 2048
 THUMBS_DIR_NAME = "inspiration-thumbs"
 THUMBS_ZIP_NAME = "inspiration-thumbs.zip"
 THUMBS_API_PREFIX = "/api/dxos-thumbs/"
+# 默认 Agent 形象（doll/avatar.json + 12 个 mascot mp4）同样被宿主后缀校验挡住：
+# 直接展开时 copy_dist_without_host_unsupported_assets 会把 mp4 全部丢掉，DX OS 里
+# 形象只剩静止回退球，而其他端口跑完整 dist 一切正常。这里按缩略图的办法收进 ZIP，
+# 由连接器以 /api/dxos-doll/<文件名> 提供，并支持 Range（<video> 会按段请求）。
+DOLL_DIR_NAME = "doll"
+DOLL_ZIP_NAME = "doll-media.zip"
+DOLL_API_PREFIX = "/api/dxos-doll/"
 def default_backend_bin():
     # 优先使用 build-backend.py 编译出的当前版本后端；缺失时才回退到仓库里的历史二进制。
     compiled = APP / "backend-bin" / "yingce-backend"
@@ -41,6 +48,7 @@ DEFAULT_BACKEND_URL = "http://127.0.0.1:3003"
 BACKEND_PORT = 1724
 BOOTSTRAP_PORT_TOKEN = "__YINGCE_BACKEND_PORT__"
 PAYMENT_PLUGIN_KEYWORDS = ("payment", "alipay", "wechat", "xunhupay", "zhifufm", "epay")
+BUILD_INFO_SUFFIX = ".build.json"
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=REPO, text=True).strip()
@@ -170,6 +178,49 @@ def rewrite_inspiration_thumbs_refs(root):
         replaced += 1
     return replaced
 
+def stage_doll_media(root):
+    """把默认 Agent 形象的 avatar.json 和 mp4 收进 mcp/doll-media.zip。
+
+    mp4 是宿主禁止展开的后缀，留在文件树里会被 validate 直接拒绝；收进 mcp/ 的
+    STORED ZIP 后连接器可以按中央目录偏移切片返回，并支持 Range 拖动播放。
+    源目录必须取原始 dist：此时代码树里的 doll/ 已经只剩 avatar.json 了。
+    """
+    source = DIST / DOLL_DIR_NAME
+    if not source.is_dir():
+        return 0
+    target = root / "mcp" / DOLL_ZIP_NAME
+    staged = 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
+        for path in sorted(source.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(source).as_posix())
+                staged += 1
+    shutil.rmtree(root / DOLL_DIR_NAME, ignore_errors=True)
+    return staged
+
+def rewrite_doll_refs(root):
+    """把前端硬编码的 /doll/ 引用改成连接器媒体前缀，并为绿幕抠图 video 补齐 crossOrigin。"""
+    replaced = 0
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in {".json", ".js", ".css", ".html"}:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        updated = text
+        if "/" + DOLL_DIR_NAME + "/" in updated:
+            updated = updated.replace("/" + DOLL_DIR_NAME + "/", DOLL_API_PREFIX)
+        if 'className:`canvas-agent-video-source`' in updated and 'crossOrigin:`anonymous`' not in updated:
+            updated = updated.replace('ref:i,src:e,autoPlay:!0', 'ref:i,crossOrigin:`anonymous`,src:e,autoPlay:!0')
+        if 'className:"canvas-agent-video-source"' in updated and 'crossOrigin:"anonymous",className:"canvas-agent-video-source"' not in updated:
+            updated = updated.replace('className:"canvas-agent-video-source"', 'crossOrigin:"anonymous",className:"canvas-agent-video-source"')
+        if updated != text:
+            path.write_text(updated, encoding="utf-8")
+            replaced += 1
+    return replaced
+
 def mcp_manifest(mode, backend_url):
     # 两种模式都写显式 YINGCE_BACKEND_MODE：DX OS 升级时会沿用上一版 env 里用户没改过的键，
     # 只靠「有没有 YINGCE_BACKEND_URL」判断会让历史 external 地址劫持新的 bundled 包。
@@ -189,12 +240,56 @@ def mcp_manifest(mode, backend_url):
         },
     }
 
-def stage_bundled_backend(root, binary, with_payment_plugins):
+def verify_backend_build(binary, expected_commit):
+    """确认这份后端二进制确实由 expected_commit 编译。
+
+    只用文件 mtime 或调用方说法都不够：rebuild.py 历史上默认复用
+    dxos-app/backend-bin/yingce-backend，于是新前端配上了旧后端，包内元数据
+    却写着新提交。这里以 build-backend.py 写出的 sidecar 为准，并复核 sha256。
+    """
+    info_path = binary.with_name(binary.name + BUILD_INFO_SUFFIX)
+    if not info_path.is_file():
+        raise SystemExit(
+            f"后端缺少构建指纹：{info_path}\n"
+            "该二进制来源不明，无法证明与目标提交一致。请先用 build-backend.py 重新编译：\n"
+            f"  python3 dxos-app/build-backend.py --output {binary} --commit {expected_commit}"
+        )
+    try:
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"后端指纹无法解析：{info_path}（{error}）")
+    commit = str(info.get("commit", "")).strip()
+    if commit != expected_commit:
+        raise SystemExit(
+            f"后端与前端不是同一个提交：后端 {commit or '未知'}，包内 {expected_commit}\n"
+            f"后端文件：{binary}\n指纹文件：{info_path}\n"
+            "继续打包会产出前后端版本错位的混合包。请按目标提交重新编译后端。"
+        )
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    recorded = str(info.get("sha256", "")).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", recorded):
+        raise SystemExit(
+            f"后端指纹缺少有效 sha256：{info_path}\n"
+            "没有哈希就无法证明这份二进制没被替换过，请重新编译后端。"
+        )
+    if recorded != digest:
+        raise SystemExit(
+            f"后端文件与指纹不一致：{binary}\n"
+            f"指纹记录 {recorded}，实际 {digest}\n"
+            "二进制可能被替换或改写，请重新编译后端。"
+        )
+    return info
+
+def stage_bundled_backend(root, binary, with_payment_plugins, expected_commit):
     if not binary.is_file():
         raise SystemExit(f"找不到后端二进制：{binary}\n先运行 python3 dxos-app/build-backend.py 或传入 --backend-bin")
+    build_info = verify_backend_build(binary, expected_commit)
     staged_binary = root / "mcp" / "yingce-backend.exe"
     shutil.copy2(binary, staged_binary)
     staged_binary.chmod(0o755)
+    # 同一份指纹随包分发：安装后或事后解包都能核对后端版本，不必只信 dxos-build-source.json。
+    (root / "mcp" / ("yingce-backend.exe" + BUILD_INFO_SUFFIX)).write_text(
+        json.dumps(build_info, indent=2) + "\n", encoding="utf-8")
     plugin_source = SOURCE_ROOT / "plugin-packages"
     plugin_target = root / "mcp" / "plugins"
     plugin_target.mkdir(parents=True, exist_ok=True)
@@ -291,11 +386,14 @@ def main():
         shutil.copytree(APP / "mcp", root / "mcp")
         staged_thumbs = stage_inspiration_thumbs(root)
         rewrite_inspiration_thumbs_refs(root)
+        staged_doll = stage_doll_media(root)
+        rewrite_doll_refs(root)
         shutil.copy2(APP / "agent.tools.json", root / "agent.tools.json")
         (root / "mcp" / "mcp.json").write_text(json.dumps(mcp_manifest(args.backend, args.backend_url), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         staged_plugins = staged_backend_bytes = staged_runtime = 0
         if args.backend == "bundled":
-            staged_plugins, staged_backend_bytes = stage_bundled_backend(root, args.backend_bin.resolve(), args.with_payment_plugins)
+            staged_plugins, staged_backend_bytes = stage_bundled_backend(
+                root, args.backend_bin.resolve(), args.with_payment_plugins, commit)
             staged_runtime = stage_agent_runtime(root)
         info = manifest(version, build, args.channel, args.backend)
         (root / "dx-app.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -318,5 +416,7 @@ def main():
         print(f"agent runtime: {staged_runtime / 1048576:.1f} MB")
     if staged_thumbs:
         print(f"inspiration thumbs packed into mcp/{THUMBS_ZIP_NAME}: {staged_thumbs}")
+    if staged_doll:
+        print(f"agent avatar media packed into mcp/{DOLL_ZIP_NAME}: {staged_doll}")
 
 if __name__ == "__main__": main()

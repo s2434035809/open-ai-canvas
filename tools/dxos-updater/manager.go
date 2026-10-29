@@ -23,15 +23,15 @@ const (
 
 // dxosConfig 描述 DXOS 版影策的构建形态：跟随 dev 分支，打 ZIP 包，交给 DXOS 导入。
 type dxosConfig struct {
-	RepoDir     string
-	StateDir    string
-	BackupDir   string
-	OutputDir   string
-	DXOSBaseURL string
-	BackendURL  string
-	UpstreamRef string
-	Branch      string
-	StepTimeout time.Duration
+	RepoDir      string
+	StateDir     string
+	BackupDir    string
+	OutputDir    string
+	DXOSBaseURL  string
+	BackendURL   string
+	UpstreamRef  string
+	Branch       string
+	StepTimeout  time.Duration
 	StableWindow time.Duration
 }
 
@@ -41,13 +41,16 @@ type dxosManager struct {
 	status hostupdate.Status
 	// dxosCookie 是 DXOS 桌面会话 cookie，运行期缓存；失效时重新登录。
 	dxosCookie string
+	// desktopPassword 非空 = 当前正处于「临时关闭桌面启动密码」的更新窗口内。
+	desktopPassword *desktopPasswordSuspension
 }
 
 type dxosPersistedState struct {
-	LatestRelease   *hostupdate.Release  `json:"latestRelease,omitempty"`
-	LastBackup      *hostupdate.Backup   `json:"lastBackup,omitempty"`
-	RollbackVersion string               `json:"rollbackVersion,omitempty"`
-	Operation       hostupdate.Operation `json:"operation"`
+	LatestRelease   *hostupdate.Release        `json:"latestRelease,omitempty"`
+	LastBackup      *hostupdate.Backup         `json:"lastBackup,omitempty"`
+	RollbackVersion string                     `json:"rollbackVersion,omitempty"`
+	Operation       hostupdate.Operation       `json:"operation"`
+	DesktopPassword *desktopPasswordSuspension `json:"desktopPassword,omitempty"`
 }
 
 // defaultRepoDir 假定二进制在 <repo>/tools/dxos-updater 或 <repo>/bin 下，
@@ -78,15 +81,15 @@ func newDXOSManager() (*dxosManager, error) {
 		}
 	}
 	config := dxosConfig{
-		RepoDir:     repo,
-		StateDir:    stateDir,
-		BackupDir:   backupDir,
-		OutputDir:   env("UPDATER_OUTPUT_DIR", filepath.Join(repo, "output", "dxos-app")),
-		DXOSBaseURL: env("UPDATER_DXOS_URL", "http://127.0.0.1:5275"),
-		BackendURL:  env("UPDATER_BACKEND_URL", "http://127.0.0.1:1724"),
-		UpstreamRef: env("UPDATER_UPSTREAM_REF", "upstream/main"),
-		Branch:      env("UPDATER_BRANCH", "dev"),
-		StepTimeout: 60 * time.Minute,
+		RepoDir:      repo,
+		StateDir:     stateDir,
+		BackupDir:    backupDir,
+		OutputDir:    env("UPDATER_OUTPUT_DIR", filepath.Join(repo, "output", "dxos-app")),
+		DXOSBaseURL:  env("UPDATER_DXOS_URL", "http://127.0.0.1:5275"),
+		BackendURL:   env("UPDATER_BACKEND_URL", "http://127.0.0.1:1724"),
+		UpstreamRef:  env("UPDATER_UPSTREAM_REF", "upstream/main"),
+		Branch:       env("UPDATER_BRANCH", "dev"),
+		StepTimeout:  60 * time.Minute,
 		StableWindow: 15 * time.Second,
 	}
 	manager := &dxosManager{
@@ -101,11 +104,16 @@ func newDXOSManager() (*dxosManager, error) {
 		},
 	}
 	manager.loadState()
+	// 上次窗口没走完就退出时，先把被临时关闭的桌面启动密码还原，再对外服务。
+	manager.recoverDesktopPassword()
 	// 启动时尽力探一次已安装版本；DXOS 没起来也不影响进程可用。
-	initCtx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	// 这次探测同样要管理会话，因此和检查一样走「秒级窗口」。
+	initCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	_ = manager.suspendDesktopPassword(initCtx, "读取已安装版本")
 	if installed, err := manager.dxosInstalledApp(initCtx); err == nil && installed != "" {
 		manager.status.CurrentVersion = installed
 	}
+	_ = manager.restoreDesktopPassword()
 	cancel()
 	return manager, nil
 }
@@ -125,6 +133,14 @@ func (m *dxosManager) Check(ctx context.Context) (hostupdate.Status, error) {
 	m.status.Operation.Phase = hostupdate.PhaseChecking
 	m.logLocked(hostupdate.PhaseChecking, "读取上游 main 与 dev 分支")
 	m.saveLocked()
+
+	// 开了桌面启动密码时，本机管理会话会被 DXOS 403 拒绝；这里只在读取期间
+	// 临时关闭它，读完立刻还原（窗口为秒级）。defer 注册在 Unlock 之后，
+	// 因此还原时仍持有锁。
+	if err := m.suspendDesktopPasswordLocked(ctx, "检查更新"); err != nil {
+		m.logLocked(hostupdate.PhaseChecking, "临时关闭「桌面启动需要密码」失败："+err.Error())
+	}
+	defer m.restoreDesktopPasswordLocked()
 
 	installed, err := m.dxosInstalledApp(ctx)
 	if err != nil {
@@ -269,6 +285,7 @@ func (m *dxosManager) loadState() {
 	m.status.LatestRelease = state.LatestRelease
 	m.status.LastBackup = state.LastBackup
 	m.status.RollbackVersion = state.RollbackVersion
+	m.desktopPassword = state.DesktopPassword
 	if state.Operation.Phase != "" {
 		m.status.Operation = state.Operation
 	}
@@ -287,6 +304,7 @@ func (m *dxosManager) saveLocked() {
 		LastBackup:      m.status.LastBackup,
 		RollbackVersion: m.status.RollbackVersion,
 		Operation:       m.status.Operation,
+		DesktopPassword: m.desktopPassword,
 	}
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
@@ -376,6 +394,12 @@ func (m *dxosManager) runUpdate(fromVersion, targetVersion string) {
 	}
 
 	m.setPhase(hostupdate.PhaseSwitching, "通过 DXOS 导入接口安装")
+	// 导入、校验、失败回退都要 DXOS 管理会话；窗口从这里开到最后一步结束。
+	if err := m.suspendDesktopPassword(ctx, "导入安装包"); err != nil {
+		m.fail(hostupdate.PhaseFailed, err)
+		return
+	}
+	defer m.restoreDesktopPassword()
 	if err := m.installPackage(ctx, zipPath); err != nil {
 		// 导入失败 = 应用根本没被替换，当前安装还是原版本。
 		// 此时绝不能调 DXOS 回退：那会退到更早的历史版本（可能是别的包），
@@ -409,6 +433,11 @@ func (m *dxosManager) runRollback(targetVersion string, backup hostupdate.Backup
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
 	defer cancel()
 	m.setPhase(hostupdate.PhaseRollingBack, "恢复数据目录并回退 DXOS 应用")
+	if err := m.suspendDesktopPassword(ctx, "回退应用"); err != nil {
+		m.manual(err)
+		return
+	}
+	defer m.restoreDesktopPassword()
 	if err := m.stopBackend(ctx); err != nil {
 		m.manual(fmt.Errorf("无法停止影策后端，已中止回退：%w", err))
 		return

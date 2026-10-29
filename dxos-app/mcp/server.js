@@ -24,6 +24,7 @@ const BACKEND_BINARY = path.join(MCP_DIR, 'yingce-backend.exe')
 const BUNDLED_PLUGIN_DIR = path.join(MCP_DIR, 'plugins')
 const AGENT_RUNTIME_ZIP = path.join(MCP_DIR, 'agent-runtime.zip')
 const INSPIRATION_THUMBS_ZIP = path.join(MCP_DIR, 'inspiration-thumbs.zip')
+const DOLL_MEDIA_ZIP = path.join(MCP_DIR, 'doll-media.zip')
 const READY_TIMEOUT_MS = Number(process.env.YINGCE_BACKEND_TIMEOUT_MS) || 120000
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 const LOG_TAIL_BYTES = 4000
@@ -387,8 +388,13 @@ const EXPOSED_HEADERS = 'content-type, content-length, content-range, accept-ran
 // 直连写通道按原样透传请求头，只挡掉必须由代理接管的连接级头。
 const UPLOAD_HEADER_DENYLIST = new Set(['host', 'cookie', 'origin', 'referer', 'content-length', 'connection', 'accept-encoding', 'transfer-encoding', 'keep-alive', 'upgrade'])
 function mediaCorsHeaders(requestOrigin) {
-  if (!requestOrigin) return {}
-  if (requestOrigin !== 'null' && !MEDIA_CORS_ORIGIN.test(requestOrigin)) return {}
+  if (!requestOrigin || requestOrigin === 'null') {
+    return {
+      'access-control-allow-origin': '*',
+      'access-control-expose-headers': EXPOSED_HEADERS
+    }
+  }
+  if (!MEDIA_CORS_ORIGIN.test(requestOrigin)) return {}
   return {
     'access-control-allow-origin': requestOrigin,
     'access-control-allow-credentials': 'true',
@@ -415,11 +421,10 @@ function appendMediaLog(line) {
 const THUMBS_API_PREFIX = '/api/dxos-thumbs/'
 const THUMBS_MIME = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml' }
 let thumbsIndex = null
-function loadThumbsIndex() {
-  if (thumbsIndex) return thumbsIndex
+function loadZipIndex(zipPath, label) {
   const empty = { buffer: null, files: new Map() }
   try {
-    const buffer = fs.readFileSync(INSPIRATION_THUMBS_ZIP)
+    const buffer = fs.readFileSync(zipPath)
     const files = new Map()
     let eocd = -1
     const searchFloor = Math.max(0, buffer.length - 65557)
@@ -445,12 +450,16 @@ function loadThumbsIndex() {
       }
       pos += 46 + nameLen + extraLen + commentLen
     }
-    thumbsIndex = { buffer, files }
-    appendMediaLog('inspiration thumbs indexed: ' + files.size + ' entries, ' + buffer.length + ' bytes')
+    const index = { buffer, files }
+    appendMediaLog(label + ' indexed: ' + files.size + ' entries, ' + buffer.length + ' bytes')
+    return index
   } catch (e) {
-    appendMediaLog('inspiration thumbs index failed: ' + (e && e.message ? e.message : e))
-    thumbsIndex = empty
+    appendMediaLog(label + ' index failed: ' + (e && e.message ? e.message : e))
+    return empty
   }
+}
+function loadThumbsIndex() {
+  if (!thumbsIndex) thumbsIndex = loadZipIndex(INSPIRATION_THUMBS_ZIP, 'inspiration thumbs')
   return thumbsIndex
 }
 
@@ -470,9 +479,79 @@ function serveInspirationThumb(request, response, cors, target) {
     ...cors,
     'content-type': THUMBS_MIME[path.extname(name).toLowerCase()] || 'application/octet-stream',
     'content-length': String(entry.size),
-    'cache-control': 'public, max-age=86400'
+    'cache-control': 'no-cache'
   }
   response.writeHead(200, headers)
+  if (request.method === 'HEAD') { response.end(); return }
+  response.end(buffer.subarray(entry.offset, entry.offset + entry.size))
+}
+
+// ── 默认 Agent 形象媒体 ─────────────────────────────────────────────────
+// doll/ 里的 mp4 是宿主禁止展开的后缀，打包时收进 mcp/doll-media.zip，前端把
+// /doll/x 改写成 /api/dxos-doll/x。视频元素会先发 Range 探测续播/拖动，所以这里
+// 必须按段返回 206，不能像缩略图那样一次给整块（否则 Safari 直接不播）。
+const DOLL_API_PREFIX = '/api/dxos-doll/'
+const DOLL_MIME = { '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }
+let dollIndex = null
+function loadDollIndex() {
+  if (!dollIndex) dollIndex = loadZipIndex(DOLL_MEDIA_ZIP, 'agent avatar media')
+  return dollIndex
+}
+
+function parseRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim())
+  if (!match) return null
+  const [, rawStart, rawEnd] = match
+  if (!rawStart && !rawEnd) return null
+  // 后缀形式 bytes=-N：最后 N 字节。
+  if (!rawStart) {
+    const length = Number(rawEnd)
+    if (!Number.isFinite(length) || length <= 0) return { unsatisfiable: true }
+    return { start: Math.max(0, size - length), end: size - 1 }
+  }
+  const start = Number(rawStart)
+  const end = rawEnd ? Number(rawEnd) : size - 1
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) return { unsatisfiable: true }
+  return { start, end: Math.min(end, size - 1) }
+}
+
+function serveDollMedia(request, response, cors, target) {
+  const raw = target.slice(DOLL_API_PREFIX.length).split('?')[0].split('#')[0]
+  let name = raw
+  try { name = decodeURIComponent(raw) } catch (_) { /* 保留原样，交给下面的查表 404 */ }
+  const notFound = () => {
+    response.writeHead(404, { ...cors, 'content-type': 'text/plain; charset=utf-8' })
+    response.end('未收录的形象资源：' + name.slice(0, 200))
+  }
+  if (!name || name.includes('..') || name.charAt(0) === '/') return notFound()
+  const { buffer, files } = loadDollIndex()
+  const entry = buffer && files.get(name)
+  if (!entry) return notFound()
+  const headers = {
+    ...cors,
+    'content-type': DOLL_MIME[path.extname(name).toLowerCase()] || 'application/octet-stream',
+    'accept-ranges': 'bytes',
+    'cache-control': 'no-cache'
+  }
+  const range = request.headers.range ? parseRange(request.headers.range, entry.size) : null
+  if (range && range.unsatisfiable) {
+    response.writeHead(416, { ...headers, 'content-range': 'bytes */' + entry.size })
+    response.end()
+    return
+  }
+  if (range) {
+    const start = range.start
+    const end = range.end
+    response.writeHead(206, {
+      ...headers,
+      'content-range': 'bytes ' + start + '-' + end + '/' + entry.size,
+      'content-length': String(end - start + 1)
+    })
+    if (request.method === 'HEAD') { response.end(); return }
+    response.end(buffer.subarray(entry.offset + start, entry.offset + end + 1))
+    return
+  }
+  response.writeHead(200, { ...headers, 'content-length': String(entry.size) })
   if (request.method === 'HEAD') { response.end(); return }
   response.end(buffer.subarray(entry.offset, entry.offset + entry.size))
 }
@@ -499,6 +578,11 @@ async function serveMedia(request, response) {
   // 包内静态缩略图不走后端：命中前缀直接由连接器按 ZIP 偏移返回。
   if (target.indexOf(THUMBS_API_PREFIX) === 0) {
     serveInspirationThumb(request, response, cors, target)
+    return
+  }
+  // 默认 Agent 形象同理：mp4 只存在于包内 ZIP，直连后端会 404。
+  if (target.indexOf(DOLL_API_PREFIX) === 0) {
+    serveDollMedia(request, response, cors, target)
     return
   }
   let origin

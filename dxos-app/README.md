@@ -73,32 +73,52 @@ API 判定为重复启动后以 0 退出，桌面端就报：
 
 ## 构建与导入
 
+**前后端必须是同一个提交。** 历史上这里出过事故：前端按新提交构建，后端却复用了
+`dxos-app/backend-bin/yingce-backend` 里的旧二进制，包内元数据写着新提交、进程报出来的
+却是老提交，在线更新"看起来成功、实际新功能没生效"。现在的约束是：
+
+- `build-backend.py` 编译后在同目录写 `<binary>.build.json`，记录 `version/commit/buildTime/sha256`。
+- `build.py` 打包前强制核对这个 sidecar：提交号必须等于前端提交，`sha256` 必须存在且与二进制一致，
+  否则直接报错退出，不产出 ZIP。
+- sidecar 会一起打进包里（`mcp/yingce-backend.exe.build.json`），安装后解包即可核对后端到底是谁。
+- `rebuild.py --source-root` 指向的目录没有 `.git` 时，必须显式传 `--commit`，不再默认回落到仓库 HEAD。
+  同时给 `--ref` 和 `--commit` 时两者必须一致。
+
+因此每轮构建都应编译到一个临时目录，不要复用持久路径：
+
+    python3 dxos-app/build-backend.py --output /tmp/yingce-rebuild/yingce-backend --commit <完整提交号>
+    python3 dxos-app/rebuild.py --ref <ref> --commit <完整提交号> \
+        --backend-bin /tmp/yingce-rebuild/yingce-backend
+
 拉取作者最新代码、合并、编译后端、构建前端并打出 ZIP，一条命令：
 
     dxos-app/更新到最新上游.command        # 双击运行即可
 
-它依次执行 `git fetch upstream --prune` → 显示领先/落后提交数 → `git merge --no-edit upstream/main`（冲突则停下并提示手动解决）→ `build-backend.py` → `rebuild.py --ref HEAD`，最后打印新 ZIP 路径。只重新打包当前检出（不拉上游）用 `dxos-app/重新打包DXOS应用.command`。
+它依次执行 `git fetch upstream --prune` → 显示领先/落后提交数 → `git merge --no-edit upstream/main`
+（冲突则停下并提示手动解决）→ 在临时目录 `build-backend.py --commit <HEAD>` → `rebuild.py --ref <ref> --commit <HEAD>`，
+最后打印新 ZIP 路径。只重新打包当前检出（不拉上游）用 `dxos-app/重新打包DXOS应用.command`。
 
 手动等价流程：
 
     git fetch upstream --prune && git merge upstream/main
-    python3 dxos-app/build-backend.py            # 编译 macOS arm64 后端（Go 1.25 + cgo）
-    python3 dxos-app/rebuild.py --ref HEAD \
-        --backend-bin dxos-app/backend-bin/yingce-backend
+    COMMIT=$(git rev-parse HEAD)
+    python3 dxos-app/build-backend.py --output "/tmp/yingce-rebuild/yingce-backend" --commit "$COMMIT"
+    python3 dxos-app/rebuild.py --ref HEAD --commit "$COMMIT" \
+        --backend-bin /tmp/yingce-rebuild/yingce-backend
 
 `build-backend.py` 依次在 `PATH`、`~/.local/toolchains/go/bin/go`、`/opt/homebrew/bin/go`、`/usr/local/bin/go` 里找 Go，缺失时会打印三种安装方式。仓库自带完整的 Go 模块缓存 `.local/cache/go-mod`，模块齐全时无需联网。
 
 上游改了 `web/bun.lock` 时 `rebuild.py` 会自动按新锁文件重装依赖卷 `oc-web-nm`（卷里存 `.bun-lock-sha256` 标记做比对）；也可以显式强制刷新：
 
-    python3 dxos-app/rebuild.py --ref HEAD --refresh-deps \
-        --backend-bin dxos-app/backend-bin/yingce-backend
+    python3 dxos-app/rebuild.py --ref HEAD --commit "$(git rev-parse HEAD)" --refresh-deps \
+        --backend-bin /tmp/yingce-rebuild/yingce-backend
 
 只想用现成的 `web/dist` 重新打 ZIP：
 
     python3 dxos-app/build.py --dist <dist 目录> --backend bundled \
-        --backend-bin dxos-app/backend-bin/yingce-backend
+        --backend-bin /tmp/yingce-rebuild/yingce-backend
 
-`--backend-bin` 省略时优先取 `dxos-app/backend-bin/yingce-backend`，只有该文件缺失才回退到仓库里的历史二进制 `backend/server`。
+`--backend-bin` 省略时优先取 `dxos-app/backend-bin/yingce-backend`，只有该文件缺失才回退到仓库里的历史二进制 `backend/server`；这两条回退路径基本都拿不到与当前提交匹配的 sidecar，正常构建请始终显式传 `--backend-bin` 指向刚编译出的临时目录。
 
 `rebuild.py` 把 `--ref`（默认当前检出）导出到独立的 `.local/dxos-builds` 目录，应用 Hash 路由、Axios 禁用 Cookie/XSRF 探测和相对资源路径，然后运行类型检查和 Vite 构建，最后调用 `build.py`。构建在 `oven/bun:1.3.13` 容器里离线执行，依赖来自只读卷 `oc-web-nm`（可用 `--deps-volume` 换卷）。
 
@@ -228,4 +248,11 @@ bash tools/dxos-updater/scripts/stop.sh    # 停止
   `127.0.0.1:1724/api/health/ready` 报告的 commit 一致；否则自动重连连接器。
 - **失败自动回退**：先停后端再恢复数据目录（避免 SQLite `-wal/-shm` 覆盖），
   再回退 DXOS 历史版本；备份保留最近 3 份（每份约 630 MB）。
+- **桌面启动密码的兼容处理**：DX OS 只在 `desktop_startup_login.require_password=0`
+  时才对本机进程发管理会话；用户一旦打开「桌面启动需要密码」，本地导入接口就会返回
+  403「桌面启动已启用密码，请使用账号密码登录」。更新器因此只在真正要调 DX OS 的窗口内
+  （检查更新、导入安装包、回退、刷新连接器）把该开关临时置 0，窗口一结束立刻还原，
+  开合动作都写进操作日志，不静默改用户设置。进程崩溃/被杀的兜底是：状态文件里
+  留有 `desktopPassword` 挂起标记时，下次启动先还原再对外服务。想确认当前状态，
+  读 `~/DXOS/DXOS-Portable-*/data/auth.db` 的 `desktop_startup_login.require_password`。
 - 市场发布通道上限 100 MB，而影策包约 122 MB，因此只能走本地导入接口（上限 200 MB）。

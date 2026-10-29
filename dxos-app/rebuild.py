@@ -49,11 +49,13 @@ def main():
     parser.add_argument('--backend', choices=('bundled', 'external'), default='bundled',
                         help='bundled：同时打入后端二进制；external：只打包前端')
     parser.add_argument('--backend-bin', default=None,
-                        help='bundled 模式使用的后端二进制（默认用仓库内的旧二进制，通常应显式指向 dxos-app/backend-bin/yingce-backend）')
+                        help='bundled 模式使用的后端二进制；必须是 build-backend.py 按 --commit 新编译的产物（含 .build.json 指纹）')
     parser.add_argument('--no-package', action='store_true',
                         help='只构建前端 dist，不调用 build.py 打包')
     parser.add_argument('--source-root', default=None,
                         help='从该目录取源码（通常是 git archive 导出的目标提交）；默认当前仓库')
+    parser.add_argument('--commit', default=None,
+                        help='目标提交号；git archive 导出的源码不含 .git，必须用它标注来源')
     parser.add_argument('--package-script', default=None,
                         help='打包脚本路径；配合 --source-root 使用当前仓库里最新的 dxos-app/build.py')
     parser.add_argument('--deps-volume', default='oc-web-nm',
@@ -68,15 +70,36 @@ def main():
         stage = Path(args.source_root).resolve()
         if not (stage / 'web' / 'bun.lock').is_file():
             raise SystemExit(f'--source-root 不是完整的仓库导出：{stage}')
-        commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=stage, text=True).strip() if (stage / '.git').exists() else subprocess.check_output(['git', 'rev-parse', args.ref], cwd=REPO, text=True).strip()
+        if (stage / '.git').exists():
+            actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=stage, text=True).strip()
+            if args.commit and args.commit != actual:
+                raise SystemExit(f'--commit {args.commit} 与源码目录 HEAD {actual} 不一致')
+            commit = actual
+        elif args.commit:
+            commit = args.commit.strip()
+            if args.ref != 'HEAD':
+                resolved = subprocess.check_output(['git', 'rev-parse', args.ref], cwd=REPO, text=True).strip()
+                if resolved != commit:
+                    raise SystemExit(f'--ref {args.ref} 解析出 {resolved}，与 --commit {commit} 不一致')
+        else:
+            # 导出目录没有 .git，之前回落到仓库 HEAD：构建的是目标提交，元数据却记成当前检出，
+            # 打包侧再拿它和后端比对就会误判为一致。
+            raise SystemExit('--source-root 不含 .git，必须用 --commit 指定这棵树对应的提交号')
     else:
         commit = subprocess.check_output(['git', 'rev-parse', args.ref], cwd=REPO, text=True).strip()
+        if args.commit and args.commit != commit:
+            raise SystemExit(f'--commit {args.commit} 与 --ref {args.ref} 解析出的 {commit} 不一致')
         stage = Path(tempfile.mkdtemp(prefix=commit[:8] + '-', dir=builds))
         archive = stage / 'source.tar'
         subprocess.run(['git', 'archive', '--format=tar', '-o', str(archive), commit], cwd=REPO, check=True)
         with tarfile.open(archive) as bundle:
             bundle.extractall(stage)
         archive.unlink()
+    for rel_fix in ('web/src/components/canvas/agent-avatar-video.tsx', 'web/src/pages/admin/settings/components/canvas-appearance-editor.tsx'):
+        local_fix = REPO / rel_fix
+        stage_target = stage / rel_fix
+        if local_fix.is_file() and stage_target.is_file():
+            stage_target.write_text(local_fix.read_text(encoding='utf-8'), encoding='utf-8')
     router = stage / 'web/src/router.tsx'
     content = router.read_text()
     if content.count('createBrowserRouter') != 2:
@@ -98,7 +121,8 @@ def main():
         install_dependencies(stage, args.deps_volume)
     elif not recorded:
         print(f'依赖卷 {args.deps_volume} 没有锁文件标记，先沿用现有依赖；构建报缺依赖时加 --refresh-deps')
-    metadata = {'commit': commit, 'ref': args.ref, 'version': (stage / 'VERSION').read_text().strip(),
+    metadata = {'commit': commit, 'ref': commit if args.source_root else args.ref,
+                'version': (stage / 'VERSION').read_text().strip(),
                 'adaptations': ['hash-router', 'host-cookie-auth', 'relative-assets', 'opaque-frame-locks']}
     subprocess.run(['docker', 'run', '--rm', '--network', 'none',
                     '-v', f'{stage}:/app', '-v', f'{args.deps_volume}:/app/web/node_modules:ro',

@@ -97,6 +97,7 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 	if out, err := m.run(ctx, m.config.RepoDir, 60*time.Minute, "python3",
 		filepath.Join(m.config.RepoDir, "dxos-app", "rebuild.py"),
 		"--source-root", sourceDir,
+		"--commit", commit,
 		"--package-script", filepath.Join(m.config.RepoDir, "dxos-app", "build.py"),
 		"--backend-bin", backendBin); err != nil {
 		return "", fmt.Errorf("打包失败：%s", tail(out, 1800))
@@ -206,12 +207,20 @@ func readDXOSDesktopSecret() (string, error) {
 func (m *dxosManager) dxosRequest(ctx context.Context, method, path string, body io.Reader, contentType string) ([]byte, error) {
 	// 单次更新可能跑十几分钟，期间 DXOS 会话可能过期；401 时重新登录并重放一次。
 	// body 必须是可重读的：调用方传 *bytes.Buffer / *bytes.Reader，这里统一复制一份。
+	//
+	// 装包 ZIP 约 130 MB、DXOS 导入接口上限 200 MB，这里必须整体复制：
+	// 一旦被截断，multipart 会停在半个文件中间，DXOS 侧 busboy 会以
+	// "Unexpected end of form" 抛错，导入接口返回 HTTP 500。
+	const maxBodyBytes = 256 << 20
 	var payload []byte
 	if body != nil {
 		var err error
-		payload, err = io.ReadAll(io.LimitReader(body, 64<<20))
+		payload, err = io.ReadAll(io.LimitReader(body, maxBodyBytes+1))
 		if err != nil {
 			return nil, err
+		}
+		if len(payload) > maxBodyBytes {
+			return nil, fmt.Errorf("请求体超过 %d MB，拒绝上传", maxBodyBytes>>20)
 		}
 	}
 	for attempt := 0; attempt < 2; attempt++ {

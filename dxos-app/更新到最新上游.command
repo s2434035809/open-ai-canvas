@@ -27,12 +27,15 @@ else
 fi
 
 step "3/4 编译 macOS arm64 后端"
-python3 dxos-app/build-backend.py
+COMMIT=$(git rev-parse HEAD)
+BACKEND_TMP=$(mktemp -d "${TMPDIR:-/tmp}/yingce-backend-build.XXXXXX")
+trap 'rm -rf "$BACKEND_TMP"' EXIT
+python3 dxos-app/build-backend.py --output "$BACKEND_TMP/yingce-backend" --commit "$COMMIT"
 
 step "4/4 构建前端并打包 DX OS 应用"
 # 与 .local/dxos-build.sh 一致：先清陈旧注册，避免下次按应用名唤起命中旧运行时。
 "$PWD/.local/dxos-unregister-stale.sh" >/dev/null 2>&1 || echo "警告：清理 DX OS 陈旧注册未通过，结束后请手动复查" >&2
-python3 dxos-app/rebuild.py --ref HEAD --backend-bin dxos-app/backend-bin/yingce-backend
+python3 dxos-app/rebuild.py --ref HEAD --commit "$COMMIT" --backend-bin "$BACKEND_TMP/yingce-backend"
 
 ZIP="$(ls -t output/dxos-app/yingce-main-v*.zip 2>/dev/null | head -1)"
 printf "\n\033[1m完成\033[0m\n新安装包：%s\n" "${ZIP:-未找到}"

@@ -248,6 +248,19 @@ export default function GitUpdatePage() {
                                 ))}
                                 {!status?.checks.length ? <span className="text-foreground/50">尚未检查</span> : null}
                             </div>
+                            {blockers.some((check) => check.detail) ? (
+                                <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+                                    <div className="mb-1 font-medium">阻塞原因</div>
+                                    <ul className="list-disc space-y-1 pl-4">
+                                        {blockers.filter((check) => check.detail).map((check) => (
+                                            <li key={check.key} className="break-words">
+                                                <span className="font-medium">{check.label}：</span>
+                                                {check.detail}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ) : null}
                             {status?.merge.conflictFiles.length ? (
                                 <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
                                     <div className="mb-1 font-medium">冲突文件</div>
