@@ -324,20 +324,33 @@ func TestCreationImageGroupSubmitsBeforeAnyImageCompletes(t *testing.T) {
 }
 
 func TestCreationVisualSkillReadEnablesSetSubmissionWithoutEagerSkillLoading(t *testing.T) {
+	s, _, _, _ := creationTestService(t)
+	if err := s.EnsureBuiltinSkills(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetSkillAdded("user", "commerce-visual-design", true); err != nil {
+		t.Fatal(err)
+	}
 	req := creationAgentRequest()
 	req.PermissionMode = "auto"
-	state := cloudAgentRuntime{Request: req, Skills: []cloudAgentSkill{{ID: "commerce-visual-design", Version: "test-full-skill", Surfaces: []string{"creation"}, Instruction: "Full visual design method"}}}
+	pool, err := s.cloudAgentBuildSkillPool("user", "", nil, s.cloudAgentContextBudgetForRequest(req), "creation")
+	if err != nil || pool.Versions["commerce-visual-design"] == "" {
+		t.Fatalf("commerce visual skill was not admitted: %+v %v", pool, err)
+	}
+	state := cloudAgentRuntime{Request: req, Skills: pool.Pinned, SkillVersions: pool.Versions}
 	tools := compileCloudAgentTools(req, false)
 	if strings.Contains(mustMarshal(cloudAgentCreationModelTools(&state, tools)), "commerce_plan_submit") {
 		t.Fatal("ordinary creation eagerly exposed commerce workflow")
 	}
 	call := cloudAgentCall{ID: "choose-visual-method"}
 	call.Function.Name, call.Function.Arguments = "skill_read_file", `{"skillId":"commerce-visual-design","path":"SKILL.md"}`
-	result, err := cloudAgentReadTool(nil, "user", &state, call)
-	if err != nil || !strings.Contains(mustMarshal(result), "Full visual design method") {
+	result, err := cloudAgentReadToolCached(s.repo, "user", &state, call, s)
+	page, ok := result.(map[string]any)
+	content, _ := page["content"].(string)
+	if err != nil || !ok || strings.TrimSpace(content) == "" {
 		t.Fatalf("complete visual skill was not read: %+v %v", result, err)
 	}
-	if !strings.Contains(mustMarshal(cloudAgentCreationModelTools(&state, tools)), "commerce_plan_submit") {
+	if !state.CommerceToolsEnabled || !strings.Contains(mustMarshal(cloudAgentCreationModelTools(&state, tools)), "commerce_plan_submit") {
 		t.Fatal("model explicitly chose product visual design but set submission remained hidden")
 	}
 }

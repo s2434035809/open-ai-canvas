@@ -2,12 +2,14 @@ import { ImageSizePicker } from "@/components/image-size-picker";
 import { useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
 import { ImageParameterFields } from "@/components/image-parameter-fields";
 import { imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-presets";
+import { aceternityMotion } from "@/lib/aceternity-motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { Button, Dropdown, Popover } from "antd";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder } from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
     ArrowUp,
     Brain,
@@ -23,6 +25,7 @@ import {
     Maximize2,
     MessageSquareText,
     Minimize2,
+    Orbit,
     Plus,
     SlidersHorizontal,
     Sparkles,
@@ -58,6 +61,7 @@ import type { PromptOptimizerProvider } from "@/lib/plugins/plugin-types";
 import { type CreationReference } from "./creation-references";
 import { creationAttachmentKind, type CreationAttachment, type CreationMode } from "./creation-assets";
 import { countOptions, creationComposerModeOptions, creationHasInput, creationModelCapability, modeLabels, qualityOptions, resolutionOptions, type CreationShotRailEntry } from "./creation-types";
+import { creationMessageNeedsResultSync } from "./creation-conversations";
 import "./creation-product.css";
 import "./creation-scrollbars.css";
 import "@/components/canvas/canvas-cloud-agent.css";
@@ -118,7 +122,8 @@ export function CreationWorkspaceToolbar({
                             <ol className="creation-rail-list">
                                 {shots.map((shot) => {
                                     const resultStatus = shot.result?.status;
-                                    const statusLabel = resultStatus === "done" ? "完成" : resultStatus === "error" ? "生成失败" : resultStatus === "pending" ? "生成中" : resultStatus === "cancelled" ? "已停止" : "待生成";
+                                    const resultNeedsSync = Boolean(shot.result && creationMessageNeedsResultSync(shot.result));
+                                    const statusLabel = resultStatus === "done" ? "完成" : resultNeedsSync ? "待同步" : resultStatus === "error" ? "生成失败" : resultStatus === "pending" ? "生成中" : resultStatus === "cancelled" ? "已停止" : "待生成";
                                     return (
                                         <li key={shot.key}>
                                             <button
@@ -133,7 +138,7 @@ export function CreationWorkspaceToolbar({
                                             >
                                                 <span className="creation-rail-row-shot">{formatShotOrdinal(shot.ordinal - 1)}</span>
                                                 <span className="creation-rail-row-prompt">{shot.user.content || "视频镜头"}</span>
-                                                <span className={`creation-rail-row-state is-${resultStatus || "idle"}`}>{statusLabel}</span>
+                                                <span className={`creation-rail-row-state is-${resultNeedsSync ? "sync" : resultStatus || "idle"}`}>{statusLabel}</span>
                                             </button>
                                         </li>
                                     );
@@ -816,6 +821,35 @@ function ModePicker({ mode, variant, onModeChange }: { mode: CreationMode; varia
             </Dropdown>
         </div>
     );
+}
+
+export function CreationModeTabs({ mode, onModeChange, agentActive = false, onAgentSelect, orientation = "horizontal" }: { mode: CreationMode; onModeChange: (mode: CreationMode) => void; agentActive?: boolean; onAgentSelect?: () => void; orientation?: "horizontal" | "vertical" }) {
+    const reducedMotion = useReducedMotion();
+    const items: { mode: CreationMode; icon: ReactNode; label: string }[] = [
+        { mode: "video", icon: <Film />, label: "视频" },
+        { mode: "image", icon: <ImageIcon />, label: "图片" },
+        { mode: "text", icon: <MessageSquareText />, label: "文本" },
+    ];
+    const indicator = (pressed: boolean) => pressed ? (
+        <motion.span
+            layoutId={`creation-mode-indicator-${orientation}`}
+            className="creation-mode-indicator"
+            aria-hidden
+            transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.dock}
+        />
+    ) : null;
+    return <LayoutGroup id={`creation-mode-tabs-${orientation}`}>
+        <div className="creation-mode-tabs" role="group" aria-label="创作模式" data-active-mode={agentActive ? "agent" : mode} data-orientation={orientation} style={{ gridTemplateColumns: orientation === "vertical" ? "minmax(0, 1fr)" : `repeat(${onAgentSelect ? 4 : 3}, minmax(0, 1fr))` }}>
+        {items.map((item) => (
+            <button key={item.mode} type="button" className="creation-mode-button" data-mode={item.mode} aria-pressed={!agentActive && item.mode === mode} aria-label={`${item.label}生成`} onClick={() => onModeChange(item.mode)}>
+                {indicator(!agentActive && item.mode === mode)}
+                {item.icon}
+                <span>{item.label}</span>
+            </button>
+        ))}
+        {onAgentSelect ? <button type="button" className="creation-mode-button" data-mode="agent" aria-pressed={agentActive} onClick={onAgentSelect}>{indicator(agentActive)}<Orbit /><span>Agent</span><i className="creation-mode-spark" aria-hidden /></button> : null}
+        </div>
+    </LayoutGroup>;
 }
 
 function AgentExecutionSettings(props: ComposerProps) {

@@ -81,7 +81,7 @@ func TestCreationNativePiRuntimeUsesHomepageContractAndImages(t *testing.T) {
 					t.Fatalf("native upstream contract leaked canvas capability %s", forbidden)
 				}
 			}
-			for _, required := range []string{"recall_lessons", "remember_lesson", "smart_creation"} {
+			for _, required := range []string{"memory_update"} {
 				if !strings.Contains(string(encoded), required) {
 					t.Fatalf("native upstream missed homepage memory contract %s", required)
 				}
@@ -162,14 +162,14 @@ func TestCreationLogicalTextModelUsesOnlyVisionCapableActiveRoutes(t *testing.T)
 	}
 	req := creationAgentRequest()
 	req.ChannelID, req.ChannelModelKey, req.Model, req.LogicalModelID = "", "", "", logical.ID
-	limits, err := s.cloudAgentVisionReferences(req)
+	limits, err := s.cloudAgentVisionReferences("user", req)
 	if err != nil || limits.MaxImages != 2 {
 		t.Fatalf("logical model lost actual route vision: %+v %v", limits, err)
 	}
 	if err := db.Model(&model.LogicalModelRoute{}).Where("id = ?", "route-vision").Update("enabled", false).Error; err != nil {
 		t.Fatal(err)
 	}
-	if s.cloudAgentVisionEnabled(req) {
+	if s.cloudAgentVisionEnabled("user", req) {
 		t.Fatal("logical model with no active vision route advertised image input")
 	}
 }

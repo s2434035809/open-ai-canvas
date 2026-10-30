@@ -13,9 +13,10 @@ import (
 func TestCreationPolicyHasMemoryWithoutCanvasWorkflow(t *testing.T) {
 	req := creationAgentRequest()
 	req.PermissionMode = "auto"
+	req.MemoryMode = model.AgentMemoryDocumentModeAuto
 	req.MediaSettings = &CloudAgentCreationMedia{Image: &CloudAgentCreationMediaChoice{ParameterMode: "auto"}}
 	profile := cloudAgentProfileSnapshot{Revision: agentProfileRevision(nil), Hash: agentProfileHash("")}
-	system, policy, err := compileCloudAgentPolicies(req, nil, "", profile)
+	system, policy, err := compileCloudAgentPolicies(req, defaultCanvasAppearance().AgentName, nil, "", profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,18 +32,18 @@ func TestCreationPolicyHasMemoryWithoutCanvasWorkflow(t *testing.T) {
 			t.Errorf("creation carries canvas-only contract %q", forbidden)
 		}
 	}
-	for _, required := range []string{"recall_lessons", "remember_lesson", "smart_creation"} {
+	for _, required := range []string{"memory_update"} {
 		if !strings.Contains(string(tools), required) {
 			t.Errorf("creation missing memory contract %q", required)
 		}
 	}
-	canvasSystem, canvasPolicy, err := compileCloudAgentPolicies(agentTestRequest(), nil, "", profile)
+	canvasSystem, canvasPolicy, err := compileCloudAgentPolicies(agentTestRequest(), defaultCanvasAppearance().AgentName, nil, "", profile)
 	if err != nil || canvasPolicy.SystemPolicyID != "cloud-agent-system" || !strings.Contains(canvasSystem, "先调用 `canvas_get_state`") {
 		t.Fatalf("canvas contract changed: %v", err)
 	}
 }
 
-func TestCreationAdmissionDoesNotLoadCanvasProfileOrLessons(t *testing.T) {
+func TestCreationAdmissionUsesSharedMemoryWithoutCanvasProfile(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
 	saveAgentProfileForTest(t, s, "user", AgentProfileRequest{Scope: model.AgentProfileScopeUser, Content: "CANVAS_PROFILE_MUST_NOT_LEAK", Revision: 0})
 	now := time.Now()
@@ -57,8 +58,11 @@ func TestCreationAdmissionDoesNotLoadCanvasProfileOrLessons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(admitted.Profile.Layers) != 0 || strings.Contains(task.InputJSON, "CANVAS_MEMORY_MUST_NOT_LEAK") || strings.Contains(task.InputJSON, "CANVAS_PROFILE_MUST_NOT_LEAK") {
-		t.Fatal("creation admission inherited canvas profile or personal memory")
+	if len(admitted.Profile.Layers) != 0 || strings.Contains(task.InputJSON, "CANVAS_PROFILE_MUST_NOT_LEAK") {
+		t.Fatal("creation admission inherited the canvas profile")
+	}
+	if !strings.Contains(admitted.Memory.Text, "CANVAS_MEMORY_MUST_NOT_LEAK") {
+		t.Fatalf("creation admission did not import approved memory: %q", admitted.Memory.Text)
 	}
 	var input map[string]any
 	if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {

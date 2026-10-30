@@ -27,13 +27,13 @@ func TestImageGenerationQualityDoesNotChangeResolutionPrice(t *testing.T) {
 		for _, quality := range qualities {
 			t.Run(sample.size+"/"+quality, func(t *testing.T) {
 				intent := ModelRequestIntent{Capability: "image", Inputs: map[string]int{"image": 1}, Options: map[string]any{"size": sample.size, "quality": quality, "imageResolution": sample.resolution}}
-				quote, err := svc.QuoteChannelModel(ChannelModelQuoteRequest{ChannelID: channel.ID, ModelKey: cm.ModelKey, Intent: intent})
+				quote, err := svc.QuoteChannelModel(testGroupUserID(svc), ChannelModelQuoteRequest{ChannelID: channel.ID, ModelKey: cm.ModelKey, Intent: intent})
 				if err != nil {
 					t.Fatalf("quality affected a valid resolution quote: %v", err)
 				}
 				input := quoteInput(intent, cm.ModelKey)
 				input["config"].(map[string]any)["channelId"] = channel.ID
-				resolved, err := svc.resolveSystemChannelModelSelection(input, "canvas_image", "image")
+				resolved, err := svc.resolveSystemChannelModelSelection(testGroupAccess(svc), input, "canvas_image", "image")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -41,7 +41,7 @@ func TestImageGenerationQualityDoesNotChangeResolutionPrice(t *testing.T) {
 				if config["priceTierId"] != sample.tier || config["quality"] != quality {
 					t.Fatalf("billing changed the selected quality or resolution: %#v", config)
 				}
-				order, err := svc.taskBillingOrder("user", &model.Task{ID: "dry-task", Type: "canvas_image", Operation: "image"}, resolved)
+				order, err := svc.taskBillingOrder(testGroupUserID(svc), &model.Task{ID: "dry-task", Type: "canvas_image", Operation: "image"}, resolved)
 				if err != nil || order == nil || order.PriceTierID != sample.tier || order.AmountMicrocredits != quote.AmountMicrocredits {
 					t.Fatalf("quote and actual billing disagree: quote=%#v order=%#v err=%v", quote, order, err)
 				}

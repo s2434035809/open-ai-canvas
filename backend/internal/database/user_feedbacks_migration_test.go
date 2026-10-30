@@ -18,7 +18,15 @@ func seedUpstreamUserFeedbacksDatabase(t *testing.T, dsn string) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&schemaMigration{}, &model.UserFeedback{}); err != nil {
+	if err := db.AutoMigrate(
+		&schemaMigration{},
+		&model.User{},
+		&model.UserFeedback{},
+		&model.ChannelModel{},
+		&model.TopupProduct{},
+		&model.BillingOrder{},
+		&model.UserSkillState{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, item := range schemaMigrations {

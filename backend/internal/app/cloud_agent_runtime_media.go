@@ -255,11 +255,6 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		if err := createTaskWithStorageQuotaRepository(repo, task, prepare.Order, policy); err != nil {
 			return err
 		}
-		if media == nil {
-			if err := repo.BumpAgentLessonInjected(run.UserID, cloudAgentInjectedMemoryIDs(input)); err != nil {
-				return err
-			}
-		}
 		if media != nil && prepared != nil {
 			if approvalID != "" {
 				if err := repo.TransferCloudAgentResourceLeases(run.UserID, approvalID, "task:"+task.ID, task.ID, prepared.Quote.ExpiresAt); err != nil {
@@ -326,7 +321,6 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 					model, channelID := stringValue(config["model"]), stringValue(config["channelId"])
 					signature := cloudAgentRequestSignature(state, requestCanonical, channelID, model)
 					cloudAgentExpireTokenAnchorForRequest(run.ID, state, contextPressure.ContextWindowTokens, signature, model, channelID)
-					cloudAgentRecordMemorySegment(&state.Policy, requestCanonical.SystemPrompt)
 					payload := cloudAgentContextPressurePayload(*contextPressure, state, requestCanonical)
 					payload["requestId"] = task.ID
 					cloudAgentNoteContextWindowResolved(run.ID, state, *contextPressure)

@@ -1,15 +1,19 @@
 // 创作页消息流：用户消息、媒体结果、生成中占位、引用素材与预览。
 
 import { conversationTimeFormatter, type CreationMessage } from "./creation-types";
+import { creationMessageNeedsResultSync } from "./creation-conversations";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, FileText, Film, Image as ImageIcon, Maximize2, Music2, Pencil, RefreshCw, Sparkles, UserRound, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, Blocks, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleStop, CloudOff, Copy, Download, FileText, Film, Image as ImageIcon, ImageOff, Maximize2, Music2, Orbit, Pencil, RefreshCw, RotateCcw, Sparkles, UserRound, X, type LucideIcon } from "lucide-react";
 import { GenerationToolCard, type GenerationToolStatus } from "@/components/ai/generation-tool-card";
+import { GenerationPhaseSteps } from "@/components/ai/generation-phase-steps";
 import { MessageReasoning } from "@/components/ai/message-reasoning";
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
 import { WorkingDots } from "@/components/ai/working-indicator";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { generationErrorMessage } from "@/lib/generation-error";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { generationPhaseHint, generationPhaseLabel, generationPhaseStep, generationTaskPhase, generationTaskSavingState, generationTaskShowsProgress, type GenerationPhase } from "@/lib/generation-task-display";
+import { useTaskElapsed } from "@/hooks/use-task-elapsed";
+import { useEffect, useId, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 import type { AgentOutputPreference } from "@/services/api/agent";
 import { useCopyText } from "@/hooks/use-copy-text";
 import { type CreationReference, displayCreationPrompt } from "./creation-references";
@@ -18,7 +22,7 @@ import { type CreationAttachment, creationAttachmentKind, creationMediaAspectRat
 import { getResourceAccess, resolveResourceAccessURL, resolveResourceUrl, resourceIdFromStorageKey } from "@/services/api/resources";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { useAssetStore } from "@/stores/use-asset-store";
+import { useAssetStore, type Asset, type ImageAsset, type VideoAsset } from "@/stores/use-asset-store";
 import { creationResultAssetIds, creationResultStorageKeys } from "@/lib/canvas/canvas-asset-handoff";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { resolveImageUrl } from "@/services/image-storage";
@@ -34,6 +38,9 @@ export function CreationMessageView({
     item,
     shotNumber,
     onRetryFailure,
+    onRefreshResult,
+    onRecoverMedia,
+    refreshingResult = false,
     onCreateVariant,
     onEditUserMessage,
     onContinueCanvas,
@@ -53,6 +60,9 @@ export function CreationMessageView({
     item: CreationMessage;
     shotNumber: number;
     onRetryFailure: () => void | Promise<void>;
+    onRefreshResult?: () => void;
+    onRecoverMedia?: () => void;
+    refreshingResult?: boolean;
     onCreateVariant: () => void;
     onEditUserMessage: (message: CreationMessage) => void;
     onContinueCanvas: (ids?: string[]) => void;
@@ -138,27 +148,19 @@ export function CreationMessageView({
     const compactSummary = mediaTasks.length
         ? `${deliveryTotal} 项交付${taskSummary ? `：${taskSummary}${deliveryTotal > mediaTasks.length ? `，${deliveryTotal - mediaTasks.length} 项待提交` : ""}` : "，状态待确认"}。`
         : `创作方案已准备，共 ${deliveryTotal} 项交付。`;
-    const stateLabel = item.submissionPending
-        ? submitting
-            ? "提交中"
-            : "提交待确认"
-        : item.taskStatePending
-          ? "状态待确认"
-          : item.status === "pending"
-            ? mode === "agent"
-                ? "处理中"
-                : "生成中"
-            : item.status === "cancelled"
-              ? "已停止"
-              : item.status === "error"
-                ? "生成失败"
-                : "";
+    const messageState = creationMessageState(item, submitting);
+    const stateChip = messageState ? (
+        <span className={`creation-message-state is-${messageState.tone}`}>
+            {messageState.tone === "pending" || messageState.tone === "syncing" ? <i aria-hidden="true" /> : null}
+            {messageState.label}
+        </span>
+    ) : null;
     const heading =
         mode !== "text" && mode !== "agent" ? (
             <>
                 {shotNumber > 0 ? <span className="creation-shot-badge">镜 {shotNumber}</span> : null}
                 <span className="creation-message-mark">
-                    <Sparkles />
+                    <Orbit />
                 </span>
                 <strong>{mode === "image" ? "图像生成" : "视频生成"}</strong>
                 {item.status === "pending" ? (
@@ -187,17 +189,17 @@ export function CreationMessageView({
                     </button>
                 ) : null}
                 {item.createdAt ? <time dateTime={item.createdAt}>{formatMessageTime(item.createdAt)}</time> : null}
-                {stateLabel ? <span className={`creation-message-state is-${item.status}`}>{stateLabel}</span> : null}
+                {stateChip}
             </>
         ) : (
             <>
                 {shotNumber > 0 ? <span className="creation-shot-badge">镜 {shotNumber}</span> : null}
                 <span className="creation-message-mark">
-                    <Sparkles />
+                    <Orbit />
                 </span>
                 <strong>{brandName}</strong>
                 {item.createdAt ? <time dateTime={item.createdAt}>{formatMessageTime(item.createdAt)}</time> : null}
-                {stateLabel ? <span className={`creation-message-state is-${item.status}`}>{stateLabel}</span> : null}
+                {stateChip}
             </>
         );
     const toolStatus: GenerationToolStatus = item.status === "pending" ? "running" : item.status === "error" ? "error" : item.status === "cancelled" ? "cancelled" : "completed";
@@ -206,6 +208,8 @@ export function CreationMessageView({
         mode === "agent" ? (
             <>
                 {projectCreationAgentMediaBatches(item, mediaTasks).map((task) => {
+                    const taskHasResults = Boolean(task.resultUrls?.length || task.resultStorageKeys?.length);
+                    if (taskSyncFailed && task.taskStatePending && !taskHasResults) return null;
                     const sources = task.batchId ? mediaTasks.filter((source) => source.agentRunId === item.agentRunId && source.mode === "image") : [task];
                     return (
                         <div
@@ -224,6 +228,9 @@ export function CreationMessageView({
                                 item={task}
                                 shotNumber={0}
                                 onRetryFailure={retryFailedItems}
+                                onRefreshResult={onRefreshResult}
+                                onRecoverMedia={onRecoverMedia}
+                                refreshingResult={refreshingResult}
                                 onCreateVariant={() => onCreateAgentTaskVariant?.(sources[0])}
                                 onEditUserMessage={onEditUserMessage}
                                 onContinueCanvas={onContinueCanvas}
@@ -288,6 +295,11 @@ export function CreationMessageView({
                             </span>
                         ) : null}
                     </div>
+                    {item.syncInterrupted && (item.status === "pending" || item.status === "streaming") ? (
+                        <div className="creation-message-content">
+                            <CreationSyncNotice refreshing={refreshingResult} onRefresh={onRefreshResult ?? onRetryFailure} onRetry={onRetryFailure} />
+                        </div>
+                    ) : null}
                     {mode === "agent" && item.agentQuestion ? (
                         <section className="creation-agent-question" aria-label="待确认的问题">
                             <h3>需要你确认</h3>
@@ -328,7 +340,17 @@ export function CreationMessageView({
             ) : (
                 <GenerationToolCard status={toolStatus} heading={heading}>
                     {nested && (item.status === "error" || item.status === "cancelled") ? null : (
-                        <MediaResult item={item} submitting={submitting} onRetryFailure={nested ? undefined : onRetryFailure} onCreateVariant={onCreateVariant} onContinueCanvas={onContinueCanvas} openingCanvas={openingCanvas} />
+                        <MediaResult
+                            item={item}
+                            submitting={submitting}
+                            onRetryFailure={nested ? undefined : onRetryFailure}
+                            onRefreshResult={onRefreshResult}
+                            onRecoverMedia={onRecoverMedia}
+                            refreshingResult={refreshingResult}
+                            onCreateVariant={onCreateVariant}
+                            onContinueCanvas={onContinueCanvas}
+                            openingCanvas={openingCanvas}
+                        />
                     )}
                 </GenerationToolCard>
             )}
@@ -353,6 +375,43 @@ export function CreationMessageView({
                 </div>
             ) : null}
         </Container>
+    );
+}
+
+type CreationMessageStateTone = "pending" | "syncing" | "sync" | "error" | "cancelled";
+
+// 消息头部的状态标签：区分“生成中 / 重新连接中 / 结果待同步 / 生成失败 / 已停止”，不把页面没跟上说成生成失败。
+function creationMessageState(item: CreationMessage, submitting = false): { tone: CreationMessageStateTone; label: string } | null {
+    if (item.submissionPending) return submitting ? { tone: "pending", label: "提交中" } : { tone: "sync", label: "提交待确认" };
+    if (item.taskStatePending) return { tone: "syncing", label: "状态待确认" };
+    if (item.status === "pending" || item.status === "streaming") {
+        if (item.syncInterrupted) return { tone: "syncing", label: "重新连接中" };
+        return item.status === "pending" ? { tone: "pending", label: item.mode === "agent" ? "处理中" : "生成中" } : null;
+    }
+    if (item.status === "cancelled") return { tone: "cancelled", label: "已停止" };
+    if (item.status === "error") {
+        if (creationMessageNeedsResultSync(item)) return { tone: "sync", label: "结果待同步" };
+        return item.mediaRecoverable ? { tone: "sync", label: "保存未完成" } : { tone: "error", label: "生成失败" };
+    }
+    return null;
+}
+
+function CreationSyncNotice({ refreshing, onRefresh, onRetry }: { refreshing: boolean; onRefresh: () => void; onRetry: () => void }) {
+    return (
+        <div className="creation-sync-notice" role="status">
+            <span>
+                <CloudOff aria-hidden="true" />
+                连接中断，正在自动重连
+            </span>
+            <button type="button" onClick={onRefresh} disabled={refreshing} aria-busy={refreshing || undefined}>
+                <RefreshCw aria-hidden="true" className={refreshing ? "animate-spin" : undefined} />
+                {refreshing ? "正在刷新" : "立即刷新"}
+            </button>
+            {/* 原任务一直拿不到（例如已在任务中心删除）时的出口；点击后会先确认再次扣费。 */}
+            <button type="button" className="is-quiet" onClick={onRetry}>
+                重新生成
+            </button>
+        </div>
     );
 }
 
@@ -485,10 +544,10 @@ export function CreationUserMessage({
     );
 }
 
-function SquareResultImage({ url, alt }: { url: string; alt: string }) {
+function SquareResultImage({ url, alt, onLoad, onError }: { url: string; alt: string; onLoad?: (event: SyntheticEvent<HTMLImageElement>) => void; onError?: () => void }) {
     return (
         <span className="creation-image-square">
-            <img className="creation-image-square-original" src={url} alt={alt} />
+            <img className="creation-image-square-original" src={url} alt={alt} onLoad={onLoad} onError={onError} />
         </span>
     );
 }
@@ -497,6 +556,9 @@ export function MediaResult({
     item,
     submitting = false,
     onRetryFailure,
+    onRefreshResult,
+    onRecoverMedia,
+    refreshingResult = false,
     onCreateVariant,
     onContinueCanvas,
     openingCanvas,
@@ -504,6 +566,9 @@ export function MediaResult({
     item: CreationMessage;
     submitting?: boolean;
     onRetryFailure?: () => void | Promise<void>;
+    onRefreshResult?: () => void;
+    onRecoverMedia?: () => void;
+    refreshingResult?: boolean;
     onCreateVariant: () => void;
     onContinueCanvas: (ids?: string[]) => void;
     openingCanvas: boolean;
@@ -573,6 +638,20 @@ export function MediaResult({
     }, [item.id, item.mode, resultStorageKeys.join("|"), storedResultUrls.join("|")]);
 
     const isVideo = item.mode === "video";
+    // 每个结果的加载状态与重试次数按 storageKey 记录；重试会换一个元素重新请求，并强制续签访问地址。
+    const [mediaStates, setMediaStates] = useState<Record<string, "loaded" | "error">>({});
+    const [mediaAttempts, setMediaAttempts] = useState<Record<string, number>>({});
+    const [naturalRatios, setNaturalRatios] = useState<Record<string, number>>({});
+    const markResultMedia = (key: string, state: "loaded" | "error") => setMediaStates((current) => (current[key] === state ? current : { ...current, [key]: state }));
+    const retryResultMedia = (key: string) => {
+        setMediaStates(({ [key]: _failed, ...rest }) => rest);
+        setMediaAttempts((current) => ({ ...current, [key]: (current[key] || 0) + 1 }));
+        if (!resourceIdFromStorageKey(key)) return;
+        void getResourceAccess(key, "display", "original", "", { forceRefresh: true })
+            .then((access) => setResolvedByKey((current) => ({ ...current, [key]: resolveResourceAccessURL(access.url) })))
+            .catch(() => markResultMedia(key, "error"));
+    };
+    const fallbackRatio = creationAspectRatioValue(creationMediaAspectRatio(item.settings?.ratio, item.mode || "image"));
     const { entries: resultEntries, resolving } = creationResultEntries({ storageKeys: resultStorageKeys, storedUrls: storedResultUrls, resolvedByKey, failedByKey, isVideo, isRemoteKey: (storageKey) => Boolean(resourceIdFromStorageKey(storageKey)) });
     const urlByKey = new Map(resultEntries.map((entry) => [entry.key, entry.url]));
     const alignedResultUrls = resultStorageKeys.length ? resultStorageKeys.map((storageKey) => urlByKey.get(storageKey) || "") : resultEntries.map((entry) => entry.url);
@@ -611,39 +690,48 @@ export function MediaResult({
             </div>
         ) : null;
     if (submissionNotice && !expectedResultCount) return submissionNotice;
-    if (item.status === "pending" && !displayResultUrls.length)
-        return (
-            <CreationMediaPending
-                mode={item.mode || "image"}
-                ratio={item.settings?.ratio}
-                submitting={submitting && item.submissionPending}
-                verifying={item.taskStatePending}
-                progress={item.batchTotal ? `${item.batchCompletedCount || 0}/${item.batchTotal}${item.batchFailedCount ? `（${item.batchFailedCount} 项未成功）` : ""}` : undefined}
-            />
-        );
+    if (item.status === "pending" && !expectedResultCount)
+        return <CreationMediaPending item={item} refreshing={refreshingResult} onRefresh={onRefreshResult || (() => {})} onRetry={() => void retryFailure()} />;
     if ((item.status === "error" || item.status === "cancelled") && !expectedResultCount)
         return (
-            <div className="creation-media-error">
-                <span>{item.status === "cancelled" ? item.content || "已停止" : generationErrorMessage(item.error || "生成失败")}</span>
-                {onRetryFailure ? (
-                    <button type="button" disabled={recoveringSubmission} aria-busy={recoveringSubmission} onClick={() => void retryFailure()}>
-                        <RefreshCw size={16} />
-                        {recoveringSubmission ? "正在核对原任务…" : "重新生成"}
-                    </button>
-                ) : null}
-            </div>
+            <CreationMediaFailure
+                item={item}
+                recovering={recoveringSubmission}
+                refreshing={refreshingResult}
+                onRefresh={onRefreshResult || (() => void retryFailure())}
+                onRecoverMedia={onRecoverMedia || (() => {})}
+                onRetry={() => void retryFailure()}
+            />
         );
     // 远端结果首次解析中不显示空态，避免先闪「没有返回可预览结果」再出现结果。
     if (!expectedResultCount || (!displayResultUrls.length && !resolving))
         return (
-            <div className="creation-media-empty">
-                没有返回可预览结果{" "}
-                {onRetryFailure ? (
-                    <button type="button" disabled={recoveringSubmission} aria-busy={recoveringSubmission} onClick={() => void retryFailure()}>
-                        {recoveringSubmission ? "正在核对原任务…" : "重试"}
-                    </button>
-                ) : null}
-            </div>
+            <CreationMediaNotice
+                tone="neutral"
+                icon={ImageOff}
+                title="暂时没有可预览的结果"
+                description={item.taskIds?.length ? "结果可能还在载入或链接已过期，重新获取不会重新生成。" : "这次生成没有返回可预览的内容。"}
+                actions={
+                    item.taskIds?.length ? (
+                        <>
+                            {onRefreshResult ? (
+                                <CreationNoticeButton primary icon={RefreshCw} busy={refreshingResult} busyLabel="正在获取" onClick={onRefreshResult}>
+                                    重新获取结果
+                                </CreationNoticeButton>
+                            ) : null}
+                            {onRetryFailure ? (
+                                <CreationNoticeButton icon={RotateCcw} onClick={() => void retryFailure()}>
+                                    重新生成
+                                </CreationNoticeButton>
+                            ) : null}
+                        </>
+                    ) : onRetryFailure ? (
+                        <CreationNoticeButton primary icon={RotateCcw} onClick={() => void retryFailure()}>
+                            重新生成
+                        </CreationNoticeButton>
+                    ) : null
+                }
+            />
         );
     const activeBatchUrl = displayResultUrls[batchPreviewIndex] || "";
     const loadingResult = (
@@ -678,33 +766,74 @@ export function MediaResult({
             setDownloadingBatch(false);
         }
     };
-    const imageResult = (url: string, index: number) => (
-        <div key={downloadImages[index].storageKey || index} className="creation-image-result" style={displayResultUrls.length > 1 ? { aspectRatio: "1" } : !url ? { aspectRatio: creationMediaAspectRatio(item.settings?.ratio, "image") } : undefined}>
-            <button
-                type="button"
-                className="creation-image-result-preview"
-                disabled={!url}
-                onClick={() => {
-                    setPreviewType("image");
-                    setPreviewUrl(url);
-                }}
-                aria-label={displayResultUrls.length === 1 ? "预览生成图片" : `预览生成图片 ${index + 1}`}
+    const videoKey = resultEntries[0]?.key || resultStorageKeys[0] || "video";
+    const videoState = displayResultUrls[0] ? mediaStates[videoKey] || "loading" : "loading";
+    const imageResult = (url: string, index: number) => {
+        const storageKey = downloadImages[index]?.storageKey || "";
+        const key = storageKey || url || `result-${index}`;
+        const state: "loading" | "loaded" | "error" = url ? mediaStates[key] || "loading" : "loading";
+        const multi = displayResultUrls.length > 1;
+        const ratio = multi ? 1 : naturalRatios[key] || (storageKey ? creationResultAssetRatio(assets, storageKey) : undefined) || fallbackRatio;
+        const markLoaded = (event: SyntheticEvent<HTMLImageElement>) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            if (naturalWidth > 0 && naturalHeight > 0) setNaturalRatios((current) => (current[key] === naturalWidth / naturalHeight ? current : { ...current, [key]: naturalWidth / naturalHeight }));
+            markResultMedia(key, "loaded");
+        };
+        return (
+            <div
+                key={storageKey || index}
+                className="creation-image-result"
+                data-media-state={state}
+                style={multi ? { aspectRatio: "1 / 1" } : creationResultTileStyle(ratio)}
+                aria-busy={state === "loading" || undefined}
             >
-                {url ? (
-                    displayResultUrls.length > 1 ? (
-                        <SquareResultImage url={url} alt={`生成结果 ${index + 1}`} />
+                <button
+                    type="button"
+                    className="creation-image-result-preview"
+                    disabled={!url}
+                    onClick={() => {
+                        if (state === "error") return retryResultMedia(key);
+                        if (!url) return;
+                        setPreviewType("image");
+                        setPreviewUrl(url);
+                    }}
+                    aria-label={state === "error" ? "图片加载失败，点击重新加载" : displayResultUrls.length === 1 ? "预览生成图片" : `预览生成图片 ${index + 1}`}
+                >
+                    {url ? (
+                        multi ? (
+                            <SquareResultImage key={`${key}:${mediaAttempts[key] || 0}`} url={url} alt={`生成结果 ${index + 1}`} onLoad={markLoaded} onError={() => markResultMedia(key, "error")} />
+                        ) : (
+                            <img
+                                key={`${key}:${mediaAttempts[key] || 0}`}
+                                src={url}
+                                alt={`生成结果 ${index + 1}`}
+                                decoding="async"
+                                onLoad={markLoaded}
+                                onError={() => markResultMedia(key, "error")}
+                            />
+                        )
                     ) : (
-                        <img src={url} alt={`生成结果 ${index + 1}`} style={{ aspectRatio: `auto ${creationMediaAspectRatio(item.settings?.ratio, "image")}` }} />
-                    )
-                ) : (
-                    loadingResult
-                )}
-            </button>
-            <button type="button" className="creation-image-result-download" onClick={() => void downloadImage(index)} disabled={downloadingBatch || downloadingImage !== null} aria-label={`下载生成图片 ${index + 1}`} title="下载图片">
-                <Download aria-hidden="true" />
-            </button>
-        </div>
-    );
+                        loadingResult
+                    )}
+                    {state === "error" ? <CreationResultMediaError label="图片加载失败，点击重试" /> : null}
+                </button>
+                <button
+                    type="button"
+                    className="creation-image-result-download"
+                    onClick={() => void downloadImage(index)}
+                    disabled={!url || downloadingBatch || downloadingImage !== null}
+                    aria-label={`下载生成图片 ${index + 1}`}
+                    title="下载图片"
+                >
+                    <Download aria-hidden="true" />
+                </button>
+            </div>
+        );
+    };
+    const resultEntryDisplayIndex = (key: string, url: string) => {
+        const foundIndex = downloadImages.findIndex((image) => image.storageKey === key || image.url === url);
+        return foundIndex >= 0 ? foundIndex : 0;
+    };
     return (
         <div className="creation-media-result">
             {isVideo ? (
@@ -712,20 +841,26 @@ export function MediaResult({
                     type="button"
                     className="creation-video-result"
                     disabled={!displayResultUrls[0]}
+                    data-media-state={videoState}
+                    style={creationResultTileStyle(fallbackRatio)}
                     onClick={() => {
+                        if (videoState === "error") return retryResultMedia(videoKey);
                         if (!displayResultUrls[0]) return;
                         setPreviewType("video");
                         setPreviewUrl(displayResultUrls[0]);
                     }}
-                    aria-label="预览生成视频"
+                    aria-label={videoState === "error" ? "视频加载失败，点击重新加载" : "预览生成视频"}
                 >
-                    {displayResultUrls[0] ? <video muted preload="metadata" src={displayResultUrls[0]} /> : loadingResult}
                     {displayResultUrls[0] ? (
-                        <span>
-                            <Maximize2 />
-                            预览视频
-                        </span>
-                    ) : null}
+                        <video key={`${videoKey}:${mediaAttempts[videoKey] || 0}`} muted preload="metadata" src={displayResultUrls[0]} onLoadedMetadata={() => markResultMedia(videoKey, "loaded")} onError={() => markResultMedia(videoKey, "error")} />
+                    ) : (
+                        loadingResult
+                    )}
+                    {videoState === "error" ? <CreationResultMediaError label="视频加载失败，点击重试" /> : null}
+                    <span>
+                        <Maximize2 />
+                        预览视频
+                    </span>
                 </button>
             ) : displayResultUrls.length > 1 ? (
                 batchExpanded ? (
@@ -754,7 +889,7 @@ export function MediaResult({
                             type="button"
                             className="creation-image-result-stack-download"
                             onClick={() => void downloadImage(batchPreviewIndex)}
-                            disabled={downloadingBatch || downloadingImage !== null}
+                            disabled={!activeBatchUrl || downloadingBatch || downloadingImage !== null}
                             aria-label="下载当前生成图片"
                             title="下载当前图片"
                         >
@@ -766,11 +901,11 @@ export function MediaResult({
                 <div className="creation-image-result-grid is-single">{imageResult(displayResultUrls[0], 0)}</div>
             )}
             <div className="creation-media-actions">
-                <span>{isVideo ? "视频结果" : `${displayResultUrls.length} 张图片${item.agentRunId && item.batchTotal ? ` · 成功 ${item.batchCompletedCount || 0}/${item.batchTotal}` : ""}`}</span>
+                <span>{isVideo ? "视频结果" : `${expectedResultCount} 张图片${item.agentRunId && item.batchTotal ? ` · 成功 ${item.batchCompletedCount || 0}/${item.batchTotal}` : ""}`}</span>
                 <Button type="link" size="small" loading={openingCanvas} disabled={!canContinueWithResults} title={canContinueWithResults ? undefined : "素材保存完成后才能转入画布"} onClick={() => onContinueCanvas(resultAssetIds)}>
                     添加到画布
                 </Button>
-                {!isVideo && displayResultUrls.length > 1 ? (
+                {!isVideo && expectedResultCount > 1 ? (
                     <Button type="link" size="small" onClick={() => setBatchExpanded((expanded) => !expanded)}>
                         {batchExpanded ? "收起" : "展开"}
                     </Button>
@@ -815,17 +950,17 @@ export function MediaResult({
                         </button>
                     </div>
                     <div className="creation-image-batch-preview-thumbs" aria-label="生成图片缩略图">
-                        {displayResultUrls.map((url, index) => (
+                        {resultEntries.map(({ key, url }) => (
                             <button
-                                key={downloadImages[index].storageKey || index}
+                                key={key}
                                 type="button"
-                                className={index === batchPreviewIndex ? "is-active" : undefined}
-                                onClick={() => setBatchPreviewIndex(index)}
-                                aria-label={`预览第 ${index + 1} 张图片`}
-                                aria-current={index === batchPreviewIndex ? "true" : undefined}
+                                className={resultEntryDisplayIndex(key, url) === batchPreviewIndex ? "is-active" : undefined}
+                                onClick={() => setBatchPreviewIndex(resultEntryDisplayIndex(key, url))}
+                                aria-label={`预览第 ${resultEntryDisplayIndex(key, url) + 1} 张图片`}
+                                aria-current={resultEntryDisplayIndex(key, url) === batchPreviewIndex ? "true" : undefined}
                             >
-                                {url ? <img src={url} alt={`生成结果缩略图 ${index + 1}`} /> : null}
-                                <span>{index + 1}</span>
+                                <img src={url} alt={`生成结果缩略图 ${resultEntryDisplayIndex(key, url) + 1}`} />
+                                <span>{resultEntryDisplayIndex(key, url) + 1}</span>
                             </button>
                         ))}
                     </div>
@@ -835,20 +970,197 @@ export function MediaResult({
     );
 }
 
-export function CreationMediaPending({ mode, ratio, progress, submitting = false, verifying = false }: { mode: CreationMode; ratio?: string; progress?: string; submitting?: boolean; verifying?: boolean }) {
+/**
+ * 生成中卡片：按最终画面比例占位，标题跟随真实任务阶段（排队 / 生成 / 保存 / 载入），
+ * 底部三段进度与耗时；页面与任务连接中断时给出“立即刷新”，不把等待中断说成失败。
+ */
+export function CreationMediaPending({ item, refreshing, onRefresh, onRetry }: { item: CreationMessage; refreshing: boolean; onRefresh: () => void; onRetry: () => void }) {
+    const mode: CreationMode = item.mode || "image";
+    const kind = mode === "video" ? "video" : "image";
+    const phase: GenerationPhase = item.taskIds?.length ? generationTaskPhase({ status: item.generationStatus || "running", stage: item.generationStage, mediaStage: item.generationMediaStage }) : "submitting";
+    const uncertain = phase === "uncertain";
+    const progress =
+        item.taskIds?.length &&
+        typeof item.generationProgress === "number" &&
+        generationTaskShowsProgress({ status: item.generationStatus || "running", stage: item.generationStage, mediaStage: item.generationMediaStage, progress: item.generationProgress })
+            ? item.generationProgress
+            : null;
+    const elapsed = useTaskElapsed(item.createdAt);
+    const hint = generationPhaseHint(phase, kind, item.generationStage);
+    const aspectRatio = creationMediaAspectRatio(item.settings?.ratio, mode);
+    const specs = creationPendingSpecs(item);
+    const Icon = mode === "video" ? Film : ImageIcon;
+    const label = generationPhaseLabel(phase, kind, item.generationStage);
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
-    const label = submitting ? "正在提交" : verifying ? "正在同步任务状态" : `${brandName}正在生成${mode === "video" ? "视频" : "图像"}`;
+    const batchProgress = item.batchTotal && item.batchTotal > 1 ? `${item.batchCompletedCount || 0}/${item.batchTotal}` : "";
+    const metadata = [batchProgress, progress !== null ? `${progress}%` : "", item.createdAt ? `已用时 ${elapsed}` : ""].filter(Boolean).join(" · ");
     return (
-        <div className={`creation-media-pending is-${mode}`} style={{ aspectRatio: creationMediaAspectRatio(ratio, mode) }} aria-live="polite">
-            <span className="creation-media-pending-icon">
-                <WorkingDots dotSize={7} gap={3} minOpacity={0.3} />
+        <div
+            className={`creation-media-pending is-${mode}`}
+            data-phase={phase}
+            data-saving={phase === "saving" ? generationTaskSavingState(item.generationStage) : undefined}
+            data-sync={item.syncInterrupted ? "interrupted" : undefined}
+            style={{ aspectRatio, "--creation-media-ratio": creationAspectRatioValue(aspectRatio) } as CSSProperties}
+        >
+            <span className="creation-media-pending-surface" aria-hidden="true" />
+            {specs ? (
+                <span className="creation-media-pending-spec">
+                    <Icon aria-hidden="true" />
+                    {specs}
+                </span>
+            ) : null}
+            <span className="creation-media-pending-body">
+                <span className="creation-media-pending-title" role="status">
+                    {label}
+                </span>
+                <span className="creation-media-pending-meta">{metadata}</span>
+                {hint ? <span className="creation-media-pending-hint">{hint}</span> : null}
             </span>
-            <span>
-                {label}
-                {progress ? ` · ${progress}` : ""}
+            <span className="creation-media-pending-foot">
+                {item.syncInterrupted ? <CreationSyncNotice refreshing={refreshing} onRefresh={onRefresh} onRetry={onRetry} /> : uncertain ? null : <GenerationPhaseSteps step={generationPhaseStep(phase)} progress={progress} />}
             </span>
-            <span className="sr-only">{label}</span>
+            <span className="sr-only">
+                {brandName}正在生成{mode === "video" ? "视频" : "图像"}，{label}
+            </span>
         </div>
+    );
+}
+
+function creationAspectRatioValue(aspectRatio: string) {
+    const [width, height] = aspectRatio.split("/").map((value) => Number(value.trim()));
+    return width > 0 && height > 0 ? width / height : 1;
+}
+
+export function creationResultAssetRatio(assets: Asset[], storageKey: string) {
+    const asset = assets.find((candidate): candidate is ImageAsset | VideoAsset => (candidate.kind === "image" || candidate.kind === "video") && candidate.data.storageKey === storageKey);
+    return asset && asset.data.width > 0 && asset.data.height > 0 ? asset.data.width / asset.data.height : undefined;
+}
+
+// 结果图块按真实比例预留宽高：已知素材尺寸优先，其次生成时选的画面比例；竖图按最大高度收窄宽度。
+function creationResultTileStyle(ratio: number): CSSProperties {
+    return { aspectRatio: String(ratio), "--creation-result-ratio": ratio } as CSSProperties;
+}
+
+function CreationResultMediaError({ label }: { label: string }) {
+    return (
+        <em className="creation-result-media-error">
+            <ImageOff aria-hidden="true" />
+            {label}
+        </em>
+    );
+}
+
+function creationPendingSpecs(item: CreationMessage) {
+    const settings = item.settings;
+    if (!settings) return "";
+    const ratio = settings.ratio && settings.ratio.toLowerCase() !== "auto" ? settings.ratio : "";
+    if (item.mode === "video") return [ratio, settings.seconds ? `${settings.seconds} 秒` : "", settings.videoQuality ? `${settings.videoQuality.replace(/p$/i, "")}P` : ""].filter(Boolean).join(" · ");
+    const count = Number(settings.count) || 1;
+    return [ratio, count > 1 ? `${count} 张` : ""].filter(Boolean).join(" · ");
+}
+
+/**
+ * 失败卡片按“下一步该做什么”分三类：
+ * 作品可能已生成（页面没拿到结果）→ 重新获取；作品已生成但保存失败 → 重新保存；后端确认失败 → 重新生成。
+ */
+function CreationMediaFailure({ item, recovering, refreshing, onRefresh, onRecoverMedia, onRetry }: { item: CreationMessage; recovering: boolean; refreshing: boolean; onRefresh: () => void; onRecoverMedia: () => void; onRetry: () => void }) {
+    const reason = generationErrorMessage(item.error || "生成失败");
+    if (item.status === "cancelled") {
+        return (
+            <CreationMediaNotice
+                tone="neutral"
+                icon={CircleStop}
+                title="已停止生成"
+                description={item.content && item.content !== "已停止" ? item.content : "可以调整后重新生成。"}
+                actions={
+                    <CreationNoticeButton icon={RotateCcw} onClick={onRetry}>
+                        重新生成
+                    </CreationNoticeButton>
+                }
+            />
+        );
+    }
+    if (creationMessageNeedsResultSync(item)) {
+        return (
+            <CreationMediaNotice
+                failureEntry
+                tone="warning"
+                icon={CloudOff}
+                title="结果暂未同步"
+                description="作品可能已在后台生成，只是页面没有及时拿到。重新获取不会重新生成，也不会重复扣费。"
+                detail={reason ? `原因：${reason}` : undefined}
+                actions={
+                    <>
+                        <CreationNoticeButton primary icon={RefreshCw} busy={recovering} busyLabel="正在核对原任务" onClick={onRefresh}>
+                            重新获取结果
+                        </CreationNoticeButton>
+                        <CreationNoticeButton icon={RotateCcw} onClick={onRetry}>
+                            重新生成
+                        </CreationNoticeButton>
+                    </>
+                }
+            />
+        );
+    }
+    if (item.mediaRecoverable) {
+        return (
+            <CreationMediaNotice
+                tone="warning"
+                icon={AlertTriangle}
+                title="作品已生成，保存未完成"
+                description="保存到素材库时出错。重新保存会接着上次的进度，不会重新生成，也不会重复扣费。"
+                detail={reason ? `原因：${reason}` : undefined}
+                actions={
+                    <>
+                        <CreationNoticeButton primary icon={RefreshCw} busy={refreshing} busyLabel="正在保存" onClick={onRecoverMedia}>
+                            重新保存
+                        </CreationNoticeButton>
+                        <CreationNoticeButton icon={RotateCcw} onClick={onRetry}>
+                            重新生成
+                        </CreationNoticeButton>
+                    </>
+                }
+            />
+        );
+    }
+    const started = Boolean(item.taskIds?.length);
+    return (
+        <CreationMediaNotice
+            tone="error"
+            icon={AlertCircle}
+            title={started ? "生成失败" : "未能开始生成"}
+            description={reason}
+            actions={
+                <CreationNoticeButton primary icon={RotateCcw} busy={recovering} busyLabel="正在核对原任务" onClick={onRetry}>
+                    {started ? "重新生成" : "重新编辑"}
+                </CreationNoticeButton>
+            }
+        />
+    );
+}
+
+function CreationMediaNotice({ tone, icon: Icon, title, description, detail, actions, failureEntry = false }: { tone: "warning" | "error" | "neutral"; icon: LucideIcon; title: string; description: string; detail?: string; actions: ReactNode; failureEntry?: boolean }) {
+    return (
+        <div className={`creation-media-notice${tone === "error" || failureEntry ? " creation-media-error" : ""} is-${tone}`}>
+            <span className="creation-media-notice-icon" aria-hidden="true">
+                <Icon />
+            </span>
+            <div className="creation-media-notice-copy">
+                <strong>{title}</strong>
+                <p>{description}</p>
+                {detail ? <small>{detail}</small> : null}
+            </div>
+            <div className="creation-media-notice-actions">{actions}</div>
+        </div>
+    );
+}
+
+function CreationNoticeButton({ primary = false, icon: Icon, busy = false, busyLabel, onClick, children }: { primary?: boolean; icon: LucideIcon; busy?: boolean; busyLabel?: string; onClick: () => void; children: ReactNode }) {
+    return (
+        <button type="button" className={primary ? "is-primary" : undefined} onClick={onClick} disabled={busy} aria-busy={busy || undefined}>
+            <Icon aria-hidden="true" size={16} className={busy ? "animate-spin" : undefined} />
+            {busy && busyLabel ? busyLabel : children}
+        </button>
     );
 }
 
@@ -856,7 +1168,7 @@ export function CreationMessageReferences({ references }: { references: Creation
     return (
         <div className="creation-user-message-references" aria-label="本次引用">
             {references.map((reference) => {
-                const Icon = reference.kind === "skill" ? Sparkles : reference.kind === "image" ? ImageIcon : reference.kind === "video" ? Film : reference.kind === "audio" ? Music2 : FileText;
+                const Icon = reference.kind === "skill" ? Blocks : reference.kind === "image" ? ImageIcon : reference.kind === "video" ? Film : reference.kind === "audio" ? Music2 : FileText;
                 const imageUrl = reference.kind === "image" ? resolveResourceUrl(reference.storageKey, reference.previewUrl) : reference.previewUrl;
                 return (
                     <span key={reference.id} className="creation-user-message-reference">

@@ -140,7 +140,7 @@ export async function consumeCreationImageResults(runtime: CreationRuntime, task
 
 export function projectCreationImageFailure(message: CreationMessage, batchTotal?: number) {
     if (batchTotal) return { ...message, ...projectSmartCreationBatch({ total: message.batchTotal || batchTotal, resultUrls: message.resultUrls || [], resultStorageKeys: message.resultStorageKeys || [], failedCount: (message.batchFailedCount || 0) + 1 }) };
-    if (message.resultUrls?.length || message.resultStorageKeys?.length) return { ...message, status: "done" as const, content: "图片已生成" };
+    if (message.resultUrls?.length || message.resultStorageKeys?.length) return { ...message, status: "done" as const, content: "图片已生成", error: undefined, generationErrorCode: undefined };
     return { ...message, status: "error" as const, content: "生成失败" };
 }
 
@@ -228,7 +228,87 @@ export async function refreshCreationMessageTasks(runtime: CreationRuntime, conv
     };
 }
 
-export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversations: CreationConversation[], tasks: PersistedCreationTask[]) {
+/** 失败但后端没有确认任务失败（含旧版本未分类的失败）：作品可能已生成，应提供“重新获取结果”。 */
+export function creationMessageNeedsResultSync(message: Pick<CreationMessage, "status" | "errorKind" | "taskIds">) {
+    return message.status === "error" && message.errorKind !== "task" && Boolean(message.taskIds?.length);
+}
+
+// 仍需用任务终态来收敛的媒体消息：生成中，或失败但后端没有确认失败。
+function creationMediaMessageAwaitsTask(message: CreationMessage, revive: boolean) {
+    if (message.role !== "assistant") return false;
+    return revive || message.status === "pending" || creationMessageNeedsResultSync(message) || (message.status === "error" && message.batchFailedCount !== undefined);
+}
+
+const clearedCreationSyncState = { syncInterrupted: undefined, errorKind: undefined, mediaRecoverable: undefined } satisfies Partial<CreationMessage>;
+
+/** 任务仍在进行：消息回到生成中，并刷新阶段与真实进度；没有变化时返回原对象，避免无谓重渲染与持久化。 */
+function creationMessageWithObservedTask(message: CreationMessage, task: GenerationTask, preserveContent = false): CreationMessage {
+    const progress = typeof task.progress === "number" && Number.isFinite(task.progress) ? Math.round(task.progress) : undefined;
+    const unchanged =
+        message.status === "pending" &&
+        !message.syncInterrupted &&
+        !message.error &&
+        !message.generationErrorCode &&
+        !message.errorKind &&
+        !message.taskStatePending &&
+        message.generationStatus === task.status &&
+        message.generationStage === task.stage &&
+        message.generationMediaStage === task.mediaStage &&
+        message.generationProgress === progress;
+    if (unchanged) return message;
+    return {
+        ...message,
+        ...clearedCreationSyncState,
+        taskStatePending: undefined,
+        status: "pending",
+        content: preserveContent || message.status === "pending" ? message.content : "",
+        error: undefined,
+        generationErrorCode: undefined,
+        generationStatus: task.status,
+        generationStage: task.stage,
+        generationMediaStage: task.mediaStage,
+        generationProgress: progress,
+    };
+}
+
+type CreationTaskSlotStatus = NonNullable<CreationMessage["taskStatuses"]>[string];
+
+function creationTaskRetryChain(task: GenerationTask, byId: Map<string, GenerationTask>) {
+    const ids: string[] = [];
+    let current: GenerationTask | undefined = task;
+    while (current && !ids.includes(current.id)) {
+        ids.push(current.id);
+        current = current.retryOf ? byId.get(current.retryOf) : undefined;
+    }
+    return ids;
+}
+
+/** 每条交付槽位只保留最新一次尝试的状态，避免同一原任务的多次重试重复累计失败。 */
+function creationTaskSlotStatuses(message: CreationMessage, matches: GenerationTask[], tasks: GenerationTask[]) {
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    const statuses = new Map<string, CreationTaskSlotStatus>(Object.entries(message.taskStatuses || {}));
+    for (const task of matches) {
+        const chain = creationTaskRetryChain(task, byId);
+        const root = chain.at(-1) || task.id;
+        for (const id of chain) statuses.delete(id);
+        if (task.retryOf) statuses.delete(task.retryOf);
+        statuses.delete(root);
+        statuses.set(root, task.status);
+    }
+    return statuses;
+}
+
+function sameCreationTaskStatuses(left: CreationMessage["taskStatuses"], right: Map<string, CreationTaskSlotStatus>) {
+    const current = Object.entries(left || {});
+    return current.length === right.size && current.every(([id, status]) => right.get(id) === status);
+}
+
+function sameStringList(left: string[] | undefined, right: string[]) {
+    const current = left || [];
+    return current.length === right.length && current.every((value, index) => value === right[index]);
+}
+
+export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversations: CreationConversation[], tasks: PersistedCreationTask[], options: { reviveMessageIds?: ReadonlySet<string> } = {}) {
     let changed = false;
     const next = conversations.map((conversation) => {
         let conversationChanged = false;
@@ -238,61 +318,209 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
             const matched = tasks.filter((task) => taskIds.has(task.id) || Boolean(task.retryOf && taskIds.has(task.retryOf)) || Boolean(task.attemptGroupId && taskIds.has(task.attemptGroupId)) || (task.clientContext?.conversationId === conversation.id && task.clientContext.messageId === message.id));
             const matches = latestCreationTaskAttempts(matched)
                 .sort((left, right) => (left.clientContext?.batchIndex || 0) - (right.clientContext?.batchIndex || 0));
+            const active = matches.filter((task) => task.status === "queued" || task.status === "running");
             if (message.role === "assistant" && message.mode === "text") {
                 const recovery = runtime.recoverCreationTextTask(message, matches);
-                if (!recovery) return message;
+                if (!recovery) {
+                    // 恢复监听已重新拿到任务状态，连接中断提示可以收起；正文仍等任务终态一次性回填。
+                    if (!message.syncInterrupted || !active.length) return message;
+                    conversationChanged = true;
+                    changed = true;
+                    return { ...message, syncInterrupted: undefined };
+                }
                 completedAt = matches.reduce((latest, task) => conversationTimestamp(task.updatedAt) > conversationTimestamp(latest) ? task.updatedAt : latest, completedAt);
                 conversationChanged = true;
                 changed = true;
-                return { ...message, ...recovery };
+                return { ...message, ...recovery, syncInterrupted: undefined };
             }
-            if (message.role !== "assistant" || (message.status !== "pending" && !(message.status === "error" && (message.mode === "image" || message.mode === "video")))) return message;
-            const expectedTaskCount = Math.max(0, ...matches.map((task) => task.clientContext?.batchCount || 0)) || (message.mode === "video" ? 1 : Number(message.settings?.count) || 0);
+            if (!creationMediaMessageAwaitsTask(message, Boolean(options.reviveMessageIds?.has(message.id)))) return message;
+            const expectedTaskCount = Math.max(0, ...matches.map((task) => task.clientContext?.batchCount || 0));
             if (!matches.length) return message;
-
+            const statuses = creationTaskSlotStatuses(message, matches, tasks);
             const succeeded = matches.filter((task) => task.status === "succeeded");
             const resultUrls = Array.from(new Set([...(message.resultUrls || []), ...succeeded.flatMap(creationTaskResultUrls)]));
             const resultStorageKeys = Array.from(new Set([...(message.resultStorageKeys || []), ...succeeded.flatMap(creationTaskResultStorageKeys)]));
-            const observedFailedCount = matches.filter((task) => task.status !== "succeeded" && task.status !== "queued" && task.status !== "running").length;
-            const total = message.batchTotal || expectedTaskCount || matches.length;
-            const failedCount = matches.length >= total ? observedFailedCount : Math.max(message.batchFailedCount || 0, observedFailedCount);
+            const statusValues = [...statuses.values()];
+            const succeededCount = statusValues.filter((status) => status === "succeeded").length;
+            const failedCount = statusValues.filter((status) => status === "failed").length;
+            const cancelledCount = statusValues.filter((status) => status === "cancelled").length;
+            const terminalCount = succeededCount + failedCount + cancelledCount;
+            const declaredTotal = message.batchTotal || expectedTaskCount || (message.mode === "image" ? Number(message.settings?.count) || 0 : 1);
+            const total = Math.max(1, declaredTotal, statuses.size);
+            // 没有明确批次大小时，submissionPending 不能被“只看到一个任务”误判为整批完成。
+            const complete = declaredTotal > 0
+                ? statuses.size >= declaredTotal || terminalCount >= declaredTotal
+                : !message.submissionPending && statuses.size >= total;
             const nextTaskIds = Array.from(new Set([...(message.taskIds || []), ...matches.map((task) => task.id)]));
-            const taskStatuses = { ...message.taskStatuses, ...Object.fromEntries(matches.map((task) => [task.id, task.status])) };
-            const submissionPending = message.submissionPending && !(expectedTaskCount > 0 && matches.length >= (message.batchTotal || expectedTaskCount));
+            const taskIdsChanged = nextTaskIds.length !== (message.taskIds || []).length || nextTaskIds.some((id, index) => id !== message.taskIds?.[index]);
+            const taskStatuses = Object.fromEntries(statuses);
+            const submissionPending = message.submissionPending && !complete;
+            const submissionPendingChanged = Boolean(message.submissionPending) !== Boolean(submissionPending);
+            const agentMediaTask = isCreationAgentMediaTask(message);
+            const observed = active.length ? creationMessageWithObservedTask(message, active[0], agentMediaTask) : message;
+            // 运行中的轮询只刷新阶段/进度；没有终态、结果或待确认状态变化时保持对象身份。
+            const hasBatchChange =
+                succeededCount !== (message.batchCompletedCount || 0) ||
+                failedCount !== (message.batchFailedCount || 0) ||
+                !sameStringList(message.resultUrls, resultUrls) ||
+                !sameStringList(message.resultStorageKeys, resultStorageKeys) ||
+                (terminalCount > 0 && !sameCreationTaskStatuses(message.taskStatuses, statuses));
+            if (observed === message && !hasBatchChange && !submissionPendingChanged && !taskIdsChanged) return message;
             const nextMessage = { ...message, taskIds: nextTaskIds, taskStatuses, submissionPending: submissionPending || undefined };
             completedAt = matches.reduce((latest, task) => conversationTimestamp(task.updatedAt) > conversationTimestamp(latest) ? task.updatedAt : latest, completedAt);
-            conversationChanged = true;
-            changed = true;
 
-            // Agent 的每条 task 消息是一项交付；batchTotal 仅供父卡汇总，不能用它等待整套结果或覆盖场景标题。
-            if (isCreationAgentMediaTask(message)) {
-                nextMessage.taskStatePending = undefined;
-                if (succeeded.length && (resultUrls.length || resultStorageKeys.length)) return { ...nextMessage, status: "done" as const, resultUrls, resultStorageKeys, error: undefined, generationErrorCode: undefined };
-                if (matches.some((task) => task.status === "queued" || task.status === "running")) return { ...nextMessage, status: "pending" as const, error: undefined, generationErrorCode: undefined };
-                if (matches.every((task) => task.status === "cancelled")) return { ...nextMessage, status: "cancelled" as const, error: undefined, generationErrorCode: undefined };
-                const failed = matches.find((task) => task.status === "failed" || task.creationError);
-                const error = failed?.creationError || failed?.error || "任务已结束，但生成结果暂时无法读取";
-                return { ...nextMessage, status: "error" as const, error: generationErrorMessage(error), generationErrorCode: generationErrorCode(error) };
-            }
-            if (submissionPending) return { ...nextMessage, status: "pending" as const, resultUrls, resultStorageKeys, batchFailedCount: observedFailedCount, error: undefined, generationErrorCode: undefined };
-            if (message.mode === "video") {
-                if (resultUrls.length || resultStorageKeys.length) return { ...nextMessage, status: "done" as const, content: "视频已生成", resultUrls, resultStorageKeys, error: undefined, generationErrorCode: undefined };
-                if (matches.some((task) => task.status === "queued" || task.status === "running")) return { ...nextMessage, status: "pending" as const, error: undefined, generationErrorCode: undefined };
-            }
-            if (matches.length >= total && matches.every((task) => task.status === "cancelled")) {
-                return { ...nextMessage, status: "cancelled" as const, content: "已停止", error: undefined };
-            }
             const projection = projectSmartCreationBatch({
                 total,
                 resultUrls,
                 resultStorageKeys,
                 failedCount,
             });
-            if (projection.status !== "error") {
-                return { ...nextMessage, ...projection, error: undefined, generationErrorCode: undefined };
+            if (agentMediaTask) {
+                conversationChanged = true;
+                changed = true;
+                nextMessage.taskStatePending = undefined;
+                if (active.length) {
+                    return {
+                        ...creationMessageWithObservedTask(nextMessage, active[0], true),
+                        taskStatuses,
+                        taskIds: nextTaskIds,
+                        taskStatePending: undefined,
+                        error: undefined,
+                        generationErrorCode: undefined,
+                    };
+                }
+                if (succeeded.length && (resultUrls.length || resultStorageKeys.length)) {
+                    return { ...nextMessage, ...clearedCreationSyncState, status: "done" as const, ...(resultUrls.length ? { resultUrls } : {}), ...(resultStorageKeys.length ? { resultStorageKeys } : {}), error: undefined, generationErrorCode: undefined, taskStatePending: undefined, generationStatus: "succeeded" as const };
+                }
+                if (matches.every((task) => task.status === "cancelled")) {
+                    return { ...nextMessage, ...clearedCreationSyncState, status: "cancelled" as const, error: undefined, generationErrorCode: undefined, taskStatePending: undefined, generationStatus: "cancelled" as const };
+                }
+                const unavailable = succeeded.find((task) => task.creationError) || succeeded[0];
+                if (unavailable) {
+                    return {
+                        ...nextMessage,
+                        ...clearedCreationSyncState,
+                        status: "error" as const,
+                        errorKind: "sync" as const,
+                        error: "任务已结束，但生成结果暂时无法读取",
+                        generationErrorCode: undefined,
+                        taskStatePending: undefined,
+                        generationStatus: "succeeded" as const,
+                    };
+                }
+                const failed = matches.find((task) => task.status === "failed");
+                return {
+                    ...nextMessage,
+                    ...clearedCreationSyncState,
+                    status: "error" as const,
+                    errorKind: "task" as const,
+                    mediaRecoverable: matches.some((task) => task.status === "failed" && task.canRecoverMedia) || undefined,
+                    error: generationErrorMessage(failed?.error || "任务已结束，但没有返回结果"),
+                    generationErrorCode: undefined,
+                    taskStatePending: undefined,
+                    generationStatus: failed ? ("failed" as const) : message.generationStatus,
+                    generationMediaStage: failed?.mediaStage,
+                };
             }
-            const failed = matches.find((task) => task.status === "failed" || task.creationError);
-            return { ...nextMessage, status: "error" as const, content: "生成失败", batchFailedCount: failedCount, error: generationErrorMessage(failed?.creationError || failed?.error || "任务已结束，但生成结果暂时无法读取") };
+
+            if (active.length || !complete) {
+                const projected = active.length ? creationMessageWithObservedTask(nextMessage, active[0], agentMediaTask) : nextMessage;
+                conversationChanged = true;
+                changed = true;
+                return {
+                    ...projected,
+                    ...clearedCreationSyncState,
+                    status: "pending" as const,
+                    ...(resultUrls.length ? { resultUrls } : {}),
+                    ...(resultStorageKeys.length ? { resultStorageKeys } : {}),
+                    batchCompletedCount: succeededCount,
+                    batchFailedCount: failedCount,
+                    content: message.mode === "image" && (resultUrls.length || failedCount) ? projection.content : projected.content,
+                    error: undefined,
+                    generationErrorCode: undefined,
+                    taskStatePending: undefined,
+                    submissionPending: submissionPending || undefined,
+                };
+            }
+            if (resultUrls.length || resultStorageKeys.length) {
+                const content = message.mode === "video" ? "视频已生成" : projection.content;
+                conversationChanged = true;
+                changed = true;
+                return {
+                    ...nextMessage,
+                    ...clearedCreationSyncState,
+                    ...projection,
+                    batchCompletedCount: succeededCount,
+                    batchFailedCount: failedCount,
+                    status: projection.status,
+                    content,
+                    error: undefined,
+                    generationErrorCode: undefined,
+                    taskStatePending: undefined,
+                    generationStatus: projection.status === "done" ? ("succeeded" as const) : message.generationStatus,
+                };
+            }
+            if (matches.every((task) => task.status === "cancelled")) {
+                conversationChanged = true;
+                changed = true;
+                return { ...nextMessage, ...clearedCreationSyncState, status: "cancelled" as const, content: "已停止", error: undefined, generationErrorCode: undefined, taskStatePending: undefined, generationStatus: "cancelled" as const };
+            }
+            // 任务成功但结果没能载入（资源化失败）不是生成失败：保留“重新获取结果”，不引导重新付费生成。
+            const unavailable = succeeded.find((task) => task.creationError) || succeeded[0];
+            const failed = matches.find((task) => task.status === "failed");
+            if (unavailable) {
+                if (unavailable.creationError && (message.syncInterrupted || message.status === "error")) {
+                    conversationChanged = true;
+                    changed = true;
+                    return {
+                        ...nextMessage,
+                        ...clearedCreationSyncState,
+                        status: "error" as const,
+                        content: "生成失败",
+                        errorKind: "sync" as const,
+                        error: generationErrorMessage(unavailable.creationError),
+                        generationErrorCode: undefined,
+                        taskStatePending: undefined,
+                        generationStatus: "succeeded" as const,
+                    };
+                }
+                conversationChanged = true;
+                changed = true;
+                return {
+                    ...nextMessage,
+                    ...clearedCreationSyncState,
+                    status: "pending" as const,
+                    resultUrls: [],
+                    batchCompletedCount: succeededCount,
+                    batchFailedCount: failedCount,
+                    content: message.mode === "image" ? projection.content : message.content,
+                    error: undefined,
+                    generationErrorCode: undefined,
+                    taskStatePending: undefined,
+                };
+            }
+            if (projection.status !== "error") {
+                conversationChanged = true;
+                changed = true;
+                return { ...nextMessage, ...projection, ...clearedCreationSyncState, error: undefined, generationErrorCode: undefined };
+            }
+            conversationChanged = true;
+            changed = true;
+            return {
+                ...nextMessage,
+                ...clearedCreationSyncState,
+                status: "error" as const,
+                content: "生成失败",
+                errorKind: "task" as const,
+                batchCompletedCount: succeededCount,
+                batchFailedCount: failedCount,
+                mediaRecoverable: matches.some((task) => task.status === "failed" && task.canRecoverMedia) || undefined,
+                error: generationErrorMessage(failed?.error || "任务已结束，但没有返回结果"),
+                generationErrorCode: undefined,
+                taskStatePending: undefined,
+                generationStatus: failed ? ("failed" as const) : message.generationStatus,
+                generationMediaStage: failed?.mediaStage,
+            };
         });
         return conversationChanged ? { ...conversation, messages, updatedAt: completedAt } : conversation;
     });

@@ -35,7 +35,7 @@ func legacyCreationContractFixture(t *testing.T) (*Service, *gorm.DB, string) {
 	}
 	canvasReq := state.Request
 	canvasReq.Surface = "canvas"
-	system, policy, err := compileCloudAgentPolicies(canvasReq, nil, "", state.Profile)
+	system, policy, err := compileCloudAgentPolicies(canvasReq, defaultCanvasAppearance().AgentName, nil, "", state.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestCreationNativeRejectsLegacyCanvasContract(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if len(bodies) != 0 {
-		t.Fatalf("stale creation contract reached actual native upstream: calls=%d containsCanvasWorkflow=%v containsMemoryTool=%v runnerErr=%v", len(bodies), strings.Contains(bodies[0], "canvas_get_state"), strings.Contains(bodies[0], "recall_lessons"), err)
+		t.Fatalf("stale creation contract reached actual native upstream: calls=%d containsCanvasWorkflow=%v containsMemoryTool=%v runnerErr=%v", len(bodies), strings.Contains(bodies[0], "canvas_get_state"), strings.Contains(bodies[0], "memory_update"), err)
 	}
 	if err == nil {
 		t.Fatal("stale creation native execution must fail closed")

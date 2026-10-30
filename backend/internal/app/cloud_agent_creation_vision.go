@@ -59,7 +59,7 @@ func (s *Service) attachCloudAgentCreationImages(userID string, req CloudAgentRe
 	limits := TextReferenceConfig{}
 	if req.VisionEnabled {
 		var err error
-		limits, err = s.cloudAgentVisionReferences(req)
+		limits, err = s.cloudAgentVisionReferences(userID, req)
 		if err != nil {
 			return nil, err
 		}

@@ -29,14 +29,12 @@ func TestCreationBuiltinDesignSkillIsDiscoveredWithoutInliningAndReadsCompletePa
 	if _, err := s.SetSkillAdded("user", "commerce-visual-design", true); err != nil {
 		t.Fatal(err)
 	}
-	snapshots, err := s.cloudAgentSkills("user", nil, "creation")
-	if err != nil || len(snapshots) != 1 || snapshots[0].ID != "commerce-visual-design" {
-		t.Fatalf("installed design skill must be discovered without manual selection: %+v %v", snapshots, err)
+	req := creationAgentRequest()
+	pool, err := s.cloudAgentBuildSkillPool("user", "", nil, s.cloudAgentContextBudgetForRequest(req), "creation")
+	if err != nil || pool.Catalog.Installed != 1 || !strings.Contains(pool.Catalog.Text, "commerce-visual-design") {
+		t.Fatalf("installed design skill must be discovered without manual selection: %+v %v", pool.Catalog, err)
 	}
-	if snapshots[0].Instruction != "" || snapshots[0].Files[cloudAgentSkillEntryPath] != "" {
-		t.Fatal("ordinary creation received the full design skill eagerly")
-	}
-	state := cloudAgentRuntime{Request: creationAgentRequest(), Skills: snapshots}
+	state := cloudAgentRuntime{Request: req, Skills: pool.Pinned, SkillVersions: pool.Versions}
 	result, err := cloudAgentReadTool(s.repo, "user", &state, skillFeedbackCall("commerce-visual-design", cloudAgentSkillEntryPath), s)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +78,7 @@ func TestCreationSkillDeclarationDoesNotAuthorizeCanvasReads(t *testing.T) {
 	if err != nil || len(admitted.Skills) != 1 {
 		t.Fatalf("explicit homepage skill was not admitted: %+v, %v", admitted.Skills, err)
 	}
-	state := &cloudAgentRuntime{Request: admitted.Request, Skills: admitted.Skills}
+	state := &cloudAgentRuntime{Request: admitted.Request, Skills: admitted.Skills, SkillVersions: admitted.SkillVersions}
 	if _, err := cloudAgentReadTool(s.repo, "user", state, skillFeedbackCall(req.SkillIDs[0], "SKILL.md"), s); err != nil {
 		t.Fatalf("homepage cannot read its own skill: %v", err)
 	}
@@ -93,8 +91,8 @@ func TestCreationSkillDeclarationDoesNotAuthorizeCanvasReads(t *testing.T) {
 	if result, err := cloudAgentReadTool(s.repo, "user", state, search, s); err == nil {
 		t.Fatalf("homepage-only skill leaked through canvas discovery: %#v", result)
 	}
-	if _, _, err := compileCloudAgentPolicies(state.Request, state.Skills, "", cloudAgentProfileSnapshot{}); err == nil {
-		t.Fatal("homepage-only skill leaked into canvas system policy")
+	if _, err := s.cloudAgentBuildSkillPool("user", "", []string{req.SkillIDs[0]}, s.cloudAgentContextBudgetForRequest(state.Request), "canvas"); err == nil {
+		t.Fatal("homepage-only skill leaked into the canvas skill pool")
 	}
 }
 
@@ -111,7 +109,7 @@ func TestCreationSkillRequiresExplicitSharedDeclaration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, surface := range []string{"creation", "canvas"} {
-		state := &cloudAgentRuntime{Request: admitted.Request, Skills: admitted.Skills}
+		state := &cloudAgentRuntime{Request: admitted.Request, Skills: admitted.Skills, SkillVersions: admitted.SkillVersions}
 		state.Request.Surface = surface
 		result, err := cloudAgentReadTool(s.repo, "user", state, skillFeedbackCall(req.SkillIDs[0], "SKILL.md"), s)
 		if err != nil || !strings.Contains(result.(map[string]any)["content"].(string), "SURFACE_SKILL_PRIVATE_BODY") {
@@ -138,12 +136,15 @@ func TestCreationAdmissionRejectsInvalidSkillSurfaceDeclaration(t *testing.T) {
 }
 
 func TestCreationCompilerRejectsUnscopedSkillSnapshots(t *testing.T) {
-	skill := cloudAgentSkill{ID: "legacy-canvas", Name: "画布技能", Description: "CANVAS_ONLY_SKILL_SENTINEL"}
-	if _, _, err := compileCloudAgentPolicies(creationAgentRequest(), []cloudAgentSkill{skill}, "", cloudAgentProfileSnapshot{}); err == nil {
-		t.Fatal("legacy canvas skill metadata reached the homepage system policy")
+	s, _, _, _ := creationTestService(t)
+	id := surfaceSkillForTest(t, s, "")
+	creation, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, s.cloudAgentContextBudgetForRequest(creationAgentRequest()), "creation")
+	if err == nil || creation.Catalog.Installed != 0 || len(creation.Versions) != 0 {
+		t.Fatalf("legacy canvas skill reached the homepage skill pool: %+v %v", creation, err)
 	}
-	if _, _, err := compileCloudAgentPolicies(agentTestRequest(), []cloudAgentSkill{skill}, "", cloudAgentProfileSnapshot{}); err != nil {
-		t.Fatalf("legacy canvas skill compatibility changed: %v", err)
+	canvas, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, s.cloudAgentContextBudgetForRequest(agentTestRequest()), "canvas")
+	if err != nil || canvas.Catalog.Installed != 1 || canvas.Versions[id] == "" {
+		t.Fatalf("legacy canvas skill compatibility changed: %+v %v", canvas, err)
 	}
 }
 
@@ -177,7 +178,7 @@ func TestCreationAcceptsUnmodifiedLegacyCommerceBuiltinWithoutRewritingPackage(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := &cloudAgentRuntime{Request: admitted.Request, Skills: admitted.Skills}
+	state := &cloudAgentRuntime{Request: admitted.Request, Skills: admitted.Skills, SkillVersions: admitted.SkillVersions}
 	result, err := cloudAgentReadTool(s.repo, "user", state, skillFeedbackCall(skill.ID, "SKILL.md"), s)
 	if err != nil || result.(map[string]any)["content"] != string(content) {
 		t.Fatalf("legacy skill content was changed or is unreadable: %#v, %v", result, err)

@@ -935,7 +935,17 @@ func TestMigrateSchemaNormalizesLegacyDesignDocumentsV58ToV60(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&schemaMigration{}, &model.DesignDocument{}, &model.ChannelModel{}); err != nil {
+	if err := db.AutoMigrate(
+		&schemaMigration{},
+		&model.DesignDocument{},
+		&model.ChannelModel{},
+		&model.User{},
+		&model.UserSkillState{},
+		&model.TopupProduct{},
+		&model.BillingOrder{},
+		&model.DramaEpisode{},
+		&model.DramaSegment{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, item := range schemaMigrations {
@@ -1062,7 +1072,17 @@ func TestMigrateSchemaRepairsHalfAppliedDesignDocumentsV58Alias(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&schemaMigration{}, &model.DesignDocument{}, &model.ChannelModel{}); err != nil {
+	if err := db.AutoMigrate(
+		&schemaMigration{},
+		&model.DesignDocument{},
+		&model.ChannelModel{},
+		&model.User{},
+		&model.UserSkillState{},
+		&model.TopupProduct{},
+		&model.BillingOrder{},
+		&model.DramaEpisode{},
+		&model.DramaSegment{},
+	); err != nil {
 		t.Fatal(err)
 	}
 	for _, item := range schemaMigrations {

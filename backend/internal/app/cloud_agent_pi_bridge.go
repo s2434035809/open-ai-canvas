@@ -489,8 +489,18 @@ func (s *Service) executeCloudAgentRuntimeTool(ctx context.Context, userID, runI
 			return nil, err
 		}
 		if !cloudAgentWrite(call.Function.Name) {
-			state.Calls = []cloudAgentCall{call}
-			state.CallIndex = 0
+			matched := false
+			for index, admitted := range state.Calls {
+				if cloudAgentToolCallsEquivalent(admitted, call) {
+					state.CallIndex = index
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				state.Calls = []cloudAgentCall{call}
+				state.CallIndex = 0
+			}
 			state.Approval = nil
 		} else if state.CallIndex >= len(state.Calls) || state.Calls[state.CallIndex].ID != call.ID {
 			return nil, NewAppError(409, "工具恢复记录不一致，未自动重发")

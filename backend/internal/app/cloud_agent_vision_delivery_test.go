@@ -68,7 +68,7 @@ func cloudAgentVisionInput(t *testing.T, s *Service, nodes ...string) canvasGene
 	if err != nil {
 		t.Fatal(err)
 	}
-	limits, err := s.cloudAgentVisionReferences(state.Request)
+	limits, err := s.cloudAgentVisionReferences("user", state.Request)
 	if err != nil {
 		t.Fatal(err)
 	}

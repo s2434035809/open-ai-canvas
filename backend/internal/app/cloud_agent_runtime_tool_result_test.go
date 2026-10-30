@@ -11,7 +11,7 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-// 线上复现：recall_lessons 经运行时工具桥执行后，交回模型的 tool 消息是 "null"，
+// 线上复现：只读工具经运行时工具桥执行后，交回模型的 tool 消息是 "null"，
 // 上游拿到空结果后返回空内容，整轮失败。任何工具结果都必须是非空的 JSON 文本。
 func TestCloudAgentRuntimeToolResultIsNeverNull(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
@@ -23,8 +23,6 @@ func TestCloudAgentRuntimeToolResultIsNeverNull(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []struct{ name, args string }{
-		{"recall_lessons", `{"topic":"用户称呼偏好"}`},
-		{"recall_lessons", `{}`},
 		{"canvas_list_node_types", `{}`},
 		{"canvas_get_state", `{}`},
 	}

@@ -23,10 +23,11 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.ImageAnnotationRender:  {Read: cloudAgentHandleImageAnnotationRender},
 		agenttool.SkillReadFile:          {Read: cloudAgentHandleSkillReadFile},
 		agenttool.SkillSearch:            {Read: cloudAgentHandleSkillSearch},
+		agenttool.SkillMarketSearch:      {Read: cloudAgentHandleSkillMarketSearch},
+		agenttool.SkillRecommend:         {Read: cloudAgentHandleSkillRecommend},
 		agenttool.TaskGet:                {Read: cloudAgentHandleTaskGet},
 		agenttool.CanvasInspectImage:     {Pipeline: cloudAgentToolVision},
-		agenttool.RecallLessons:          {Read: cloudAgentHandleRecallLessons},
-		agenttool.RememberLesson:         {Read: cloudAgentHandleRememberLesson},
+		agenttool.MemoryUpdate:           {Read: cloudAgentHandleMemoryUpdate},
 		agenttool.ImageLayerSplit:        {Pipeline: cloudAgentToolMedia},
 		agenttool.ModelList:              {Read: cloudAgentHandleModelList},
 		agenttool.CanvasCreateStoryboard: {Write: applyCloudAgentStoryboardMutation, Preview: cloudAgentPreviewStoryboardCreate},
@@ -40,9 +41,11 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.CreationMediaRead:      {Read: cloudAgentHandleCreationMediaRead},
 		// 电商计划提交由 advanceCloudAgentCommercePlan（报价/审批/执行）与
 		// cloudAgentSaveCommercePlan（只读保存）显式分派，注册表只保留审批预演拒绝。
-		agenttool.CommercePlanSubmit: {Preview: cloudAgentRejectCommercePreview},
-		agenttool.CommercePlanWait:   {Read: cloudAgentRejectDirectCommerceRead},
-		agenttool.GenerateImageBatch: {Pipeline: cloudAgentToolMedia},
+		agenttool.CommercePlanSubmit:    {Preview: cloudAgentRejectCommercePreview},
+		agenttool.CommercePlanWait:      {Read: cloudAgentRejectDirectCommerceRead},
+		agenttool.GenerateImageBatch:    {Pipeline: cloudAgentToolMedia},
+		agenttool.DramaGetContext:       {Read: cloudAgentHandleDramaGetContext},
+		agenttool.DramaAdoptCanvasMedia: {Write: applyCloudAgentDramaAdopt, Preview: cloudAgentPreviewDramaAdopt},
 	}
 }
 

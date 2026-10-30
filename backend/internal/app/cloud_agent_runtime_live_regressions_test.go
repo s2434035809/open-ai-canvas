@@ -15,7 +15,7 @@ import (
 )
 
 // 这组测试逐条复现线上日志里的失败，使用真实 Node 运行时 + 流式 SSE 模拟上游：
-//  1. 首步调用 recall_lessons，工具结果被当成 "null" 交回模型 → 上游空回复。
+//  1. 首步调用只读工具，工具结果被当成 "null" 交回模型 → 上游空回复。
 //  2. 工具表里 12 个 canvas_* 重名 → xAI 返回 400。
 //  3. 上游偶发 500 → 必须自动重试，而不是整轮失败。
 //  4. 推理增量逐 token 流式到达时空格被吃掉。
@@ -148,7 +148,7 @@ func upstreamToolMessages(body map[string]any) []map[string]any {
 	return result
 }
 
-func TestCloudAgentLiveRecallLessonsStreamingRoundTrip(t *testing.T) {
+func TestCloudAgentLiveReadToolStreamingRoundTrip(t *testing.T) {
 	upstream := &liveUpstream{}
 	upstream.handler = func(call int, body map[string]any, w http.ResponseWriter) {
 		if call == 1 {
@@ -157,8 +157,8 @@ func TestCloudAgentLiveRecallLessonsStreamingRoundTrip(t *testing.T) {
 				sseDelta(map[string]any{"reasoning_content": "The"}),
 				sseDelta(map[string]any{"reasoning_content": " user"}),
 				sseDelta(map[string]any{"reasoning_content": " said hello"}),
-				sseDelta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call-recall", "type": "function", "function": map[string]any{"name": "recall_lessons", "arguments": ""}}}}),
-				sseDelta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": `{"topic":"用户称呼偏好"}`}}}}),
+				sseDelta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "call-read", "type": "function", "function": map[string]any{"name": "canvas_list_node_types", "arguments": ""}}}}),
+				sseDelta(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "function": map[string]any{"arguments": `{}`}}}}),
 			)
 			return
 		}

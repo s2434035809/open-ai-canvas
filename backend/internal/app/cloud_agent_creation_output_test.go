@@ -32,7 +32,7 @@ func TestCreationAgentConcisePolicyPreservesCompleteGenerationPlan(t *testing.T)
 		req := creationAgentRequest()
 		req.OutputPreference = preference
 		profile := cloudAgentProfileSnapshot{Revision: agentProfileRevision(nil), Hash: agentProfileHash("")}
-		system, policy, err := compileCloudAgentPolicies(req, nil, "", profile)
+		system, policy, err := compileCloudAgentPolicies(req, defaultCanvasAppearance().AgentName, nil, "", profile)
 		if err != nil {
 			t.Fatal(err)
 		}

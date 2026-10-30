@@ -28,6 +28,7 @@ func TestCloudAgentApprovalQueueContinuesSameStep(t *testing.T) {
 	raw, _ := json.Marshal(doc)
 	profile := mustEncodeModelCapabilityConfig(t, DefaultModelCapabilityConfigForModel("chat-completion", "text-test"))
 	for _, row := range []any{
+		&model.User{ID: "user", Username: "user", Role: model.UserRoleUser, Status: model.UserStatusActive},
 		&model.CanvasProject{ID: "agent-canvas", UserID: "user", PayloadJSON: string(raw)},
 		&model.ModelChannel{ID: "channel", Scope: model.ChannelScopeSystem, Name: "测试", Enabled: true},
 		&model.ChannelModel{ID: "cm", ChannelID: "channel", ModelKey: "text-test", Capability: "text", Protocol: model.ChannelInterfaceChatCompletion, CapabilityConfigJSON: profile, BillingMode: "fixed_request", UnitPriceMicrocredits: 100, PriceConfigured: true, Enabled: true},

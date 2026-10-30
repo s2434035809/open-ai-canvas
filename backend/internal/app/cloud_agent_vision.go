@@ -92,17 +92,21 @@ func cloudAgentImageMessageNodeID(message map[string]any) string {
 // cloudAgentVisionEnabled 判断本轮渠道模型是否声明了图片输入能力。
 // 只有声明了 text.references.maxImages > 0 的文本模型才暴露看图工具，避免模型
 // 对着不支持图片的模型反复调用。
-func (s *Service) cloudAgentVisionEnabled(req CloudAgentRequest) bool {
-	_, err := s.cloudAgentVisionReferences(req)
+func (s *Service) cloudAgentVisionEnabled(userID string, req CloudAgentRequest) bool {
+	_, err := s.cloudAgentVisionReferences(userID, req)
 	return err == nil
 }
 
-func (s *Service) cloudAgentVisionReferences(req CloudAgentRequest) (TextReferenceConfig, error) {
+func (s *Service) cloudAgentVisionReferences(userID string, req CloudAgentRequest) (TextReferenceConfig, error) {
 	if s == nil || s.repo == nil {
 		return TextReferenceConfig{}, BadAuthRequest("看图渠道模型不可用")
 	}
 	if req.LogicalModelID != "" {
-		routed, err := s.ResolveLogicalModel(req.LogicalModelID, ModelRequestIntent{Capability: "text", Inputs: map[string]int{"image": 1}})
+		access, err := s.userGroupAccess(userID)
+		if err != nil {
+			return TextReferenceConfig{}, err
+		}
+		routed, err := s.ResolveLogicalModel(access, req.LogicalModelID, ModelRequestIntent{Capability: "text", Inputs: map[string]int{"image": 1}})
 		if err != nil {
 			return TextReferenceConfig{}, err
 		}
@@ -171,7 +175,7 @@ func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, stat
 	if err != nil {
 		return nil, BadAuthRequest("服务端画布内容无法解析，请先重新同步")
 	}
-	limits, err := s.cloudAgentVisionReferences(state.Request)
+	limits, err := s.cloudAgentVisionReferences(userID, state.Request)
 	if err != nil {
 		return nil, err
 	}
@@ -320,7 +324,7 @@ func (s *Service) cloudAgentImageReferences(userID string, req CloudAgentRequest
 	if count == 0 {
 		return nil, nil
 	}
-	limits, err := s.cloudAgentVisionReferences(req)
+	limits, err := s.cloudAgentVisionReferences(userID, req)
 	if err != nil {
 		return nil, err
 	}

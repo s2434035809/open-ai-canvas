@@ -459,7 +459,9 @@ async function storedGenerationMedia(dataUrl: string, effectKey: string, mediaTy
 async function cachedRemoteGenerationVideo(video: NonNullable<BackendGenerationResult["video"]>, signal?: AbortSignal) {
     if (!video.storageKey) throw new Error("生成视频缺少云端资源标识");
     throwIfAborted(signal);
-    // 资源访问即触发后台保存；整文件 Blob 缓存不能阻塞已完成视频的交付。
+    // 后端任务成功即代表视频已作为资源持久化；整段下载到浏览器只是本地缓存加速层。
+    // 大视频超时或跨域下载失败不能让已落库的作品消失，所以缓存放到后台预热。
+    void getCachedResourceBlob(video.storageKey).catch(() => undefined);
     let url = "";
     try {
         url = await resolveMediaUrl(video.storageKey, video.dataUrl);

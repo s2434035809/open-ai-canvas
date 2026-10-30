@@ -159,7 +159,11 @@ func (s *Service) cloudAgentPiModel(ctx context.Context, userID, runID string, p
 	var correction []map[string]any
 	for attempt := 0; attempt <= cloudAgentModelStepRetries; attempt++ {
 		if attempt > 0 {
-			delay := time.Duration(1<<(attempt-1)) * time.Second
+			base := s.cloudAgentModelRetryBase
+			if base <= 0 {
+				base = time.Second
+			}
+			delay := time.Duration(1<<(attempt-1)) * base
 			log.Printf("[Agent] model step retry run=%s attempt=%d/%d after %s: %v", runID, attempt, cloudAgentModelStepRetries, delay, lastErr)
 			select {
 			case <-ctx.Done():
@@ -343,8 +347,6 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 		// 入队这次 CAS 写入里（出队、canonical 追加与 delivered 事件同批落库），
 		// 冲突重试时从最新状态重新出队，不会重复送达。压缩摘要请求不参与。
 		if !compactionSummary {
-			// 动态召回的记忆只服务本次请求，不能进入持久化 canonical 历史。
-			canonical.Messages = cloudAgentWithoutMemoryMessages(canonical.Messages)
 			state.Canonical = canonical
 			for _, call := range state.PiModelCalls {
 				cloudAgentCompactSupersededReadResult(&state, call)
@@ -362,7 +364,7 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			cloudAgentApplyReadLoopNudge(&canonical, &state)
 		}
 		if !compactionSummary {
-			s.attachCloudAgentLessons(&canonical, userID, cloudAgentLessonTaskText(&state), state.Request.Surface)
+			cloudAgentAttachRunContext(&canonical, &state)
 			budget := s.cloudAgentContextBudgetForRequest(state.Request)
 			if err := fitCloudAgentModelContext(&canonical, budget.InputBudgetTokens); err != nil {
 				return nil, false, err
@@ -553,6 +555,13 @@ func cloudAgentPiCanonicalForModelRequest(messages []map[string]any, existing ca
 			return canonicalAgentRequest{}, runtimeErr
 		}
 		log.Printf("[Agent] runtime transcript unusable, using server history: %v", runtimeErr)
+		existing.Messages = repairCanonicalUnansweredCalls(existing.Messages)
+		return existing, nil
+	}
+	// 画布 Agent 的运行时投影可能漏掉服务端追加在尾部的图片消息，历史更长时保留服务端事实。
+	// 创建态则由 currentTurnContextIndex 标识当前轮，必须采用 Pi 的最新短分支；否则旧工具组会
+	// 抢先占用图片槽，当前轮显式读取的素材反而被挤掉。
+	if len(currentTurnContextIndex) == 0 && !cloudAgentPiHasCompactionSummary(messages) && len(existing.Messages) > len(messages) {
 		existing.Messages = repairCanonicalUnansweredCalls(existing.Messages)
 		return existing, nil
 	}

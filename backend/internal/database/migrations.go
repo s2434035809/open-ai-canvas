@@ -14,9 +14,10 @@ import (
 
 // 版本分配：v58-v62 由 dev 线占用（agent_memory_proposals / channel_model_protocol_length /
 // design_documents / homepage_agent_workflow / user_feedbacks），上游 1.7.0 的 v61-v71
-// （短剧、存储空间套餐、资源卸载任务）整体顺延为 v63-v73。
+// （短剧、存储空间套餐、资源卸载任务）整体顺延为 v63-v73；上游 1.7.3 的
+// v72-v77（推广中心、剧集素材格式、用户分组计价、Agent 记忆文件）整体顺延为 v74-v79。
 // 启动时会把上游库的账本记录归一化到本仓库的版本号。
-const CurrentSchemaVersion int64 = 73
+const CurrentSchemaVersion int64 = 79
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -286,6 +287,100 @@ var schemaMigrations = []migration{
 		return tx.AutoMigrate(&model.ResourceOffloadJob{})
 	}},
 	{version: 73, name: "drama_segment_mode", checksum: "sha256:drama-segment-mode-v71-20261026", apply: migrateDramaSegmentMode},
+	{version: 74, name: "referral_center", checksum: "sha256:referral-center-v72-20261027", apply: migrateReferralCenter},
+	{version: 75, name: "drama_episode_source_format", checksum: "sha256:drama-episode-source-format-v73-20261027", apply: func(tx *gorm.DB) error {
+		// 旧集没有素材类型，空串按小说原文处理。
+		if tx.Migrator().HasColumn(&model.DramaEpisode{}, "SourceFormat") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.DramaEpisode{}, "SourceFormat")
+	}},
+	{version: 76, name: "drama_segment_references", checksum: "sha256:drama-segment-references-v74-20261027", apply: func(tx *gorm.DB) error {
+		// 空串表示按镜头自动取参考图，旧段保持原行为。
+		if tx.Migrator().HasColumn(&model.DramaSegment{}, "ReferenceCastIDsJSON") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.DramaSegment{}, "ReferenceCastIDsJSON")
+	}},
+	{version: 77, name: "user_groups_pricing_currency", checksum: "sha256:user-groups-pricing-currency-v75-20261028", apply: migrateUserGroupsPricingCurrency},
+	{version: 78, name: "agent_memory_document_skill_discovery", checksum: "sha256:agent-memory-document-skill-discovery-v76-20261028", apply: migrateAgentMemoryDocumentSkillDiscovery},
+	{version: 79, name: "agent_memory_document_columns", checksum: "sha256:agent-memory-document-columns-v77-20261028", apply: migrateAgentMemoryDocumentColumns},
+}
+
+// migrateAgentMemoryDocumentColumns 补齐记忆文件的条目序号与修订的工具调用 ID。
+// 早期构建执行 v76 时这两列还不存在，v76 已记为完成不会重跑；新库由 v76 建全，这里是空操作。
+func migrateAgentMemoryDocumentColumns(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(&model.AgentMemoryDocument{}, &model.AgentMemoryDocumentRevision{}); err != nil {
+		return err
+	}
+	// 新增列对旧行是 NULL；写成零值，与新建行一致。
+	if err := tx.Model(&model.AgentMemoryDocument{}).Where("next_entry_seq IS NULL").Update("next_entry_seq", 0).Error; err != nil {
+		return err
+	}
+	return tx.Model(&model.AgentMemoryDocumentRevision{}).Where("call_id IS NULL").Update("call_id", "").Error
+}
+
+// migrateAgentMemoryDocumentSkillDiscovery 新建用户记忆文件及其修订表，并给用户技能状态补
+// Agent 自动发现模式与读取统计列。旧状态 agent_mode 为空，按 auto 处理，行为与“已安装即可发现”一致。
+func migrateAgentMemoryDocumentSkillDiscovery(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(&model.AgentMemoryDocument{}, &model.AgentMemoryDocumentRevision{}); err != nil {
+		return err
+	}
+	for _, field := range []string{"AgentMode", "AgentUseCount", "AgentLastUsedAt"} {
+		if tx.Migrator().HasColumn(&model.UserSkillState{}, field) {
+			continue
+		}
+		if err := tx.Migrator().AddColumn(&model.UserSkillState{}, field); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// migrateUserGroupsPricingCurrency 增加用户分组、分组渠道绑定，以及模型计价货币、充值商品货币和账单分组快照列。
+// 旧用户 user_group 为空（归入 default），旧模型按积分计价，旧商品按人民币计价，计费结果不变。
+func migrateUserGroupsPricingCurrency(tx *gorm.DB) error {
+	if err := tx.AutoMigrate(&model.UserGroup{}, &model.UserGroupChannel{}); err != nil {
+		return err
+	}
+	columns := []struct {
+		model any
+		field string
+	}{
+		{&model.User{}, "UserGroup"},
+		{&model.ChannelModel{}, "PriceCurrency"},
+		{&model.TopupProduct{}, "Currency"},
+		{&model.BillingOrder{}, "UserGroup"},
+		{&model.BillingOrder{}, "PriceCurrency"},
+		{&model.BillingOrder{}, "CurrencyRateMicrocredits"},
+	}
+	for _, column := range columns {
+		if tx.Migrator().HasColumn(column.model, column.field) {
+			continue
+		}
+		if err := tx.Migrator().AddColumn(column.model, column.field); err != nil {
+			return err
+		}
+	}
+	if !tx.Migrator().HasIndex(&model.User{}, "UserGroup") {
+		return tx.Migrator().CreateIndex(&model.User{}, "UserGroup")
+	}
+	return nil
+}
+
+// migrateReferralCenter 增加推广人标记和推广码、绑定、返佣三张表；旧用户默认不是推广人。
+func migrateReferralCenter(tx *gorm.DB) error {
+	if !tx.Migrator().HasColumn(&model.User{}, "IsPromoter") {
+		if err := tx.Migrator().AddColumn(&model.User{}, "IsPromoter"); err != nil {
+			return err
+		}
+	}
+	if !tx.Migrator().HasIndex(&model.User{}, "IsPromoter") {
+		if err := tx.Migrator().CreateIndex(&model.User{}, "IsPromoter"); err != nil {
+			return err
+		}
+	}
+	return tx.AutoMigrate(&model.ReferralProfile{}, &model.ReferralBinding{}, &model.ReferralCommission{})
 }
 
 // migrateDramaSegmentMode 把旧的剧情段目标秒数改写为新的切段模式：大于 0 的是用户指定的固定时长，0 表示按模型上限，即智能。
@@ -708,6 +803,61 @@ const userFeedbacksMigrationVersion int64 = 62
 // 上游 v61-v71 的短剧/存储空间/资源卸载任务在 dev 线整体顺延为 v63-v73。
 const upstreamDramaMigrationOffset int64 = 2
 
+// upstreamV173MigrationOffset 是上游 1.7.3 新迁移 v72-v77 与本仓库 v74-v79 的差值。
+// 本仓库的 v72/v73 已被资源卸载任务与剧情段模式占用，必须整体后移。
+const upstreamV173MigrationOffset int64 = 2
+
+// normalizeUpstreamV173MigrationLedger 把上游 1.7.3 数据库里的 v72-v77 账本记录
+// 顺延到 v74-v79。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
+// dev 的 v73/drama_segment_mode。只搬运身份完全匹配的记录，其他占用保持原样。
+func normalizeUpstreamV173MigrationLedger(tx *gorm.DB) error {
+	for version := int64(77); version >= 72; version-- {
+		target := version + upstreamV173MigrationOffset
+		item, ok := migrationPlanItem(target)
+		if !ok {
+			return fmt.Errorf("迁移计划缺少 v%d，无法归一化上游 v%d 账本", target, version)
+		}
+		var legacy schemaMigration
+		err := tx.First(&legacy, "version = ?", version).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("读取数据库迁移 %d：%w", version, err)
+		}
+		if legacy.Name == item.name && legacy.Checksum != item.checksum {
+			return fmt.Errorf("数据库迁移 %d 记录为 %s 但校验和为 %s；拒绝自动改写迁移账本", version, legacy.Name, legacy.Checksum)
+		}
+		if legacy.Name != item.name {
+			continue
+		}
+		var occupied schemaMigration
+		err = tx.First(&occupied, "version = ?", target).Error
+		if err == nil {
+			if occupied.Name != item.name || occupied.Checksum != item.checksum {
+				return fmt.Errorf("数据库迁移 %d 需要顺延到 %d，但 %d 已被 %s 占用；拒绝自动改写迁移账本", version, target, target, occupied.Name)
+			}
+			if err := tx.Where("version = ? AND name = ? AND checksum = ?", version, legacy.Name, legacy.Checksum).Delete(&schemaMigration{}).Error; err != nil {
+				return fmt.Errorf("清理重复的上游迁移记录 %d：%w", version, err)
+			}
+			continue
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("读取数据库迁移 %d：%w", target, err)
+		}
+		result := tx.Model(&schemaMigration{}).
+			Where("version = ? AND name = ? AND checksum = ?", version, legacy.Name, legacy.Checksum).
+			Update("version", target)
+		if result.Error != nil {
+			return fmt.Errorf("归一化上游迁移记录 %d：%w", version, result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return fmt.Errorf("归一化上游迁移记录 %d 影响 %d 行，拒绝继续启动", version, result.RowsAffected)
+		}
+	}
+	return nil
+}
+
 // normalizeUpstreamDramaMigrationLedger 把上游 v1.7.0 数据库里的 v61-v71 账本记录
 // 顺延到 v63-v73。必须从高版本往低版本搬，否则会互相覆盖；只搬运身份完全匹配的
 // 记录，遇到其他占用一律拒绝启动，避免误改他人账本。
@@ -954,6 +1104,9 @@ func MigrateSchema(db *gorm.DB) error {
 			return err
 		}
 		if err := normalizeLegacyDesignDocumentsMigration(tx); err != nil {
+			return err
+		}
+		if err := normalizeUpstreamV173MigrationLedger(tx); err != nil {
 			return err
 		}
 		if err := normalizeUpstreamDramaMigrationLedger(tx); err != nil {

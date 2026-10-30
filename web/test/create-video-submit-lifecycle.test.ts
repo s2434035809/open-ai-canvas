@@ -137,6 +137,7 @@ function videoSubmissionHarness() {
             setBusy: (value: boolean) => {
                 busy = value;
             },
+            setRecoveryEpoch: () => undefined,
             setPrompt: () => undefined,
             setAttachments: () => undefined,
             setDraftReferences: () => undefined,

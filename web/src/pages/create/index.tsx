@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
-import { History, Sparkles, Maximize2 } from "lucide-react";
+import { History, Maximize2, Sparkles } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useLocation, useNavigate } from "react-router";
 import { useCreationHomeNavigation } from "./use-creation-home-navigation";
@@ -111,12 +111,12 @@ import {
     type CreationStatus,
 } from "./creation-types";
 import {
-    applyRecoveredCreationResult,
     attachCreationTaskContexts,
     bindCreationSubmissionTask,
     completedCreationGenerationTask,
     consumeCreationImageResults,
     conversationTimestamp,
+    creationMessageNeedsResultSync,
     creationConversationMode,
     creationShotRail,
     creationVideoShotOrdinal,
@@ -416,6 +416,11 @@ export default function CreatePage() {
     const smartPlanningGateRef = useRef(createCreationSubmitGate());
     const pendingRetryRef = useRef<{ context?: CreationRetryContext; lockKey: string } | null>(null);
     const [retrySequence, setRetrySequence] = useState(0);
+    // 递增即重建恢复监听：订阅服务会缓存已结束的任务快照，任务被重新拉起或交接时需要重新订阅。
+    const [recoveryEpoch, setRecoveryEpoch] = useState(0);
+    const resultRefreshIdsRef = useRef(new Set<string>());
+    const [resultRefreshIds, setResultRefreshIds] = useState<ReadonlySet<string>>(() => new Set());
+    const resultRefreshControllersRef = useRef(new Set<AbortController>());
     const [composerPreferencesInitialized, setComposerPreferencesInitialized] = useState(false);
     promptRef.current = prompt;
     attachmentsRef.current = attachments;
@@ -513,7 +518,10 @@ export default function CreatePage() {
         return () => window.cancelAnimationFrame(frame);
     }, [activeId, hydrated, isEmpty]);
     const pendingTaskIds = useMemo(() => pendingCreationTaskIds(activeConversation ? [activeConversation] : []), [activeConversation]);
-    const recoveryTaskKey = useMemo(() => pendingTaskIds.filter((id) => !activeGenerationTaskIdsRef.current.has(id)).join("|"), [pendingTaskIds]);
+    const recoveryTaskKey = useMemo(() => {
+        const ids = pendingTaskIds.filter((id) => !activeGenerationTaskIdsRef.current.has(id));
+        return ids.length ? `${recoveryEpoch}:${ids.join("|")}` : "";
+    }, [pendingTaskIds, recoveryEpoch]);
     const videoShots = useMemo(() => creationShotRail(activeConversation?.messages || []), [activeConversation]);
     const jumpToShot = (shot: CreationShotRailEntry) => {
         const id = shot.result?.id;
@@ -685,46 +693,104 @@ export default function CreatePage() {
         }
     }, [conversations, hydrated]);
 
+    useEffect(
+        () => () => {
+            for (const controller of resultRefreshControllersRef.current) controller.abort();
+            resultRefreshControllersRef.current.clear();
+        },
+        [],
+    );
+
+    const loadAddedSkills = useCallback(() => {
+        if (addedSkillsRequestedRef.current) return;
+        addedSkillsRequestedRef.current = true;
+        void import("@/services/api/skills")
+            .then(({ listAddedSkills }) => listAddedSkills())
+            .then(({ skills }) => setAddedSkills(skills))
+            .catch(() => setAddedSkills([]));
+    }, []);
+
+    useLayoutEffect(() => {
+        if (isEmpty || !followLatestMessageRef.current) return;
+        const container = threadScrollRef.current;
+        if (container) container.scrollTop = container.scrollHeight;
+    }, [activeConversation?.id, activeConversation?.messages, isEmpty]);
+
+    const updateConversationMessage = useCallback(async (conversationId: string, id: string, updater: (item: CreationMessage) => CreationMessage) => {
+        const next = updateCreationConversationSnapshot(conversationsRef.current, conversationId, (conversation) => ({
+            ...conversation,
+            updatedAt: new Date().toISOString(),
+            messages: conversation.messages.map((item) => item.id === id ? updater(item) : item),
+        }));
+        conversationsRef.current = next;
+        setConversations(next);
+        const save = queueCreationConversationsSave(conversationSaveChainRef.current, next, conversationUserRef.current || "guest");
+        conversationSaveChainRef.current = save;
+        await save;
+    }, []);
+
+    /**
+     * 把后端任务快照接回创作消息：成功的任务先资源化再挂到对应消息上。
+     * 刷新恢复、断线重连和“重新获取结果”共用这一条链路，只读取原任务，从不创建新任务。
+     */
+    const applyCreationTaskSnapshots = useCallback(
+        async (runtime: CreationRuntime, tasks: GenerationTask[], signal: AbortSignal): Promise<PersistedCreationTask[]> => {
+            const contextual = attachCreationTaskContexts(tasks, conversationsRef.current);
+            const persistedTasks = await materializeCreationTaskResults(runtime, contextual, signal);
+            if (signal.aborted) return persistedTasks;
+            const attachable = persistedTasks.filter((task) => task.status === "succeeded" && Boolean(task.clientContext?.conversationId && task.clientContext.messageId) && Boolean(task.creationResultUrls?.length || task.creationResultStorageKeys?.length));
+            for (const task of attachable) {
+                const conversationId = task.clientContext!.conversationId!;
+                const messageId = task.clientContext!.messageId!;
+                try {
+                    await runtime.consumeGenerationTaskMessage(task, messageId, async ({ effectKey, resultUrls, resultStorageKeys }) => {
+                        if (signal.aborted) return;
+                        await updateConversationMessage(conversationId, messageId, (item) =>
+                            runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({
+                                ...current,
+                                status: "done" as const,
+                                content: current.mode === "video" ? "视频已生成" : "图片已生成",
+                                error: undefined,
+                                errorKind: undefined,
+                                syncInterrupted: undefined,
+                                mediaRecoverable: undefined,
+                                generationStatus: "succeeded" as const,
+                                ...(resultUrls.length ? { resultUrls: Array.from(new Set([...(current.resultUrls || []), ...resultUrls])) } : {}),
+                                ...(resultStorageKeys.length ? { resultStorageKeys: Array.from(new Set([...(current.resultStorageKeys || []), ...resultStorageKeys])) } : {}),
+                            })).value,
+                        );
+                    }, { signal, materialize: async () => task, materializedUrls: runtime.generationTaskMaterializedUrls, materializedStorageKeys: runtime.generationTaskMaterializedStorageKeys });
+                } catch (error) {
+                    if (signal.aborted) return persistedTasks;
+                    console.warn("创作任务结果挂载失败，将使用已物化结果收敛消息状态", error);
+                }
+            }
+            return persistedTasks;
+        },
+        [updateConversationMessage],
+    );
+
     useEffect(() => {
         if (recoveryTaskSnapshotRef.current.userId !== smartCreationUserId) {
             recoveryTaskSnapshotRef.current = { userId: smartCreationUserId, tasks: new Map() };
         }
         mergeCreationTaskObservations(recoveryTaskSnapshotRef.current.tasks, [], pendingTaskIds);
         if (!hydrated || !recoveryTaskKey || !pendingTaskIds.length) return;
-        // 当前页面主动提交的任务由 submit 自己等待并收尾；恢复监听只接管刷新前遗留的任务，避免同一任务被双重轮询。
+        // 当前页面主动提交的任务由 submit 自己等待并收尾；恢复监听只接管刷新前遗留、或 submit 交接过来的任务，避免同一任务被双重轮询。
         const recoverableTaskIds = pendingTaskIds.filter((id) => !activeGenerationTaskIdsRef.current.has(id));
         if (!recoverableTaskIds.length) return;
         let cancelled = false;
         const observationController = new AbortController();
+        // 一条消息可能对应多张图的多个任务：保留每个任务的最新快照一起收敛，不会只看到其中一个就提前定论。
+        const knownTasks = new Map<string, PersistedCreationTask>();
         const applyTasks = async (tasks: GenerationTask[]) => {
             const runtime = await loadCreationRuntime();
-            const contextual = attachCreationTaskContexts(tasks, conversationsRef.current);
-            const persistedTasks = await materializeCreationTaskResults(runtime, contextual, observationController.signal);
+            const persistedTasks = await applyCreationTaskSnapshots(runtime, tasks, observationController.signal);
             if (cancelled) return;
             const observedTasks = mergeCreationTaskObservations(recoveryTaskSnapshotRef.current.tasks, persistedTasks, recoverableTaskIds);
             taskSyncWarningRef.current = false;
-            const attachable = persistedTasks.filter((task) => task.status === "succeeded" && Boolean(task.clientContext?.messageId) && Boolean(task.creationResultUrls?.length || task.creationResultStorageKeys?.length));
-            for (const task of attachable) {
-                try {
-                    await runtime.consumeGenerationTaskMessage(
-                        task,
-                        task.clientContext!.messageId!,
-                        async ({ effectKey, resultUrls, resultStorageKeys }) => {
-                            if (cancelled) return;
-                            await updateConversationMessage(
-                                task.clientContext!.conversationId!,
-                                task.clientContext!.messageId!,
-                                (item) => runtime.applyGenerationConsumerEffect(item, effectKey, (current) => applyRecoveredCreationResult(current, resultUrls, resultStorageKeys, task.clientContext?.batchCount || current.taskIds?.length || 1)).value,
-                            );
-                        },
-                        { signal: observationController.signal, materialize: async () => task, materializedUrls: runtime.generationTaskMaterializedUrls, materializedStorageKeys: runtime.generationTaskMaterializedStorageKeys },
-                    );
-                } catch (error) {
-                    if (cancelled || observationController.signal.aborted) return;
-                    console.warn("创作任务结果挂载失败，将使用已物化结果收敛消息状态", error);
-                }
-            }
-            if (!cancelled) setConversations((current) => reconcileCreationTaskMessages(runtime, current, observedTasks));
+            for (const task of persistedTasks) knownTasks.set(task.id, task);
+            setConversations((current) => reconcileCreationTaskMessages(runtime, current, [...knownTasks.values()]));
         };
         const warnSync = (error: unknown) => {
             if (cancelled || observationController.signal.aborted) return;
@@ -749,23 +815,23 @@ export default function CreatePage() {
             observationController.abort();
             unsubscribe();
         };
-    }, [hydrated, recoveryTaskKey, smartCreationUserId, toast]);
+    }, [applyCreationTaskSnapshots, hydrated, recoveryTaskKey, smartCreationUserId, toast]);
 
-    const loadAddedSkills = useCallback(() => {
-        if (addedSkillsRequestedRef.current) return;
-        addedSkillsRequestedRef.current = true;
-        void import("@/services/api/skills")
-            .then(({ listAddedSkills }) => listAddedSkills())
-            .then(({ skills }) => setAddedSkills(skills))
-            .catch(() => setAddedSkills([]));
-    }, []);
-
-    useLayoutEffect(() => {
-        if (isEmpty || !followLatestMessageRef.current) return;
-        // 历史恢复与任务复核都在绘制前定位，避免先展示旧位置再跳到底部。
-        const container = threadScrollRef.current;
-        if (container) container.scrollTop = container.scrollHeight;
-    }, [activeConversation?.id, activeConversation?.messages, isEmpty]);
+    const beginResultRefresh = (messageId: string) => {
+        if (resultRefreshIdsRef.current.has(messageId)) return null;
+        resultRefreshIdsRef.current.add(messageId);
+        setResultRefreshIds(new Set(resultRefreshIdsRef.current));
+        const controller = new AbortController();
+        resultRefreshControllersRef.current.add(controller);
+        return {
+            signal: controller.signal,
+            finish() {
+                resultRefreshControllersRef.current.delete(controller);
+                resultRefreshIdsRef.current.delete(messageId);
+                setResultRefreshIds(new Set(resultRefreshIdsRef.current));
+            },
+        };
+    };
 
     const updateConversation = useCallback((id: string, updater: (conversation: CreationConversation) => CreationConversation) => {
         const next = updateCreationConversationSnapshot(conversationsRef.current, id, updater);
@@ -906,19 +972,61 @@ export default function CreatePage() {
             unsubscribe();
         };
     }, [activeConversation?.id, activeAgentTaskKey, agentTaskRecoveryEpoch]);
+    // 重新查询原任务并接回结果：任务仍在进行就回到生成中继续跟进，已成功就补回作品；不会提交新任务。
+    const refreshMessageResult = async (item: CreationMessage) => {
+        const taskIds = item.taskIds || [];
+        if (!taskIds.length) return;
+        const refresh = beginResultRefresh(item.id);
+        if (!refresh) return;
+        const scope = getActiveUserScope();
+        try {
+            const runtime = await loadCreationRuntime();
+            const tasks = await Promise.all(taskIds.map((id) => runtime.queryGenerationTask(id, { signal: refresh.signal })));
+            if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
+            const persistedTasks = await applyCreationTaskSnapshots(runtime, tasks, refresh.signal);
+            if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
+            setConversations((current) => reconcileCreationTaskMessages(runtime, current, persistedTasks, { reviveMessageIds: new Set([item.id]) }));
+            if (tasks.some((task) => task.status === "queued" || task.status === "running")) {
+                setRecoveryEpoch((value) => value + 1);
+                toast.info("任务仍在生成，完成后会自动显示");
+            } else if (persistedTasks.some((task) => task.status === "succeeded" && !task.creationResultUrls?.length && !task.creationResultStorageKeys?.length)) {
+                toast.warning("作品已生成，但暂时无法载入，请稍后再试");
+            }
+        } catch (error) {
+            if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
+            toast.error(`暂时无法获取结果：${generationErrorMessage(error)}`);
+        } finally {
+            refresh.finish();
+        }
+    };
 
-    const updateConversationMessage = useCallback(async (conversationId: string, id: string, updater: (item: CreationMessage) => CreationMessage) => {
-        const next = updateCreationConversationSnapshot(conversationsRef.current, conversationId, (conversation) => ({
-            ...conversation,
-            updatedAt: new Date().toISOString(),
-            messages: conversation.messages.map((item) => (item.id === id ? updater(item) : item)),
-        }));
-        conversationsRef.current = next;
-        setConversations(next);
-        const save = queueCreationConversationsSave(conversationSaveChainRef.current, next, conversationUserRef.current || "guest");
-        conversationSaveChainRef.current = save;
-        await save;
-    }, []);
+    // 作品已生成但后端保存失败：重放保存检查点，不重新生成、不重复扣费，随后回到生成中跟进保存结果。
+    const recoverMessageMedia = async (item: CreationMessage) => {
+        const taskIds = item.taskIds || [];
+        if (!taskIds.length) return;
+        const refresh = beginResultRefresh(item.id);
+        if (!refresh) return;
+        const scope = getActiveUserScope();
+        try {
+            const runtime = await loadCreationRuntime();
+            const recovered = await Promise.allSettled(taskIds.map((id) => runtime.recoverGenerationTaskMedia(id)));
+            if (!recovered.some((entry) => entry.status === "fulfilled")) {
+                const rejected = recovered.find((entry): entry is PromiseRejectedResult => entry.status === "rejected");
+                throw rejected?.reason instanceof Error ? rejected.reason : new Error("作品暂时无法重新保存");
+            }
+            const tasks = await Promise.all(taskIds.map((id) => runtime.queryGenerationTask(id, { signal: refresh.signal })));
+            if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
+            const persistedTasks = await applyCreationTaskSnapshots(runtime, tasks, refresh.signal);
+            if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
+            setConversations((current) => reconcileCreationTaskMessages(runtime, current, persistedTasks, { reviveMessageIds: new Set([item.id]) }));
+            setRecoveryEpoch((value) => value + 1);
+        } catch (error) {
+            if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
+            toast.error(`重新保存失败：${generationErrorMessage(error)}`);
+        } finally {
+            refresh.finish();
+        }
+    };
 
     const selectMode = (requested: CreationMode) => {
         const next = requested === "text" ? "agent" : requested;
@@ -1812,7 +1920,13 @@ export default function CreatePage() {
             activeGenerationTaskIdsRef.current.add(task.id);
             boundTasks.set(task.id, task);
             if (taskAccepted) releaseSubmitGate();
-            updateOriginAssistant((item) => bindCreationSubmissionTask(item, task));
+            updateOriginAssistant((item) => ({
+                ...bindCreationSubmissionTask(item, task),
+                generationStatus: task.status,
+                generationMediaStage: task.mediaStage,
+                generationProgress: typeof task.progress === "number" && Number.isFinite(task.progress) ? Math.round(task.progress) : undefined,
+                syncInterrupted: undefined,
+            }));
             if (taskAccepted && abortRef.current === controller) {
                 abortRef.current = null;
                 setBusy(false);
@@ -1857,6 +1971,7 @@ export default function CreatePage() {
             textModel: requestModel,
             ...(mode === "image" ? { size: normalizedImage?.size || requestRatio, quality: normalizedImage?.quality || requestQuality, count: normalizedImage?.count || requestCount, videoSeconds: config.videoSeconds } : {}),
         };
+        let handedOverToRecovery = false;
         try {
             // 先保存本次操作标识。创建回执丢失或刷新后仍能沿原请求恢复。
             if (trackSubmission) await updateOriginAssistant((item) => item);
@@ -1961,11 +2076,12 @@ export default function CreatePage() {
                     }),
                 );
                 const successfulImages = storedImages.flatMap((entry) => (entry.status === "fulfilled" ? entry.value : []));
-                const resourceFailures = storedImages.filter((entry) => entry.status === "rejected");
+                const resourceFailures = storedImages.filter((entry): entry is PromiseRejectedResult => entry.status === "rejected");
                 const failedCount = taskFailures.length + resourceFailures.length;
                 const completedCount = successfulImages.length;
                 if (!completedCount) {
-                    const reason = unconfirmed[0]?.reason || taskFailures[0]?.reason || resourceFailures[0]?.reason;
+                    const reasons = [...unconfirmed, ...taskFailures, ...resourceFailures].map((entry) => entry.reason);
+                    const reason = reasons.find((candidate) => !runtime.isGenerationTaskTerminalError?.(candidate)) ?? reasons[0];
                     throw reason instanceof Error ? reason : new Error("后端任务没有返回图片");
                 }
                 if (failedCount) toast.warning(`${completedCount} 张图片已生成，${failedCount} 张生成失败`);
@@ -2015,6 +2131,13 @@ export default function CreatePage() {
                 return;
             }
             const cancelled = runtime.isGenerationTaskCancelled(error, requestLifecycle.signal);
+            if (!cancelled && boundTaskIds.size && !runtime.isGenerationTaskTerminalError?.(error)) {
+                // 任务已在后端建立，只是页面没等到终态或没读到结果：交给恢复监听，不重新扣费。
+                handedOverToRecovery = true;
+                console.warn("创作任务等待中断，转交恢复监听继续跟进原任务", error);
+                updateOriginAssistant((item) => ({ ...item, status: "pending", syncInterrupted: true, error: undefined, errorKind: undefined, createdAt: assistantMessage.createdAt }));
+                return;
+            }
             await updateOriginAssistant((item) =>
                 projectCreationTaskWaitFailure({ ...item, submissionPending: undefined }, error, {
                     cancelled,
@@ -2030,6 +2153,7 @@ export default function CreatePage() {
         } finally {
             if (trackSubmission) finishSubmitting();
             for (const taskId of boundTaskIds) activeGenerationTaskIdsRef.current.delete(taskId);
+            if (handedOverToRecovery) setRecoveryEpoch((value) => value + 1);
             requestLifecycle.release();
             releaseRetryLock();
             releaseSubmitGate();
@@ -2502,6 +2626,22 @@ export default function CreatePage() {
         }
     };
 
+    // 作品可能已经生成（页面只是没拿到结果，或仍在重连）时，重新生成会提交新任务并再次扣费，先确认。
+    const regenerateMessage = (item: CreationMessage, index: number) => {
+        if (!creationMessageNeedsResultSync(item) && !(item.syncInterrupted && (item.status === "pending" || item.status === "streaming"))) {
+            void retryFailedMessage(item, index);
+            return;
+        }
+        modal.confirm({
+            className: "workspace-modal workspace-modal-compact",
+            title: "作品可能已经生成",
+            content: "页面只是没有及时拿到结果，建议先点「重新获取结果」。重新生成会提交新任务并再次扣费。",
+            okText: "仍要重新生成",
+            cancelText: "先不",
+            onOk: () => retryFailedMessage(item, index),
+        });
+    };
+
     const createVariant = (item: CreationMessage, index: number) => {
         const previous =
             item.role === "assistant"
@@ -2806,7 +2946,10 @@ export default function CreatePage() {
                                                     item={item}
                                                     submitting={submittingMessageIds.has(item.id)}
                                                     shotNumber={creationVideoShotOrdinal(videoShots, item)}
-                                                    onRetryFailure={() => retryFailedMessage(item, index)}
+                                                    onRetryFailure={() => regenerateMessage(item, index)}
+                                                    onRefreshResult={() => void refreshMessageResult(item)}
+                                                    onRecoverMedia={() => void recoverMessageMedia(item)}
+                                                    refreshingResult={resultRefreshIds.has(item.id)}
                                                     onQueryInterjection={async (message) => {
                                                         const current = conversationsRef.current.find((conversation) => conversation.id === activeConversation.id);
                                                         if (current) await interjectCreationAgent(current, message.content, message.id);

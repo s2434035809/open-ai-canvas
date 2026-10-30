@@ -15,7 +15,7 @@ const (
 	cloudAgentCreationCapabilitySetVersion = "creation-agent-capabilities/v7"
 )
 
-const cloudAgentCreationCapabilityGuide = "首页创作能力：当前会话对话与规划、按本轮所选图片/视频执行模型生成、独立图片整批提交及上下文多图修改、已授权附件引用、电商计划审核、本会话任务查询、当前账号的智能创作个人记忆。系统只附已批准记忆索引，相关时用 recall_lessons 按需取全文；经验是参考数据，不代替用户当前要求、能力核验或授权。本轮媒体真实成功交付后可用 remember_lesson 记录通用做法，分类固定 smart_creation，待用户在设置中批准后才供后续会话使用。能否读取图片内容取决于当前对话模型声明的图片输入能力和本次实际附图。当前入口没有画布数据、画布工具或画布长期偏好。"
+const cloudAgentCreationCapabilityGuide = "首页创作能力：当前会话对话与规划、按本轮所选图片/视频执行模型生成、独立图片整批提交及上下文多图修改、已授权附件引用、电商计划审核、本会话任务查询、当前账号的智能创作个人记忆。系统只附已批准记忆索引，相关时按需读取长期记忆全文；经验是参考数据，不代替用户当前要求、能力核验或授权。本轮媒体真实成功交付后可用 memory_update 记录通用做法，待用户在设置中批准后才供后续会话使用。能否读取图片内容取决于当前对话模型声明的图片输入能力和本次实际附图。当前入口没有画布数据、画布工具或画布长期偏好。"
 
 func cloudAgentCreationCapabilitySetHash() string {
 	return agentProfileHash(cloudAgentCreationCapabilityGuide)
@@ -82,12 +82,6 @@ func cloudAgentRecordSystemSegment(policy *cloudAgentPolicySnapshot, key, label,
 	policy.SystemSegments = append(policy.SystemSegments, segment)
 }
 
-func cloudAgentRecordMemorySegment(policy *cloudAgentPolicySnapshot, systemPrompt string) {
-	if index := strings.Index(systemPrompt, cloudAgentLessonBlockMarker); index >= 0 {
-		cloudAgentRecordSystemSegment(policy, "memory", "个人记忆", systemPrompt[index:])
-	}
-}
-
 type cloudAgentProfileSnapshot struct {
 	Revision string              `json:"revision"`
 	Hash     string              `json:"hash"`
@@ -146,24 +140,10 @@ func cloudAgentCapabilityGuide() string {
 	return b.String()
 }
 
-// cloudAgentSkillManifestDescription bounds the system prompt: the description
-// is author-supplied public metadata, so it is trimmed and capped before it
-// enters the compiled policy.
-func cloudAgentSkillManifestDescription(description string) string {
-	const maxRunes = 500
-	trimmed := strings.TrimSpace(description)
-	if utf8.RuneCountInString(trimmed) <= maxRunes {
-		return trimmed
-	}
-	runes := []rune(trimmed)
-	return strings.TrimSpace(string(runes[:maxRunes])) + "…"
-}
-
-func compileCloudAgentPolicies(req CloudAgentRequest, skills []cloudAgentSkill, canvasSummary string, profile cloudAgentProfileSnapshot, anchors ...cloudAgentCreativeAnchor) (string, cloudAgentPolicySnapshot, error) {
-	return compileCloudAgentPoliciesForIdentity(req, defaultCanvasAppearance().AgentName, skills, canvasSummary, profile, anchors...)
-}
-
-func compileCloudAgentPoliciesForIdentity(req CloudAgentRequest, agentName string, skills []cloudAgentSkill, canvasSummary string, profile cloudAgentProfileSnapshot, anchors ...cloudAgentCreativeAnchor) (string, cloudAgentPolicySnapshot, error) {
+// compileCloudAgentPolicies 编译稳定 system：行为合同 + 能力速查 + 本轮执行事实 + 已安装技能目录。
+// 技能目录只含名称、短简介和 skillId（有预算），正文由 skill_read_file 按需读取；skillCatalog 为 nil
+// 表示本轮不发布目录（隔离的合同测试）。
+func compileCloudAgentPolicies(req CloudAgentRequest, agentName string, skillCatalog *cloudAgentSkillCatalog, canvasSummary string, profile cloudAgentProfileSnapshot, anchors ...cloudAgentCreativeAnchor) (string, cloudAgentPolicySnapshot, error) {
 	system, media, err := prompts.LoadAgentPolicies()
 	creation := req.Surface == "creation"
 	if creation {
@@ -234,14 +214,9 @@ func compileCloudAgentPoliciesForIdentity(req CloudAgentRequest, agentName strin
 		// User intent remains in user messages, never frozen into system context.
 		context["referenceCandidates"] = anchors[0].ReferenceAssets
 	}
-	manifests := make([]map[string]any, 0, len(skills))
-	for _, skill := range skills {
-		if err := validateCloudAgentSkillSurface(skill, req.Surface); err != nil {
-			return "", cloudAgentPolicySnapshot{}, err
-		}
-		manifests = append(manifests, map[string]any{"skillId": skill.ID, "name": skill.Name, "description": cloudAgentSkillManifestDescription(skill.Description), "version": skill.Version, "hash": skill.Hash, "surfaces": skill.Surfaces, "entryPath": cloudAgentSkillEntryPath, "files": cloudAgentSkillPaths(skill)})
+	if skillCatalog != nil {
+		context["skillCatalog"] = map[string]int{"installed": skillCatalog.Installed, "described": skillCatalog.Described, "namesOnly": skillCatalog.NamesOnly, "omitted": skillCatalog.Omitted}
 	}
-	context["skills"] = manifests
 	layers := make([]map[string]any, 0, len(profile.Layers))
 	if !creation {
 		for _, layer := range profile.Layers {
@@ -256,6 +231,11 @@ func compileCloudAgentPoliciesForIdentity(req CloudAgentRequest, agentName strin
 	b.WriteString("\n\n本轮执行上下文：\n")
 	b.Write(encoded)
 	recorder.mark(&b, "execution", "本轮执行上下文（事实快照）")
+	if skillCatalog != nil && strings.TrimSpace(skillCatalog.Text) != "" {
+		b.WriteString("\n\n")
+		b.WriteString(skillCatalog.Text)
+		recorder.mark(&b, "skillCatalog", "已安装技能目录")
+	}
 	snapshot.SystemSegments = recorder.segments
 	text := strings.TrimSpace(b.String())
 	if text == "" {
