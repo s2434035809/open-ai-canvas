@@ -112,6 +112,8 @@ test('后端二进制丢失可执行位时由连接器补回并尝试启动', as
   assert.match(response.result.content[0].text, /影策后端启动失败/);
   // 0644 的假二进制能被 spawn，说明 chmod 生效了。
   assert.ok((fs.statSync(path.join(runtime.mcp, 'yingce-backend.exe')).mode & 0o111) !== 0, '可执行位应被补回');
+  const log = fs.readFileSync(path.join(runtime.dataDir, 'logs', 'backend.log'), 'utf8');
+  assert.match(log, /后端预启动失败：影策后端启动失败/);
 });
 
 test('后端子进程默认不继承系统代理，需要时可用 YINGCE_USE_SYSTEM_PROXY 打开', async (t) => {

@@ -6,7 +6,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 REPO = APP.parent
 # 适配层（mcp/、assets/、agent.tools.json）与 dxos-app 一起维护，始终取当前仓库；
-# 目标提交里的 plugin-packages 则由 --repo-dir 指定，保证插件与后端同源。
+# 目标提交里的 plugin-packages 与 Agent 运行时则由 --repo-dir 指定，保证业务内容同源。
 SOURCE_ROOT = REPO
 DIST = REPO / "web" / "dist"
 OUTPUT = REPO / "output" / "dxos-app"
@@ -117,21 +117,38 @@ def copy_dist_without_host_unsupported_assets(destination):
 # 超出宿主对 APP 包的限制，所以精简后打成一个 zip 交给 mcp/（宿主允许 .zip）。
 RUNTIME_EXCLUDE_SUFFIXES = {".ts", ".mts", ".cts", ".map", ".md", ".tsbuildinfo", ".npmignore"}
 RUNTIME_EXCLUDE_DIRS = {"__tests__", "test", "tests", ".github", ".idea", ".vscode"}
+AGENT_LOCK_MARKER = ".dxos-lock-sha256"
 def stage_agent_runtime(root):
-    source = REPO / "backend" / "agent-runtime" / "pi"
+    source = SOURCE_ROOT / "backend" / "agent-runtime" / "pi"
     if not (source / "agent-runtime.mjs").is_file():
         return 0
+    lock = source / "package-lock.json"
+    modules = source / "node_modules"
+    marker = modules / AGENT_LOCK_MARKER
+    if not lock.is_file() or not marker.is_file():
+        raise SystemExit(
+            f"Agent 运行时依赖未按目标源码安装：{modules}\n"
+            "请通过 dxos-app/build-main.sh 或 tools/dxos-updater 构建，"
+            "不要复用其它工作区的 node_modules。"
+        )
+    expected = hashlib.sha256(lock.read_bytes()).hexdigest()
+    recorded = marker.read_text(encoding="utf-8").strip()
+    if recorded != expected:
+        raise SystemExit(
+            f"Agent 运行时依赖锁文件不匹配：{marker}\n"
+            f"期望 {expected}，实际 {recorded or '空'}；请重新安装目标源码的依赖。"
+        )
     target = root / "mcp" / "agent-runtime.zip"
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
         for name in ("agent-runtime.mjs", "package.json", "package-lock.json"):
             path = source / name
             if path.is_file(): archive.write(path, name)
-        modules = source / "node_modules"
         if modules.is_dir():
             for path in sorted(modules.rglob("*")):
                 relative = path.relative_to(modules)
                 if set(relative.parts) & RUNTIME_EXCLUDE_DIRS: continue
                 if path.suffix.lower() in RUNTIME_EXCLUDE_SUFFIXES: continue
+                if relative.name == AGENT_LOCK_MARKER: continue
                 if not path.is_file() and not path.is_symlink(): continue
                 if path.is_symlink() and not path.exists(): continue
                 archive.write(path, (Path("node_modules") / relative).as_posix())
@@ -350,6 +367,19 @@ def validate(root, info):
         if resource.startswith("data:"): continue
         if resource.startswith(("http:", "https:", "file:", "/", "../")) or not (root / resource).is_file(): raise ValueError(f"Invalid or missing entry resource: {resource}")
 
+def package_layout_summary(root):
+    totals = {}
+    files = 0
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        files += 1
+        top = path.relative_to(root).parts[0]
+        totals[top] = totals.get(top, 0) + path.stat().st_size
+    largest = sorted(totals.items(), key=lambda item: item[1], reverse=True)[:4]
+    detail = "，".join(f"{name} {size / 1048576:.1f} MB" for name, size in largest)
+    return f"{files} 个文件，解压后 {sum(totals.values()) / 1048576:.1f} MB；最大目录：{detail}"
+
 def main():
     global DIST, SOURCE_ROOT
     parser = argparse.ArgumentParser(description=__doc__)
@@ -361,7 +391,7 @@ def main():
     parser.add_argument("--backend-url", default=DEFAULT_BACKEND_URL, help="external 模式连接的后端地址")
     parser.add_argument("--with-payment-plugins", action="store_true", help="同时打入支付插件包（约 85 MB）")
     parser.add_argument("--repo-dir", type=Path, default=None,
-                        help="目标提交导出的仓库根，用于取同源的 plugin-packages；默认当前仓库")
+                        help="目标提交导出的仓库根，用于取同源的 plugin-packages 与 Agent 运行时；默认当前仓库")
     args = parser.parse_args()
     DIST = args.dist.resolve()
     global SOURCE_ROOT
@@ -404,7 +434,10 @@ def main():
                 for path in root.rglob("*"):
                     if path.is_file(): archive.write(path, path.relative_to(root).as_posix())
             if temp_zip.stat().st_size > MAX_PACKAGE_BYTES:
-                raise ValueError(f"压缩包 {temp_zip.stat().st_size / 1048576:.1f} MB 超过 DX OS 上限 {MAX_PACKAGE_BYTES / 1048576:.0f} MB")
+                raise ValueError(
+                    f"压缩包 {temp_zip.stat().st_size / 1048576:.1f} MB 超过 DX OS 上限 "
+                    f"{MAX_PACKAGE_BYTES / 1048576:.0f} MB（{package_layout_summary(root)}）"
+                )
             with zipfile.ZipFile(temp_zip) as archive:
                 if archive.testzip() is not None or "dx-app.json" not in archive.namelist() or "index.html" not in archive.namelist(): raise ValueError("ZIP verification failed")
             os.replace(temp_zip, target)
