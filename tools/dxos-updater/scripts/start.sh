@@ -18,8 +18,24 @@ if ! launchctl print "gui/$UID_NUM/$LABEL" 2>/dev/null | grep -q 'state = runnin
 fi
 
 TOKEN="$(cat "$TOKEN_FILE")"
-curl --noproxy '*' -sS --max-time 20 -H "Authorization: Bearer $TOKEN" \
-  --unix-socket "$SOCKET" http://localhost/v1/status | python3 -c '
+
+probe() {
+  curl --noproxy '*' -sS --max-time 3 -H "Authorization: Bearer $TOKEN" \
+    --unix-socket "$SOCKET" http://localhost/v1/status >/dev/null 2>&1
+}
+
+# launchd 显示 running 时进程可能还没 bind 完 socket，直接 curl 会误报启动失败。
+for _ in $(seq 1 40); do
+  probe && break
+  sleep 0.25
+done
+if ! STATUS="$(curl --noproxy '*' -sS --max-time 20 -H "Authorization: Bearer $TOKEN" \
+  --unix-socket "$SOCKET" http://localhost/v1/status)"; then
+  echo "DXOS 更新器未就绪，请检查：$HOME/.local/host-updater/logs/dxos-updater.log" >&2
+  exit 1
+fi
+
+printf '%s' "$STATUS" | python3 -c '
 import json,sys
 d=json.load(sys.stdin)
 print("当前已安装:", d.get("currentVersion") or "（未读到）")
