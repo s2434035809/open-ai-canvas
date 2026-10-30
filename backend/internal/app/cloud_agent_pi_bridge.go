@@ -532,7 +532,7 @@ func (s *Service) executeCloudAgentRuntimeTool(ctx context.Context, userID, runI
 			return nil, err
 		}
 		if run.Status == "waiting_approval" && state.Approval != nil {
-			return map[string]any{"pause": true, "approvalId": state.Approval.ID, "content": "操作正在等待用户审批。"}, nil
+			return map[string]any{"pause": true, "approvalId": state.Approval.ID, "content": cloudAgentPiApprovalPauseText}, nil
 		}
 		if content, ok := cloudAgentCurrentStepToolMessage(&state, call.ID); ok {
 			if trimmed := strings.TrimSpace(content); trimmed == "" || trimmed == "null" {

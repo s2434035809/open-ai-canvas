@@ -670,6 +670,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	var inheritedCommercePlan *cloudAgentCommercePlan
 	inheritedConfirmationRounds := 0
 	var inheritedConfirmationFingerprints []string
+	parentStatus := ""
 	if parentID != "" {
 		parent, parentTaskState, parentErr := s.cloudAgentTask(userID, parentID)
 		if parentErr != nil {
@@ -714,6 +715,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 				return nil, err
 			}
 		}
+		parentStatus = parentExecution.Status
 		if session, sessionErr := s.repo.CloudAgentPiSession(userID, parentID); sessionErr == nil {
 			nativeSessionJSONL = session.SessionJSONL
 		}
@@ -874,7 +876,12 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	input := map[string]any{"mode": "text", "prompt": req.Prompt, "textHistory": history, "textOptions": map[string]any{"stream": true, "thinking": cloudAgentReasoningEnabled(policy.ReasoningMode)}, "cloudAgent": state,
 		"agentRequests": map[string]any{"canonical": canonical},
 		"config":        map[string]any{"channelId": req.ChannelID, "channelModelKey": req.ChannelModelKey, "model": firstNonEmpty(req.ChannelModelKey, req.Model), "systemPrompt": system}}
-	input["piSessionJSONL"] = nativeSessionJSONL
+	// 上游会按父轮状态决定 Pi 会话能否继承；dev 侧提前取到的会话同样要走这道判定。
+	inheritedSession := cloudAgentInheritablePiSession(parentStatus, nativeSessionJSONL)
+	if inheritedSession == "" && nativeSessionJSONL != "" {
+		slog.Info("agent continuation starts a fresh runtime session", "parent", parentID, "parentStatus", parentStatus)
+	}
+	input["piSessionJSONL"] = inheritedSession
 	task, err := s.CreateTask(userID, CreateTaskRequest{ProjectID: req.CanvasID, Type: "canvas_text", Operation: cloudAgentOperation, Prompt: req.Prompt, Model: req.Model, LogicalModelID: req.LogicalModelID, Input: input,
 		admission: &taskAdmission{ID: id, MaxCharge: int64(math.Floor(req.Budget.MaxCredits * float64(CreditScale))), NonBillable: true, MediaOnlyAgentTurn: req.Prompt == ""}})
 	if err != nil {

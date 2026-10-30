@@ -6,15 +6,17 @@ import (
 	"fmt"
 	"time"
 
+	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 
 	"gorm.io/gorm"
 )
 
-// v58-v61 由 dev 线占用（agent_memory_proposals / channel_model_protocol_length /
-// design_documents / homepage_agent_workflow），上游 1.6.9.2 的 user_feedbacks 顺延到 v62，
-// 并在启动时把上游库的 v60/user_feedbacks 账本记录归一化到 v62。
-const CurrentSchemaVersion int64 = 62
+// 版本分配：v58-v62 由 dev 线占用（agent_memory_proposals / channel_model_protocol_length /
+// design_documents / homepage_agent_workflow / user_feedbacks），上游 1.7.0 的 v61-v71
+// （短剧、存储空间套餐、资源卸载任务）整体顺延为 v63-v73。
+// 启动时会把上游库的账本记录归一化到本仓库的版本号。
+const CurrentSchemaVersion int64 = 73
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -233,6 +235,92 @@ var schemaMigrations = []migration{
 	{version: 62, name: userFeedbacksMigrationName, checksum: userFeedbacksChecksum, apply: func(tx *gorm.DB) error {
 		return tx.AutoMigrate(&model.UserFeedback{})
 	}},
+	{version: 63, name: "drama_production", checksum: "sha256:drama-production-v61-20261024", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.DramaProduction{}, &model.DramaCast{}, &model.DramaEpisode{}, &model.DramaShot{}, &model.DramaTake{}, &model.DramaJob{})
+	}},
+	{version: 64, name: "drama_shot_segments", checksum: "sha256:drama-shot-segments-v62-20261024", apply: func(tx *gorm.DB) error {
+		// 镜头级视频模型已随 v67 移到剧情段，这里只补仍存在的列。
+		for _, field := range []string{"SegmentIndex", "SegmentTitle"} {
+			if !tx.Migrator().HasColumn(&model.DramaShot{}, field) {
+				if err := tx.Migrator().AddColumn(&model.DramaShot{}, field); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}},
+	{version: 65, name: "drama_job_attempts", checksum: "sha256:drama-job-attempts-v63-20261024", apply: func(tx *gorm.DB) error {
+		if tx.Migrator().HasColumn(&model.DramaJob{}, "AttemptsJSON") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.DramaJob{}, "AttemptsJSON")
+	}},
+	{version: 66, name: "drama_media_release", checksum: "sha256:drama-media-release-v64-20261024", apply: func(tx *gorm.DB) error {
+		if !tx.Migrator().HasColumn(&model.DramaProduction{}, "AssetsReleased") {
+			if err := tx.Migrator().AddColumn(&model.DramaProduction{}, "AssetsReleased"); err != nil {
+				return err
+			}
+		}
+		if !tx.Migrator().HasColumn(&model.DramaEpisode{}, "MediaReleased") {
+			return tx.Migrator().AddColumn(&model.DramaEpisode{}, "MediaReleased")
+		}
+		return nil
+	}},
+	{version: 67, name: "drama_shot_transition", checksum: "sha256:drama-shot-transition-v65-20261025", apply: func(tx *gorm.DB) error {
+		if tx.Migrator().HasColumn(&model.DramaShot{}, "Transition") {
+			return nil
+		}
+		return tx.Migrator().AddColumn(&model.DramaShot{}, "Transition")
+	}},
+	{version: 68, name: "drama_prompt_overrides", checksum: "sha256:drama-prompt-overrides-v66-20261025", apply: func(tx *gorm.DB) error {
+		// 镜头级提示词改写已在 v67 移除，这里只建剧情段表。
+		return tx.AutoMigrate(&model.DramaSegment{})
+	}},
+	{version: 69, name: "drama_segment_production", checksum: "sha256:drama-segment-production-v67-20261026", apply: migrateDramaSegmentProduction},
+	{version: 70, name: "drama_segment_revision", checksum: "sha256:drama-segment-revision-v68-20261026", apply: migrateDramaSegmentRevision},
+	{version: 71, name: "storage_products", checksum: "sha256:storage-products-v69-20261026", apply: func(tx *gorm.DB) error {
+		// 已有商品和订单通过列默认值成为 credits 类型。
+		return tx.AutoMigrate(&model.TopupProduct{}, &model.PaymentOrder{}, &model.UserStorageGrant{}, &model.UserStorageState{})
+	}},
+	{version: 72, name: "resource_offload_jobs", checksum: "sha256:resource-offload-jobs-v70-20261026", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.ResourceOffloadJob{})
+	}},
+	{version: 73, name: "drama_segment_mode", checksum: "sha256:drama-segment-mode-v71-20261026", apply: migrateDramaSegmentMode},
+}
+
+// migrateDramaSegmentMode 把旧的剧情段目标秒数改写为新的切段模式：大于 0 的是用户指定的固定时长，0 表示按模型上限，即智能。
+func migrateDramaSegmentMode(tx *gorm.DB) error {
+	var rows []model.DramaProduction
+	if err := tx.Select("project_id", "settings_json").Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, row := range rows {
+		var settings map[string]any
+		if err := json.Unmarshal([]byte(row.SettingsJSON), &settings); err != nil {
+			continue
+		}
+		storyboard, ok := settings["storyboard"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, done := storyboard["segmentMode"]; done {
+			continue
+		}
+		storyboard["segmentMode"] = "auto"
+		if seconds, _ := storyboard["segmentSeconds"].(float64); seconds > 0 {
+			storyboard["segmentMode"] = "fixed"
+		} else {
+			delete(storyboard, "segmentSeconds")
+		}
+		encoded, err := json.Marshal(settings)
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&model.DramaProduction{}).Where("project_id = ?", row.ProjectID).Update("settings_json", string(encoded)).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func migrateChannelModelProtocolLength(tx *gorm.DB) error {
@@ -616,6 +704,73 @@ const designDocumentsMigrationVersion int64 = 60
 // 而 dev 的 v60/v61 已被 design_documents / homepage_agent_workflow 占用。
 const userFeedbacksMigrationVersion int64 = 62
 
+// upstreamDramaMigrationOffset 是上游 v1.7.0 与本仓库迁移版本号的差值：
+// 上游 v61-v71 的短剧/存储空间/资源卸载任务在 dev 线整体顺延为 v63-v73。
+const upstreamDramaMigrationOffset int64 = 2
+
+// normalizeUpstreamDramaMigrationLedger 把上游 v1.7.0 数据库里的 v61-v71 账本记录
+// 顺延到 v63-v73。必须从高版本往低版本搬，否则会互相覆盖；只搬运身份完全匹配的
+// 记录，遇到其他占用一律拒绝启动，避免误改他人账本。
+func normalizeUpstreamDramaMigrationLedger(tx *gorm.DB) error {
+	for version := int64(71); version >= 61; version-- {
+		target := version + upstreamDramaMigrationOffset
+		item, ok := migrationPlanItem(target)
+		if !ok {
+			return fmt.Errorf("迁移计划缺少 v%d，无法归一化上游 v%d 账本", target, version)
+		}
+		var legacy schemaMigration
+		err := tx.First(&legacy, "version = ?", version).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("读取数据库迁移 %d：%w", version, err)
+		}
+		// 同名不同校验和：账本被改动过，不能自动迁移。
+		if legacy.Name == item.name && legacy.Checksum != item.checksum {
+			return fmt.Errorf("数据库迁移 %d 记录为 %s 但校验和为 %s；拒绝自动改写迁移账本", version, legacy.Name, legacy.Checksum)
+		}
+		// 名字不同说明该版本已被 dev 线自己的迁移占用，保持原样。
+		if legacy.Name != item.name {
+			continue
+		}
+		var occupied schemaMigration
+		err = tx.First(&occupied, "version = ?", target).Error
+		if err == nil {
+			if occupied.Name != item.name || occupied.Checksum != item.checksum {
+				return fmt.Errorf("数据库迁移 %d 需要顺延到 %d，但 %d 已被 %s 占用；拒绝自动改写迁移账本", version, target, target, occupied.Name)
+			}
+			if err := tx.Where("version = ? AND name = ? AND checksum = ?", version, legacy.Name, legacy.Checksum).Delete(&schemaMigration{}).Error; err != nil {
+				return fmt.Errorf("清理重复的上游迁移记录 %d：%w", version, err)
+			}
+			continue
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("读取数据库迁移 %d：%w", target, err)
+		}
+		result := tx.Model(&schemaMigration{}).
+			Where("version = ? AND name = ? AND checksum = ?", version, legacy.Name, legacy.Checksum).
+			Update("version", target)
+		if result.Error != nil {
+			return fmt.Errorf("归一化上游迁移记录 %d：%w", version, result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return fmt.Errorf("归一化上游迁移记录 %d 影响 %d 行，拒绝继续启动", version, result.RowsAffected)
+		}
+	}
+	return nil
+}
+
+// migrationPlanItem 返回迁移计划中指定版本的定义。
+func migrationPlanItem(version int64) (migration, bool) {
+	for _, item := range schemaMigrations {
+		if item.version == version {
+			return item, true
+		}
+	}
+	return migration{}, false
+}
+
 // normalizeLegacyUserFeedbacksMigration 把上游 1.6.9.2 数据库中的
 // v60/user_feedbacks 账本记录顺延到 v62，释放 v60 给 design_documents。
 // 只改写身份完全匹配的记录，其他占用一律拒绝。
@@ -801,6 +956,9 @@ func MigrateSchema(db *gorm.DB) error {
 		if err := normalizeLegacyDesignDocumentsMigration(tx); err != nil {
 			return err
 		}
+		if err := normalizeUpstreamDramaMigrationLedger(tx); err != nil {
+			return err
+		}
 		if err := normalizeLegacyUserFeedbacksMigration(tx); err != nil {
 			return err
 		}
@@ -892,4 +1050,108 @@ func RequireSchemaVersion(db *gorm.DB) error {
 		return fmt.Errorf("数据库结构版本 %d 高于程序支持的 %d，拒绝使用旧程序连接新数据库", status.Current, status.Expected)
 	}
 	return nil
+}
+
+// migrateDramaSegmentProduction 把短剧制作从“每镜配音 + 首帧 + 单镜视频”改为“每个剧情段生成一个带对白的视频”：
+// 先把旧媒体槽位归档到版本库，暂停旧工作，然后删除逐镜媒体列。
+func migrateDramaSegmentProduction(tx *gorm.DB) error {
+	// Archive current legacy slots before removing their columns. Takes and resources are never deleted.
+	legacy := false
+	for _, slot := range []struct{ column, kind string }{{"audio_resource_id", "audio"}, {"frame_resource_id", "frame"}, {"video_resource_id", "video"}} {
+		if !tx.Migrator().HasColumn(&model.DramaShot{}, slot.column) {
+			continue
+		}
+		legacy = true
+		var rows []struct {
+			ID, ProjectID, ResourceID string
+			DurationMs                int64
+		}
+		if err := tx.Model(&model.DramaShot{}).Select("id,project_id,duration_ms," + slot.column + " AS resource_id").Where(slot.column + " IS NOT NULL AND " + slot.column + " <> ''").Scan(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			var count int64
+			if err := tx.Model(&model.DramaTake{}).Where("owner_id = ? AND kind = ? AND resource_id = ?", row.ID, slot.kind, row.ResourceID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				continue
+			}
+			var version int
+			if err := tx.Model(&model.DramaTake{}).Where("owner_id = ? AND kind = ?", row.ID, slot.kind).Select("COALESCE(MAX(version),0)").Scan(&version).Error; err != nil {
+				return err
+			}
+			take := model.DramaTake{ID: kernel.NewID(), ProjectID: row.ProjectID, OwnerID: row.ID, Kind: slot.kind, Version: version + 1, ResourceID: row.ResourceID, DurationMs: row.DurationMs, Prompt: "逐镜流程迁移保留的历史产物", CreatedAt: time.Now()}
+			if err := tx.Create(&take).Error; err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.AutoMigrate(&model.DramaSegment{}); err != nil {
+		return err
+	}
+	if !tx.Migrator().HasColumn(&model.DramaShot{}, "PropIDsJSON") {
+		if err := tx.Migrator().AddColumn(&model.DramaShot{}, "PropIDsJSON"); err != nil {
+			return err
+		}
+	}
+	if !tx.Migrator().HasColumn(&model.DramaEpisode{}, "Approved") {
+		if err := tx.Migrator().AddColumn(&model.DramaEpisode{}, "Approved"); err != nil {
+			return err
+		}
+	}
+	if legacy {
+		if err := tx.Model(&model.DramaProduction{}).Where("project_id IN (?)", tx.Model(&model.DramaEpisode{}).Select("project_id").Where("stage <> ?", "done")).Updates(map[string]any{"status": "paused", "pause_reason": "已切换剧情段制作，请核对剧本、视频模型并重新改编未完成的集；历史产物已保留", "revision": gorm.Expr("revision + 1")}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.DramaEpisode{}).Where("stage <> ?", "done").Updates(map[string]any{"stage": "script", "media_released": false, "approved": false, "error": "旧逐镜流程已停用，请确认设置后点击重新改编", "revision": gorm.Expr("revision + 1")}).Error; err != nil {
+			return err
+		}
+	}
+	if err := tx.Model(&model.DramaJob{}).Where("kind IN ? AND status IN ?", []string{"voice", "frame", "video"}, []string{"queued", "running"}).Updates(map[string]any{"status": "canceled", "error": "已切换剧情段制作，原任务保留在任务记录中", "finished_at": time.Now()}).Error; err != nil {
+		return err
+	}
+	if legacy {
+		if err := tx.Model(&model.DramaJob{}).Where("status IN ?", []string{"queued", "running"}).Updates(map[string]any{"status": "canceled", "error": "旧制作流程已暂停，禁止自动重发", "finished_at": time.Now()}).Error; err != nil {
+			return err
+		}
+	}
+	for _, column := range []string{"video_model_json", "speaker_cast_id", "frame_prompt_override", "video_prompt_override", "audio_resource_id", "audio_duration_ms", "audio_status", "frame_resource_id", "frame_status", "video_resource_id", "video_status", "approved", "locked", "error"} {
+		if tx.Migrator().HasColumn(&model.DramaShot{}, column) {
+			if err := tx.Migrator().DropColumn(&model.DramaShot{}, column); err != nil {
+				return fmt.Errorf("删除旧镜头列 %s: %w", column, err)
+			}
+		}
+	}
+	if tx.Migrator().HasColumn(&model.DramaCast{}, "voice_key") {
+		if err := tx.Migrator().DropColumn(&model.DramaCast{}, "voice_key"); err != nil {
+			return err
+		}
+	}
+	if tx.Migrator().HasColumn(&model.DramaEpisode{}, "frames_approved") {
+		if err := tx.Migrator().DropColumn(&model.DramaEpisode{}, "frames_approved"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func migrateDramaSegmentRevision(tx *gorm.DB) error {
+	if err := migrateDramaSegmentProduction(tx); err != nil {
+		return err
+	}
+	if err := tx.AutoMigrate(&model.DramaCast{}, &model.DramaSegment{}); err != nil {
+		return err
+	}
+	// v67 installations may already have segment work in flight without revision snapshots.
+	if err := tx.Model(&model.DramaProduction{}).Where("project_id IN (?)", tx.Model(&model.DramaJob{}).Select("project_id").Where("kind IN ? AND status IN ?", []string{"segment_prompt", "segment_video", "render", "script"}, []string{"queued", "running"})).Updates(map[string]any{"status": "paused", "pause_reason": "制作合同已升级，请核对任务记录后重试或重新改编"}).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&model.DramaSegment{}).Where("prompt_status = ?", "running").Updates(map[string]any{"prompt_status": "failed", "prompt_error": "任务合同升级，请核对原任务后重试"}).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&model.DramaSegment{}).Where("video_status IN ?", []string{"running", "queued"}).Updates(map[string]any{"video_status": "failed", "video_error": "任务合同升级，请核对原任务后重试"}).Error; err != nil {
+		return err
+	}
+	return tx.Model(&model.DramaJob{}).Where("status IN ?", []string{"queued", "running"}).Updates(map[string]any{"status": "canceled", "error": "任务合同升级，原任务保留，需人工核对", "finished_at": time.Now()}).Error
 }

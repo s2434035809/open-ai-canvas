@@ -262,7 +262,7 @@ func (s *Service) saveGeneratedResourceFallback(ctx context.Context, userID, id,
 		return err
 	}
 	resource.MimeType, resource.Size, resource.Width, resource.Height = mimeType, info.Size(), width, height
-	resource.ETag, err = s.storeTaskMediaObject(resource, "generated", file)
+	resource.ETag, err = s.storeResourceObject(resource, "", file)
 	if err != nil {
 		return err
 	}

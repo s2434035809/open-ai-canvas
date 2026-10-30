@@ -111,7 +111,7 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 		}
 		generationID = prepared.GenerationID
 		if time.Now().After(prepared.Quote.ExpiresAt) {
-			return s.cloudAgentMediaError(run, state, "admission", false, false, creationConflict("生成报价已过期，请刷新报价并重新批准；未提交任务"))
+			return s.cloudAgentMediaError(run, state, "admission", false, false, cloudAgentStaleApprovalError("生成报价已过期，请刷新报价并重新批准；未提交任务", "retry"))
 		}
 		refs, refErr := cloudAgentPreparedReferences(s.repo, run.UserID, prepared)
 		if refErr != nil {
@@ -157,12 +157,23 @@ func (s *Service) enqueueCloudAgentTask(run *model.CloudAgentExecution, state *c
 	}
 	if media != nil {
 		// 常规任务准入已把审批卡里改过的画幅/质量按模型目录归一化，审批期同样如此
-		// （见 updateCloudAgentMediaApproval）。这里再拿审批参数做字符串严格相等，会把
-		// 每一次“改参后同意执行”都判成“与审批参数不同”并驳回——用户视角就是点了
-		// 「同意执行」卡片消失却立刻失败。提交规格与已批准规格、报价的一致性由同一个
+		// （见 updateCloudAgentMediaApproval）。提交规格与已批准规格、报价的一致性由同一个
 		// 写事务里的 validateCloudAgentPreparedAdmission（ResolvedHash/QuoteHash/
-		// 节点级依赖哈希）保证，归一化差异只记录日志。
-		logCloudAgentResolvedMediaNormalization(run.ID, req.Input["config"], task.InputJSON)
+		// 节点级依赖哈希）保证：哈希一致时不再逐字段比较，避免"批准参数→任务配置"的
+		// 二次换算不对称把每一次“改参后同意执行”都判成驳回。
+		requested, _ := req.Input["config"].(map[string]any)
+		if cloudAgentPreparedSpecUnchanged(prepared, task) {
+			// 解析结果与批准时固定的 ResolvedHash 一致，说明提交的规格就是用户批准的规格。
+			// 此时再逐字段比较，比的只是"批准参数→任务配置"的二次换算，换算不对称就会误报，
+			// 让模型重新申请、用户重复审批。哈希未覆盖的参考图同步开关仍单独核对。
+			requested = map[string]any{"videoArkPrivateAssetUpload": requested["videoArkPrivateAssetUpload"]}
+		} else {
+			// 归一化差异仍留在日志里可追溯。
+			logCloudAgentResolvedMediaNormalization(run.ID, req.Input["config"], task.InputJSON)
+		}
+		if err := validateCloudAgentResolvedMediaOptions(requested, input); err != nil {
+			return s.cloudAgentMediaError(run, state, "admission", false, false, err)
+		}
 	}
 	if err = s.protectTaskSecrets(input); err != nil {
 		if media != nil {
@@ -792,6 +803,15 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 		}
 	}
 	if !cloudAgentMediaPending(&state) {
+		// 提交前失败可能记录在重读后的状态上（见 enqueueCloudAgentTask 的回滚分支），
+		// 恢复提示必须基于最新历史，否则会把同批上一个工具的结果当成本次审批的回执。
+		latest, err := s.repo.CloudAgent(userID, id)
+		if err != nil {
+			return err
+		}
+		if state, err = cloudAgentDecode(latest); err != nil {
+			return err
+		}
 		return s.resumeCloudAgentAfterApproval(userID, id, &state)
 	}
 	// 媒体生成可能要几分钟：审批请求立即返回，等待与回写在后台完成后再恢复运行。
@@ -851,6 +871,14 @@ func (s *Service) finishApprovedCloudAgentMedia(ctx context.Context, userID, id,
 // 直接装进恢复提示，模型就有了继续操作所需的最新状态；同批排在审批之后被中止的调用也
 // 一并说明，避免恢复后发出空回合。
 func cloudAgentApprovalResumePrompt(state *cloudAgentRuntime) string {
+	if reason, ok := cloudAgentLastAdmissionFailure(state); ok {
+		prompt := "用户已批准刚才等待审批的生成，但提交前校验未通过：" + reason +
+			"\n这次没有提交任务，也没有扣费。需要继续时按原因修正参数或重新读取后再调用一次，新的调用仍会等用户审批；不再需要就向用户说明原因。"
+		if state.CallIndex < len(state.Calls) {
+			prompt += " 你上一步同批发出的其余调用未被执行，仍需要请重发。"
+		}
+		return prompt
+	}
 	prompt := "用户已批准刚才等待审批的操作。业务执行器已执行一次；请根据最新工具结果继续，不要重复调用该操作。"
 	if receipt, ok := cloudAgentLastToolReceipt(state); ok {
 		prompt = "用户已批准刚才等待审批的操作，已执行完成，结果如下：\n" + receipt +
@@ -860,6 +888,27 @@ func cloudAgentApprovalResumePrompt(state *cloudAgentRuntime) string {
 		prompt += " 你上一步同批发出的其余调用未被执行，仍需要请重发；已完成审批并执行的操作不要重复提交。"
 	}
 	return prompt
+}
+
+// cloudAgentLastAdmissionFailure 在历史末尾是"提交前就被拒绝"的工具结果时返回原因。
+// 这种结果没有创建任务，不能套用"已执行一次、不要重复调用"的通用恢复提示。
+func cloudAgentLastAdmissionFailure(state *cloudAgentRuntime) (string, bool) {
+	if state == nil || len(state.Canonical.Messages) == 0 {
+		return "", false
+	}
+	message := state.Canonical.Messages[len(state.Canonical.Messages)-1]
+	if stringField(message, "role") != "tool" {
+		return "", false
+	}
+	var result map[string]any
+	if json.Unmarshal([]byte(stringField(message, "content")), &result) != nil {
+		return "", false
+	}
+	reason := strings.TrimSpace(stringValue(result["error"]))
+	if submitted, ok := result["taskSubmitted"].(bool); reason == "" || !ok || submitted || stringValue(result["phase"]) != "admission" {
+		return "", false
+	}
+	return truncateRunes(reason, 240), true
 }
 
 // cloudAgentLastToolReceipt 取 canonical 历史末尾最近一条工具结果的可读摘要。
@@ -1042,6 +1091,12 @@ func (s *Service) CancelCloudAgent(ctx context.Context, userID, id string) error
 		// Persist intent independently of the transcript. Retrying also repairs
 		// legacy cancelled rows that crashed before cancelling their children.
 		state, decodeErr := cloudAgentDecode(run)
+		mediaContinues := false
+		if decodeErr == nil && state.MediaTaskID != "" {
+			if mediaTask, readErr := s.repo.TaskForUser(userID, state.MediaTaskID); readErr == nil {
+				mediaContinues = s.cloudAgentMediaContinuesAfterStop(&model.CloudAgentExecution{Status: "cancelled"}, mediaTask)
+			}
+		}
 		err = s.repo.MutateCloudAgent(userID, id, run.Revision, func(current *model.CloudAgentExecution, _ *repository.Repository) error {
 			firstCancellation := current.Status != "cancelled"
 			current.Status = "cancelled"
@@ -1052,12 +1107,15 @@ func (s *Service) CancelCloudAgent(ctx context.Context, userID, id string) error
 				state.ExecutionLease.LeaseUntil = 0
 				current.CanvasID, current.ActiveTaskID, current.MediaTaskID = state.Request.CanvasID, state.ActiveTaskID, state.MediaTaskID
 				if firstCancellation {
-					cloudAgentDropInterjections(id, "本轮已结束：用户取消", &state)
-					text := "已停止 Agent，正在取消关联任务"
+					cloudAgentDropInterjections(id, "本轮已结束：用户已取消本轮", &state)
+					text := "已停止本轮，正在取消尚未提交的任务"
+					if mediaContinues {
+						text = "已停止本轮，Agent 不再继续操作；已提交的生成任务已开始计费，会继续完成并回写画布"
+					}
 					if current.Surface == "creation" {
 						text = "已停止 Agent 后续步骤；已提交的图片和视频继续生成、正常计费，结果仍交付到本会话"
 					}
-					state.event(id, "run_cancelled", map[string]any{"source": "user_request", "activeTaskId": state.ActiveTaskID, "mediaTaskId": state.MediaTaskID, "text": text})
+					state.event(id, "run_cancelled", map[string]any{"source": "user_request", "activeTaskId": state.ActiveTaskID, "mediaTaskId": state.MediaTaskID, "mediaContinues": mediaContinues, "text": text})
 					if saveErr := cloudAgentSave(current, &state); saveErr != nil {
 						// Cancellation must still work if the transcript is oversized.
 						log.Printf("[cloud-agent] cancellation event unavailable for run %s: checkpoint rejected", id)

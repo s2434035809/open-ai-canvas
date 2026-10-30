@@ -121,7 +121,7 @@ func cloudAgentRestoreApprovalQueueResults(messages []map[string]any, committed 
 	if runtimeIndex < 0 || canonicalIndex < 0 {
 		return messages
 	}
-	runtimeCalls := runtimeAssistantToolCalls(messages[runtimeIndex])
+	runtimeCalls, _, _ := runtimeToolHistory.calls(messages[runtimeIndex])
 	canonicalCalls := canonicalAgentToolCalls(committed.Messages[canonicalIndex]["tool_calls"])
 	if len(runtimeCalls) == 0 || len(runtimeCalls) != len(canonicalCalls) {
 		return messages

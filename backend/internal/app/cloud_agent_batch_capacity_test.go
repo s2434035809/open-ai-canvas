@@ -292,8 +292,14 @@ func TestCloudAgentBatchCapacityExpiredQuoteDoesNotAdmitRemainder(t *testing.T) 
 			}
 			assertCapacityBatch(t, s, db, runID, 5, false)
 			run, state = agentInterjectionState(t, s, runID)
-			if run.Status != "failed" || state.MediaTaskID != "" || !strings.Contains(run.FailureMessage, "报价已过期") {
-				t.Fatalf("expired quote did not fail safely: %s %s", run.Status, run.FailureMessage)
+			// 报价过期是可重试的审批过期（approval_stale）：余下的交付项一个都不准入，
+			// 但运行继续，交给模型重新报价申请审批。
+			if run.Status != "running" || state.MediaTaskID != "" {
+				t.Fatalf("expired quote did not stop safely: %s %s", run.Status, run.FailureMessage)
+			}
+			last := stringField(state.Canonical.Messages[len(state.Canonical.Messages)-1], "content")
+			if !strings.Contains(last, "approval_stale") || !strings.Contains(last, "报价已过期") {
+				t.Fatalf("expired quote receipt missing: %s", last)
 			}
 			receipt, err := s.repo.CloudAgentReceipt("user", runID, "tool", call.ID)
 			if err != nil || receipt.Status != "committed" || !receipt.IsError {
@@ -404,6 +410,18 @@ func TestCloudAgentBatchCapacityRechecksAdmissionBeforeRefill(t *testing.T) {
 			}
 			assertCapacityBatch(t, s, db, runID, 5, false)
 			run, state = agentInterjectionState(t, s, runID)
+			if reason == "price" {
+				// 改价后报价失效属于可重试的审批过期（approval_stale）：不创建任务、不扣费，
+				// 但运行继续，交给模型重新报价申请审批，而不是整轮直接判死。
+				if run.Status != "running" || state.MediaTaskID != "" {
+					t.Fatalf("stale quote must continue without paid work: %s %s", run.Status, run.FailureMessage)
+				}
+				last := stringField(state.Canonical.Messages[len(state.Canonical.Messages)-1], "content")
+				if !strings.Contains(last, "approval_stale") || !strings.Contains(last, `"taskSubmitted":false`) {
+					t.Fatalf("stale quote receipt missing: %s", last)
+				}
+				return
+			}
 			if run.Status != "failed" || state.CallIndex != 1 || state.MediaTaskID != "" {
 				t.Fatalf("changed admission continued: %s %s", run.Status, run.FailureMessage)
 			}

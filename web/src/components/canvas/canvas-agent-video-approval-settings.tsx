@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { ModelPicker } from "@/components/model-picker";
 import { VideoSettingsPanel } from "@/components/video-settings-panel";
 import type { CanvasTheme } from "@/lib/canvas-theme";
-import { agentApprovalModel, agentVideoSettingsForModel, agentMediaSettings, type AgentVideoApproval } from "@/lib/canvas/agent-media-approval";
+import { agentApprovalModel, agentApprovalModelSelection, agentVideoSettingsForModel, agentMediaSettings, type AgentVideoApproval } from "@/lib/canvas/agent-media-approval";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 import { resolveCompatibleModel, type ModelRequirements } from "@/lib/model-selection";
 import type { AgentMediaSettings } from "@/services/api/agent";
@@ -62,12 +62,13 @@ export function CanvasAgentVideoApprovalSettings({ initial, value, theme, disabl
             },
         });
         if (!selected) return;
-        onChange(agentVideoSettingsForModel(config, selected, nextSettings));
+        // 兼容模型可能因新规格自动切换；模型字段必须以 selected 为准，不能被旧设置覆盖。
+        onChange({ ...nextSettings, logicalModelId: undefined, channelId: undefined, channelModelKey: undefined, ...agentApprovalModelSelection(config, selected) });
     };
 
     return (
         <fieldset disabled={disabled} className="min-w-0 space-y-3 border-0 p-0" data-canvas-no-zoom data-canvas-wheel-scroll aria-label="视频生成设置">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
                 <div className="text-xs" style={{ color: theme.node.muted }}>
                     生成模型
                 </div>
