@@ -18,6 +18,7 @@ const { spawn, execFileSync } = require('node:child_process')
 const http = require('node:http')
 const crypto = require('node:crypto')
 const { Readable } = require('node:stream')
+const { reconcileMainMigrationLedger } = require('./migration-bridge')
 
 const MCP_DIR = __dirname
 const BACKEND_BINARY = path.join(MCP_DIR, 'yingce-backend.exe')
@@ -256,51 +257,67 @@ function startBackend() {
     fs.mkdirSync(dataDir, { recursive: true })
     const adopted = await adoptRunningBackend(dataDir)
     if (adopted) { base = adopted; return base }
-    const pluginDir = materializePlugins(dataDir)
-    const agentRuntimeDir = materializeAgentRuntime(dataDir)
-    const binary = ensureExecutable(BACKEND_BINARY)
-    const port = await pickPort()
     const logDir = path.join(dataDir, 'logs')
     fs.mkdirSync(logDir, { recursive: true })
     const logStream = fs.createWriteStream(path.join(logDir, 'backend.log'), { flags: 'a' })
-    const env = { ...process.env, ...backendChildEnv(), ...updaterEnvironment(), CANVAS_BACKEND_ADDR: '127.0.0.1:' + port,
-      CANVAS_BACKEND_DATA_DIR: dataDir,
-      CANVAS_DATABASE_DRIVER: 'sqlite',
-      CANVAS_OFFICIAL_PLUGIN_DIR: pluginDir,
-      // Agent 运行时（pi）目录；空字符串时后端会报出明确的缺失错误。
-      CANVAS_PI_RUNTIME_DIR: agentRuntimeDir,
-      CANVAS_AUTO_MIGRATE: 'true',
-      CANVAS_LOG_FORMAT: 'text',
-      // debug 级别会把成功 GET（含图片请求）也写进日志，缺图时才能看到真实状态码。
-      CANVAS_LOG_LEVEL: 'debug',
-      GIN_MODE: 'release',
-      // 后端的 Agent 运行时通过 exec.Command("node") 启动；把当前 Node 所在目录
-      // 放进 PATH，保证 DX OS 内置 Node 也能被找到。
-      PATH: path.dirname(process.execPath) + path.delimiter + (process.env.PATH || '')
-    }
-    child = spawn(binary, [], { cwd: MCP_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] })
-    child.stdout.on('data', (chunk) => { logStream.write(chunk); noteBackendOutput(chunk) })
-    child.stderr.on('data', (chunk) => { logStream.write(chunk); noteBackendOutput(chunk) })
-    child.on('exit', (code, signal) => {
-      noteBackendOutput('\n[yingce] 后端进程退出 code=' + code + ' signal=' + signal + '\n')
-      child = null
-    })
-    // spawn 失败（二进制缺失、架构不符、没有执行权限）只发 error 事件，
-    // 不处理的话健康检查会一直空转到超时，错误信息也拿不到。
-    child.on('error', (e) => {
-      noteBackendOutput('\n[yingce] 无法启动后端进程：' + String(e?.message || e) + '\n')
-      child = null
-    })
-    const deadline = Date.now() + READY_TIMEOUT_MS
-    while (Date.now() < deadline) {
-      if (!child || child.exitCode !== null) throw new Error('影策后端启动失败：' + (backendLogTail.trim() || '进程已退出'))
+    try {
       try {
-        const response = await fetch('http://127.0.0.1:' + port + '/api/health/ready', { signal: AbortSignal.timeout(2000) })
-        if (response.ok) { base = 'http://127.0.0.1:' + port; writeState(dataDir, { port, pid: child ? child.pid : 0 }); return base }
-      } catch (_) { /* 后端还没起来，继续等 */ }
-      await delay(400)
+        const ledger = reconcileMainMigrationLedger(dataDir, {
+          log: (message) => logStream.write('[yingce] ' + message + '\n'),
+        })
+        if (ledger.status === 'migrated') noteBackendOutput('\n[yingce] 数据库迁移账本已兼容到纯上游 main\n')
+      } catch (error) {
+        throw new Error('数据库迁移账本兼容检查失败：' + String(error?.message || error))
+      }
+      const pluginDir = materializePlugins(dataDir)
+      const agentRuntimeDir = materializeAgentRuntime(dataDir)
+      const binary = ensureExecutable(BACKEND_BINARY)
+      const port = await pickPort()
+      const env = { ...process.env, ...backendChildEnv(), ...updaterEnvironment(), CANVAS_BACKEND_ADDR: '127.0.0.1:' + port,
+        CANVAS_BACKEND_DATA_DIR: dataDir,
+        CANVAS_DATABASE_DRIVER: 'sqlite',
+        CANVAS_OFFICIAL_PLUGIN_DIR: pluginDir,
+        // Agent 运行时（pi）目录；空字符串时后端会报出明确的缺失错误。
+        CANVAS_PI_RUNTIME_DIR: agentRuntimeDir,
+        CANVAS_AUTO_MIGRATE: 'true',
+        CANVAS_LOG_FORMAT: 'text',
+        // debug 级别会把成功 GET（含图片请求）也写进日志，缺图时才能看到真实状态码。
+        CANVAS_LOG_LEVEL: 'debug',
+        GIN_MODE: 'release',
+        // 后端的 Agent 运行时通过 exec.Command("node") 启动；把当前 Node 所在目录
+        // 放进 PATH，保证 DX OS 内置 Node 也能被找到。
+        PATH: path.dirname(process.execPath) + path.delimiter + (process.env.PATH || '')
+      }
+      child = spawn(binary, [], { cwd: MCP_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] })
+      child.stdout.on('data', (chunk) => { logStream.write(chunk); noteBackendOutput(chunk) })
+      child.stderr.on('data', (chunk) => { logStream.write(chunk); noteBackendOutput(chunk) })
+      child.on('exit', (code, signal) => {
+        noteBackendOutput('\n[yingce] 后端进程退出 code=' + code + ' signal=' + signal + '\n')
+        child = null
+      })
+      // spawn 失败（二进制缺失、架构不符、没有执行权限）只发 error 事件，
+      // 不处理的话健康检查会一直空转到超时，错误信息也拿不到。
+      child.on('error', (e) => {
+        const message = '\n[yingce] 无法启动后端进程：' + String(e?.message || e) + '\n'
+        logStream.write(message)
+        noteBackendOutput(message)
+        child = null
+      })
+      const deadline = Date.now() + READY_TIMEOUT_MS
+      while (Date.now() < deadline) {
+        if (!child || child.exitCode !== null) throw new Error('影策后端启动失败：' + (backendLogTail.trim() || '进程已退出'))
+        try {
+          const response = await fetch('http://127.0.0.1:' + port + '/api/health/ready', { signal: AbortSignal.timeout(2000) })
+          if (response.ok) { base = 'http://127.0.0.1:' + port; writeState(dataDir, { port, pid: child ? child.pid : 0 }); return base }
+        } catch (_) { /* 后端还没起来，继续等 */ }
+        await delay(400)
+      }
+      throw new Error('影策后端启动超时（' + READY_TIMEOUT_MS + 'ms）')
+    } catch (error) {
+      const message = String(error?.message || error)
+      logStream.end('[yingce] 后端预启动失败：' + message + '\n')
+      throw new Error(message)
     }
-    throw new Error('影策后端启动超时（' + READY_TIMEOUT_MS + 'ms）')
   })()
   starting.catch(() => { starting = null })
   return starting
@@ -388,9 +405,10 @@ const EXPOSED_HEADERS = 'content-type, content-length, content-range, accept-ran
 // 直连写通道按原样透传请求头，只挡掉必须由代理接管的连接级头。
 const UPLOAD_HEADER_DENYLIST = new Set(['host', 'cookie', 'origin', 'referer', 'content-length', 'connection', 'accept-encoding', 'transfer-encoding', 'keep-alive', 'upgrade'])
 function mediaCorsHeaders(requestOrigin) {
-  if (!requestOrigin || requestOrigin === 'null') {
+  if (!requestOrigin) return {}
+  if (requestOrigin === 'null') {
     return {
-      'access-control-allow-origin': '*',
+      'access-control-allow-origin': 'null',
       'access-control-expose-headers': EXPOSED_HEADERS
     }
   }

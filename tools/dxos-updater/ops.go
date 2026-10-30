@@ -26,23 +26,14 @@ import (
 // ---------------- 预检 ----------------
 
 func (m *dxosManager) preflight(ctx context.Context, commit string) error {
-	// 在线更新只用 git archive 打包已提交内容：工作区里的改动不会进安装包。
-	// 旧实现只判断 git diff 命令有没有报错，脏工作区会被放行，最终出现
-	// “更新成功、版本号也变了，但装的还是旧代码”的假成功。
-	mergeHead, err := m.pendingMerge(ctx)
-	if err != nil {
-		return err
-	}
-	statusOut, err := m.git(ctx, m.config.RepoDir, "-c", "core.quotePath=false",
-		"status", "--porcelain=v1", "--untracked-files=normal")
-	if err != nil {
-		return fmt.Errorf("检查工作区失败：%s", strings.TrimSpace(statusOut))
-	}
-	if err := checkWorkspaceClean(statusOut, mergeHead); err != nil {
-		return err
-	}
-	if out, err := m.git(ctx, m.config.RepoDir, "cat-file", "-e", commit+"^{commit}"); err != nil {
+	// 业务源码来自 origin/main 的 git archive，与 dev 工作区是否干净无关。
+	// DXOS 适配层来自安装时同步的独立副本，因此这里只校验目标提交和本机工具链。
+	if out, err := m.git(ctx, m.config.SourceDir, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		return fmt.Errorf("提交不存在：%s（%s）", short(commit), strings.TrimSpace(out))
+	}
+	buildScript := filepath.Join(m.config.AdapterDir, "dxos-app", "build.py")
+	if _, err := os.Stat(buildScript); err != nil {
+		return fmt.Errorf("DXOS 适配层不可用：%s", buildScript)
 	}
 	if _, err := exec.LookPath("python3"); err != nil {
 		return errors.New("找不到 python3")
@@ -53,49 +44,6 @@ func (m *dxosManager) preflight(ctx context.Context, commit string) error {
 		}
 	}
 	return m.checkDisk()
-}
-
-func (m *dxosManager) pendingMerge(ctx context.Context) (string, error) {
-	out, err := m.git(ctx, m.config.RepoDir, "rev-parse", "--git-path", "MERGE_HEAD")
-	if err != nil {
-		return "", fmt.Errorf("检查合并状态失败：%s", strings.TrimSpace(out))
-	}
-	path := strings.TrimSpace(out)
-	if path == "" {
-		return "", nil
-	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(m.config.RepoDir, path)
-	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("检查合并状态失败：%w", err)
-	}
-	return strings.TrimSpace(string(data)), nil
-}
-
-func checkWorkspaceClean(status, mergeHead string) error {
-	if mergeHead != "" {
-		return fmt.Errorf("仓库仍有未完成的合并（MERGE_HEAD %s），请先解决冲突并提交，或执行 git merge --abort 后再更新", short(mergeHead))
-	}
-	lines := strings.Split(strings.TrimSpace(status), "\n")
-	if len(lines) == 1 && lines[0] == "" {
-		return nil
-	}
-	const maxShown = 8
-	shown := lines
-	if len(shown) > maxShown {
-		shown = shown[:maxShown]
-	}
-	message := fmt.Sprintf("工作区有 %d 项未提交改动，在线更新只打包已提交内容。请先提交或 git stash：", len(lines))
-	message += "\n" + strings.Join(shown, "\n")
-	if remaining := len(lines) - len(shown); remaining > 0 {
-		message += fmt.Sprintf("\n…另有 %d 项", remaining)
-	}
-	return errors.New(message)
 }
 
 func (m *dxosManager) lookTool(name string) (string, error) {
@@ -127,7 +75,7 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 
 	m.setPhase(hostupdate.PhasePulling, "导出目标提交源码")
 	archivePath := filepath.Join(stage, "source.tar")
-	if out, err := m.git(ctx, m.config.RepoDir, "archive", "--format=tar", "-o", archivePath, commit); err != nil {
+	if out, err := m.git(ctx, m.config.SourceDir, "archive", "--format=tar", "-o", archivePath, commit); err != nil {
 		return "", fmt.Errorf("导出源码失败：%s", strings.TrimSpace(out))
 	}
 	sourceDir := filepath.Join(stage, "source")
@@ -140,19 +88,28 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 
 	m.setPhase(hostupdate.PhasePulling, "编译目标提交的后端")
 	backendBin := filepath.Join(stage, "yingce-backend")
+	buildEnv := []string{"YINGCE_SOURCE_ROOT=" + sourceDir}
+	for key, path := range map[string]string{
+		"GOMODCACHE": filepath.Join(m.config.CacheDir, "go-mod"),
+		"GOCACHE":    filepath.Join(m.config.CacheDir, "go-build"),
+	} {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			buildEnv = append(buildEnv, key+"="+path)
+		}
+	}
 	if out, err := m.runEnv(ctx, sourceDir, 30*time.Minute,
-		[]string{"YINGCE_SOURCE_ROOT=" + sourceDir},
-		"python3", filepath.Join(m.config.RepoDir, "dxos-app", "build-backend.py"),
+		buildEnv,
+		"python3", filepath.Join(m.config.AdapterDir, "dxos-app", "build-backend.py"),
 		"--output", backendBin, "--commit", commit); err != nil {
 		return "", fmt.Errorf("编译后端失败：%s", tail(out, 1500))
 	}
 
 	m.setPhase(hostupdate.PhasePulling, "构建前端并打包 ZIP")
-	if out, err := m.run(ctx, m.config.RepoDir, 60*time.Minute, "python3",
-		filepath.Join(m.config.RepoDir, "dxos-app", "rebuild.py"),
+	if out, err := m.run(ctx, m.config.AdapterDir, 60*time.Minute, "python3",
+		filepath.Join(m.config.AdapterDir, "dxos-app", "rebuild.py"),
 		"--source-root", sourceDir,
 		"--commit", commit,
-		"--package-script", filepath.Join(m.config.RepoDir, "dxos-app", "build.py"),
+		"--package-script", filepath.Join(m.config.AdapterDir, "dxos-app", "build.py"),
 		"--backend-bin", backendBin); err != nil {
 		return "", fmt.Errorf("打包失败：%s", tail(out, 1800))
 	}
@@ -449,33 +406,145 @@ func (m *dxosManager) uploadPackage(ctx context.Context, zipPath string, size in
 	return nil
 }
 
-// stopBackend 停掉当前运行的影策后端。
+// stopBackend 先持久停用连接器，再停掉后端和连接器监听进程。
 //
-// 恢复数据目录前必须先停：SQLite 在运行时会持续写 -wal / -shm，覆盖库文件后
-// 旧进程的缓冲页会把刚恢复的数据再写坏。这里按「后端二进制路径」识别进程，
-// 不动 DXOS 自身。停不掉时返回错误，让调用方进入人工介入而不是带着风险继续。
+// 只杀后端不够：DXOS 连接器会在几秒内把后端重新拉起。恢复数据目录期间必须让
+// 1724/1744 两个端口都保持空闲，否则 SQLite 的 WAL 或连接器重建 Agent runtime
+// 都会再次改写刚恢复的文件。停不掉时中止回退，不能带着写入风险继续。
 func (m *dxosManager) stopBackend(ctx context.Context) error {
-	out, err := m.run(ctx, "", 20*time.Second, "pgrep", "-f", "source/mcp/yingce-backend.exe")
-	if err != nil && strings.TrimSpace(out) == "" {
-		return nil // 没有后端在跑
+	if err := m.setConnectorEnabled(ctx, false); err != nil {
+		return fmt.Errorf("停用影策连接器失败：%w", err)
 	}
-	for _, field := range strings.Fields(out) {
-		if out, err := m.run(ctx, "", 20*time.Second, "kill", "-TERM", field); err != nil {
-			return fmt.Errorf("停止后端 pid %s 失败：%s", field, strings.TrimSpace(out))
+
+	pids, err := m.runningBackendPIDs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, pid := range pids {
+		_, _ = m.run(ctx, "", 10*time.Second, "kill", "-TERM", strconv.Itoa(pid))
+	}
+	if err := m.waitBackendStopped(ctx, 30*time.Second); err != nil {
+		remaining, listErr := m.runningBackendPIDs(ctx)
+		if listErr != nil {
+			return err
+		}
+		for _, pid := range remaining {
+			_, _ = m.run(ctx, "", 10*time.Second, "kill", "-KILL", strconv.Itoa(pid))
+		}
+		if killErr := m.waitBackendStopped(ctx, 10*time.Second); killErr != nil {
+			return fmt.Errorf("后端或连接器未能在限时内退出：%w", killErr)
 		}
 	}
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		if out, err := m.run(ctx, "", 10*time.Second, "pgrep", "-f", "source/mcp/yingce-backend.exe"); err != nil || strings.TrimSpace(out) == "" {
+	return nil
+}
+
+func (m *dxosManager) setConnectorEnabled(ctx context.Context, enabled bool) error {
+	body, _ := json.Marshal(map[string]bool{"enabled": enabled})
+	_, err := m.dxosRequest(ctx, http.MethodPost, "/api/mcp/servers/"+connectorID+"/enabled", bytes.NewReader(body), "application/json")
+	if err != nil {
+		state := "启用"
+		if !enabled {
+			state = "停用"
+		}
+		return fmt.Errorf("%s连接器失败：%w", state, err)
+	}
+	return nil
+}
+
+func (m *dxosManager) runningBackendPIDs(ctx context.Context) ([]int, error) {
+	seen := map[int]bool{}
+	addOutput := func(output string) {
+		for _, field := range strings.Fields(output) {
+			pid, err := strconv.Atoi(field)
+			if err == nil && pid > 0 {
+				seen[pid] = true
+			}
+		}
+	}
+
+	out, _ := m.run(ctx, "", 10*time.Second, "pgrep", "-f", "source/mcp/yingce-backend.exe")
+	addOutput(out)
+	for _, port := range []string{"1724", "1744"} {
+		out, _ := m.run(ctx, "", 10*time.Second, "lsof", "-nP", "-tiTCP:"+port, "-sTCP:LISTEN")
+		addOutput(out)
+	}
+	pids := make([]int, 0, len(seen))
+	for pid := range seen {
+		pids = append(pids, pid)
+	}
+	sort.Ints(pids)
+	return pids, nil
+}
+
+func (m *dxosManager) waitBackendStopped(ctx context.Context, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		pids, err := m.runningBackendPIDs(ctx)
+		if err != nil {
+			return err
+		}
+		if len(pids) == 0 {
 			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("仍有进程监听影策端口或后端未退出：%v", pids)
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(time.Second):
+		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	return errors.New("后端进程 30 秒内未退出")
+}
+
+// resumeConnector 在应用回退完成后重新启用连接器，并确认旧后端真正健康。
+// 持久停用状态下 refresh 不会自动启动连接器，所以 enabled=true 必须先于 refresh。
+func (m *dxosManager) resumeConnector(ctx context.Context, expectedVersion string) error {
+	if err := m.setConnectorEnabled(ctx, true); err != nil {
+		return err
+	}
+	var refreshErr error
+	if err := m.refreshConnector(ctx); err != nil {
+		refreshErr = err
+	}
+
+	deadline := time.Now().Add(3 * time.Minute)
+	var lastDetail string
+	for time.Now().Before(deadline) {
+		_, runningVersion, err := m.runningCommit(ctx)
+		switch {
+		case err == nil && sameAppVersion(expectedVersion, runningVersion):
+			return nil
+		case err != nil:
+			lastDetail = "等待后端启动：" + err.Error()
+		case expectedVersion != "":
+			lastDetail = fmt.Sprintf("等待后端切换版本：当前 %s，期望 %s", runningVersion, expectedVersion)
+		default:
+			lastDetail = "等待后端健康检查"
+		}
+		m.setPhase(hostupdate.PhaseRollingBack, lastDetail)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
+	if refreshErr != nil {
+		return fmt.Errorf("连接器已启用但刷新失败（%s），%s", refreshErr, lastDetail)
+	}
+	return fmt.Errorf("连接器已启用，但后端在 3 分钟内未恢复：%s", lastDetail)
+}
+
+func sameAppVersion(expected, actual string) bool {
+	normalize := func(value string) string {
+		value = strings.TrimPrefix(strings.TrimSpace(value), "v")
+		if index := strings.IndexByte(value, '+'); index >= 0 {
+			value = value[:index]
+		}
+		return value
+	}
+	expected, actual = normalize(expected), normalize(actual)
+	return expected == "" || (actual != "" && expected == actual)
 }
 
 // rollbackDXOSApp 让 DXOS 回退到上一个历史版本。
@@ -671,37 +740,191 @@ func (m *dxosManager) pruneBackups(keep int) {
 	}
 }
 
-func (m *dxosManager) restoreBackup(ctx context.Context, backup hostupdate.Backup) error {
-	reader, err := zip.OpenReader(backup.Path)
-	if err != nil {
-		return fmt.Errorf("打开备份失败：%w", err)
-	}
-	defer reader.Close()
-	tarPath := filepath.Join(m.config.StateDir, "restore-"+backup.ID+".tar")
-	defer os.Remove(tarPath)
-	for _, entry := range reader.File {
-		if entry.Name == "dxos-data.tar" {
-			if err := extractTo(entry, tarPath); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err := os.Stat(tarPath); err != nil {
-		return errors.New("备份缺少数据目录")
-	}
+func (m *dxosManager) restoreBackup(ctx context.Context, backup hostupdate.Backup) (string, error) {
 	dataDir, err := m.dxosDataDir()
 	if err != nil {
-		return err
+		return "", err
 	}
-	data, err := os.Open(tarPath)
+	return m.restoreBackupTo(ctx, backup, dataDir)
+}
+
+// restoreBackupTo 在同一文件系统里解压并校验备份，最后用两次 rename 原子切换。
+// 切换成功后旧数据目录会保留为隐藏的隔离目录；只有旧版本健康验证通过后才可人工清理。
+func (m *dxosManager) restoreBackupTo(ctx context.Context, backup hostupdate.Backup, dataDir string) (isolatedPath string, err error) {
+	if err := verifyBackupArchive(backup); err != nil {
+		return "", err
+	}
+	dataInfo, err := os.Stat(dataDir)
+	if err != nil {
+		return "", fmt.Errorf("检查当前数据目录失败：%w", err)
+	}
+	if !dataInfo.IsDir() {
+		return "", fmt.Errorf("当前数据路径不是目录：%s", dataDir)
+	}
+	parent := filepath.Dir(dataDir)
+	staging, err := os.MkdirTemp(parent, "."+filepath.Base(dataDir)+"-restore-"+safePathComponent(backup.ID)+"-")
+	if err != nil {
+		return "", fmt.Errorf("创建恢复暂存目录失败：%w", err)
+	}
+	defer os.RemoveAll(staging)
+
+	reader, err := zip.OpenReader(backup.Path)
+	if err != nil {
+		return "", fmt.Errorf("打开备份失败：%w", err)
+	}
+	defer reader.Close()
+	var dataEntry *zip.File
+	for _, entry := range reader.File {
+		if entry.Name != "dxos-data.tar" {
+			continue
+		}
+		if dataEntry != nil {
+			return "", errors.New("备份包含多个数据目录归档，拒绝恢复")
+		}
+		dataEntry = entry
+	}
+	if dataEntry == nil {
+		return "", errors.New("备份缺少数据目录")
+	}
+	data, err := dataEntry.Open()
+	if err != nil {
+		return "", fmt.Errorf("读取备份数据目录失败：%w", err)
+	}
+	defer data.Close()
+	if out, err := m.runStdin(ctx, "", 30*time.Minute, data, "tar", "-xpf", "-", "-C", staging); err != nil {
+		return "", fmt.Errorf("解压备份数据目录失败：%s", tail(out, 600))
+	}
+	if err := normalizeOwner(staging); err != nil {
+		return "", fmt.Errorf("修正恢复文件所有者失败：%w", err)
+	}
+	if err := m.validateRestoredData(ctx, staging); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(staging, dataInfo.Mode().Perm()); err != nil {
+		return "", fmt.Errorf("设置恢复目录权限失败：%w", err)
+	}
+	return swapDataDirectory(dataDir, staging, backup.ID)
+}
+
+func verifyBackupArchive(backup hostupdate.Backup) error {
+	info, err := os.Stat(backup.Path)
+	if err != nil {
+		return fmt.Errorf("检查备份文件失败：%w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("备份路径不是普通文件：%s", backup.Path)
+	}
+	if backup.Size > 0 && info.Size() != backup.Size {
+		return fmt.Errorf("备份大小不匹配：记录 %d 字节，实际 %d 字节", backup.Size, info.Size())
+	}
+	expected := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(backup.Checksum)), "sha256:")
+	if len(expected) != sha256.Size*2 {
+		return errors.New("备份缺少有效的 SHA-256 校验值")
+	}
+	if _, err := hex.DecodeString(expected); err != nil {
+		return fmt.Errorf("备份 SHA-256 校验值格式错误：%w", err)
+	}
+	file, err := os.Open(backup.Path)
 	if err != nil {
 		return err
 	}
-	defer data.Close()
-	if out, err := m.runStdin(ctx, "", 30*time.Minute, data, "tar", "-C", dataDir, "-xf", "-"); err != nil {
-		return fmt.Errorf("恢复数据目录失败：%s", tail(out, 600))
+	defer file.Close()
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, file); err != nil {
+		return fmt.Errorf("计算备份校验值失败：%w", err)
+	}
+	actual := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(actual, expected) {
+		return fmt.Errorf("备份 SHA-256 校验失败：记录 %s，实际 %s", expected, actual)
 	}
 	return nil
+}
+
+func (m *dxosManager) validateRestoredData(ctx context.Context, staging string) error {
+	dbPath := filepath.Join(staging, "open_ai_canvas.db")
+	info, err := os.Stat(dbPath)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return fmt.Errorf("备份缺少有效的 SQLite 数据库：%s", dbPath)
+	}
+	for _, name := range []string{"resources"} {
+		info, err := os.Stat(filepath.Join(staging, name))
+		if err != nil || !info.IsDir() {
+			return fmt.Errorf("备份缺少关键目录：%s", name)
+		}
+	}
+	out, err := m.run(ctx, "", 2*time.Minute, "sqlite3", dbPath, "PRAGMA integrity_check;")
+	if err != nil {
+		return fmt.Errorf("SQLite 完整性检查失败：%s", tail(out, 600))
+	}
+	if result := strings.TrimSpace(out); result != "ok" {
+		return fmt.Errorf("SQLite 完整性检查未通过：%s", tail(result, 600))
+	}
+	return nil
+}
+
+func normalizeOwner(root string) error {
+	uid, gid := os.Geteuid(), os.Getegid()
+	return filepath.Walk(root, func(path string, _ os.FileInfo, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if err := os.Lchown(path, uid, gid); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		return nil
+	})
+}
+
+// swapDataDirectory 通过同父目录 rename 原子替换数据目录。第二次 rename 失败时会
+// 立即把原目录移回，调用方仍可使用原数据；成功时隔离目录必须保留。
+func swapDataDirectory(dataDir, staging, backupID string) (string, error) {
+	isolatedPath, err := uniqueIsolatedPath(dataDir, backupID)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(dataDir, isolatedPath); err != nil {
+		return "", fmt.Errorf("隔离当前数据目录失败：%w", err)
+	}
+	if err := os.Rename(staging, dataDir); err != nil {
+		if restoreErr := os.Rename(isolatedPath, dataDir); restoreErr != nil {
+			return isolatedPath, fmt.Errorf("启用恢复目录失败（%w），且原目录自动移回失败（%v）；原目录保留在 %s", err, restoreErr, isolatedPath)
+		}
+		return "", fmt.Errorf("启用恢复目录失败：%w", err)
+	}
+	return isolatedPath, nil
+}
+
+func uniqueIsolatedPath(dataDir, backupID string) (string, error) {
+	parent := filepath.Dir(dataDir)
+	stamp := time.Now().UTC().Format("20060102-150405")
+	prefix := "." + filepath.Base(dataDir) + "-isolated-" + safePathComponent(backupID) + "-" + stamp
+	for index := 0; index < 1000; index++ {
+		candidate := filepath.Join(parent, prefix)
+		if index > 0 {
+			candidate += "-" + strconv.Itoa(index)
+		}
+		if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) {
+			return candidate, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
+	return "", errors.New("无法生成唯一的数据隔离目录名")
+}
+
+func safePathComponent(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "backup"
+	}
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			return r
+		default:
+			return '-'
+		}
+	}, value)
 }
 
 // dxosDataDir 是影策在 DXOS 里的数据目录（在安装包之外，升级不会清空）。
@@ -737,7 +960,7 @@ print('')
 // ---------------- 工具 ----------------
 
 func (m *dxosManager) checkDisk() error {
-	out, err := m.run(context.Background(), "", 20*time.Second, "df", "-Pk", m.config.RepoDir)
+	out, err := m.run(context.Background(), "", 20*time.Second, "df", "-Pk", m.config.SourceDir)
 	if err != nil {
 		return nil
 	}
@@ -766,8 +989,8 @@ func (m *dxosManager) git(ctx context.Context, dir string, args ...string) (stri
 func (m *dxosManager) run(ctx context.Context, dir string, timeout time.Duration, name string, args ...string) (string, error) {
 	var buffer bytes.Buffer
 	stderr, err := m.runTo(ctx, dir, timeout, &buffer, name, args...)
-	if err != nil && strings.TrimSpace(buffer.String()) == "" {
-		return stderr, err
+	if err != nil {
+		return joinCommandOutput(buffer.String(), stderr), err
 	}
 	return buffer.String(), err
 }
@@ -775,10 +998,23 @@ func (m *dxosManager) run(ctx context.Context, dir string, timeout time.Duration
 func (m *dxosManager) runEnv(ctx context.Context, dir string, timeout time.Duration, extraEnv []string, name string, args ...string) (string, error) {
 	var buffer bytes.Buffer
 	stderr, err := m.runToEnv(ctx, dir, timeout, &buffer, extraEnv, name, args...)
-	if err != nil && strings.TrimSpace(buffer.String()) == "" {
-		return stderr, err
+	if err != nil {
+		return joinCommandOutput(buffer.String(), stderr), err
 	}
 	return buffer.String(), err
+}
+
+func joinCommandOutput(stdout, stderr string) string {
+	stdout = strings.TrimSpace(stdout)
+	stderr = strings.TrimSpace(stderr)
+	switch {
+	case stdout == "":
+		return stderr
+	case stderr == "":
+		return stdout
+	default:
+		return stdout + "\n" + stderr
+	}
 }
 
 func (m *dxosManager) runToEnv(ctx context.Context, dir string, timeout time.Duration, stdout io.Writer, extraEnv []string, name string, args ...string) (string, error) {

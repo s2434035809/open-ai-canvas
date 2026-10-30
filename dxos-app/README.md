@@ -84,27 +84,35 @@ API 判定为重复启动后以 0 退出，桌面端就报：
 - `rebuild.py --source-root` 指向的目录没有 `.git` 时，必须显式传 `--commit`，不再默认回落到仓库 HEAD。
   同时给 `--ref` 和 `--commit` 时两者必须一致。
 
-因此每轮构建都应编译到一个临时目录，不要复用持久路径：
+因此每轮构建都先把 `origin/main` 导出到临时目录，再从同一棵树编译后端、安装 Agent
+运行时依赖并构建前端；不要复用持久路径或其它工作区的 `node_modules`：
 
-    python3 dxos-app/build-backend.py --output /tmp/yingce-rebuild/yingce-backend --commit <完整提交号>
-    python3 dxos-app/rebuild.py --ref <ref> --commit <完整提交号> \
-        --backend-bin /tmp/yingce-rebuild/yingce-backend
+    dxos-app/build-main.sh
 
-拉取作者最新代码、合并、编译后端、构建前端并打出 ZIP，一条命令：
+这个脚本会先 `fetch origin/upstream`，要求 fork `main` 不含任何非上游提交，然后从目标
+commit 做 `git archive`，编译后端、按该 commit 的 `package-lock.json` 安装 Agent 运行时
+依赖、构建前端，并叠加本仓库 `dxos-app/` 里的 DXOS 适配层。`dev` 工作区是否干净、当前
+检出了哪个分支都不影响结果。
+
+双击入口：
 
     dxos-app/更新到最新上游.command        # 双击运行即可
+    dxos-app/重新打包DXOS应用.command       # 同一套纯 main 构建流程
 
-它依次执行 `git fetch upstream --prune` → 显示领先/落后提交数 → `git merge --no-edit upstream/main`
-（冲突则停下并提示手动解决）→ 在临时目录 `build-backend.py --commit <HEAD>` → `rebuild.py --ref <ref> --commit <HEAD>`，
-最后打印新 ZIP 路径。只重新打包当前检出（不拉上游）用 `dxos-app/重新打包DXOS应用.command`。
+两个入口最后都会打印新 ZIP 路径，并校验包内 `dxos-build-source.json` 与目标 commit 一致。
 
 手动等价流程：
 
-    git fetch upstream --prune && git merge upstream/main
-    COMMIT=$(git rev-parse HEAD)
-    python3 dxos-app/build-backend.py --output "/tmp/yingce-rebuild/yingce-backend" --commit "$COMMIT"
-    python3 dxos-app/rebuild.py --ref HEAD --commit "$COMMIT" \
-        --backend-bin /tmp/yingce-rebuild/yingce-backend
+    git fetch origin --prune && git fetch upstream --prune
+    COMMIT=$(git rev-parse origin/main)
+    WORK=$(mktemp -d /tmp/yingce-main.XXXXXX)
+    git archive --format=tar -o "$WORK/source.tar" "$COMMIT"
+    mkdir "$WORK/source" && tar -C "$WORK/source" -xf "$WORK/source.tar"
+    YINGCE_SOURCE_ROOT="$WORK/source" python3 dxos-app/build-backend.py \
+        --output "$WORK/yingce-backend" --commit "$COMMIT"
+    python3 dxos-app/rebuild.py --source-root "$WORK/source" --ref origin/main \
+        --commit "$COMMIT" --package-script "$PWD/dxos-app/build.py" \
+        --backend-bin "$WORK/yingce-backend"
 
 `build-backend.py` 依次在 `PATH`、`~/.local/toolchains/go/bin/go`、`/opt/homebrew/bin/go`、`/usr/local/bin/go` 里找 Go，缺失时会打印三种安装方式。仓库自带完整的 Go 模块缓存 `.local/cache/go-mod`，模块齐全时无需联网。
 
@@ -126,7 +134,9 @@ API 判定为重复启动后以 0 退出，桌面端就报：
 
 `build-backend.py` 需要 Go 1.25+ 与 Xcode 命令行工具（sqlite3 驱动走 cgo）。仓库自带完整的 Go 模块缓存 `.local/cache/go-mod`，模块齐全时无需联网。
 
-包内 `dxos-build-source.json` 记录实际来源提交和适配项；`build.py` 拒绝没有该记录的 dist。导入后关闭影策窗口再重新打开，避免 `keep-alive` 保留旧代码。登录路径应留在包内 `index.html#/login`。
+包内 `dxos-build-source.json` 记录实际来源提交和适配项；在线更新成功前会同时核对它、
+已安装包和后端运行态三处 commit。`build.py` 拒绝没有该记录的 dist。导入后关闭影策窗口
+再重新打开，避免 `keep-alive` 保留旧代码。登录路径应留在包内 `index.html#/login`。
 
 脚本会排除 DX OS 0.5.1 不接受的 mp4、glb、gltf、tflite 可选演示资源，并在生成 ZIP 前检查文件类型、条目数和解压体积。将输出的 `output/dxos-app/*.zip` 导入 DX OS 的开发者 App 安装入口。
 
@@ -152,13 +162,33 @@ API 判定为重复启动后以 0 退出，桌面端就报：
 - **写请求同样不能用页面缓存的地址与令牌。** 上传令牌原先每次启动重新随机，而页面只在首次探测时取一次：连接器被 DX OS 重启后，已打开的页面继续用旧令牌发 `POST/PATCH/PUT/DELETE`，一律收到连接器回的**纯文本 403「上传令牌无效」**（不是后端的 JSON 信封），页面只能显示 Axios 的默认文案 `Request failed with status code 403` —— 看起来像「什么都没改却突然存不了」，且在 `backend.log` / `dxos-media.log` 里都查不到（403 发生在令牌校验处，先于请求体读取与日志记录）。两侧都已修：令牌落盘复用（重启不变），且直连写通道（`fetch` 与 XHR 两条）在识别到该纯文本 403 时作废缓存重新探测一次并重放；后端自身带 JSON 信封的 403 不会被误判，`ReadableStream` 请求体不重放（只能消费一次）。
 - 排查媒体与上传问题看 `~/Library/Application Support/yingce-dxos/logs/dxos-media.log`：代理会逐条记录状态码，前端 `<img>` 加载失败也会回报到这里。
 - 媒体直连走的是后端签名地址，签名有效期由后台存储配置决定；地址过期时前端会按访问接口重新签发。
-- Agent 运行时（`backend/agent-runtime/pi`）已随包分发：打包时精简（剔除 `.ts` 源码、`.map`、文档与测试目录）后压成单个 `mcp/agent-runtime.zip`（宿主条目/后缀限制放行），连接器在拉起后端前把它解压到数据目录并注入 `CANVAS_PI_RUNTIME_DIR`；zip 变化（升级）时自动重新解压。显式设置 `CANVAS_PI_RUNTIME_DIR` 时直接沿用，不再解压。
+- Agent 运行时（`backend/agent-runtime/pi`）已随包分发：导出目标 commit 后会用该提交的 `package-lock.json` 执行 `npm ci`，再精简（剔除 `.ts` 源码、`.map`、文档与测试目录）并压成单个 `mcp/agent-runtime.zip`。依赖目录带锁文件摘要，复用其它分支的 `node_modules` 会直接报错。连接器在拉起后端前把它解压到数据目录并注入 `CANVAS_PI_RUNTIME_DIR`；zip 变化（升级）时自动重新解压。显式设置 `CANVAS_PI_RUNTIME_DIR` 时直接沿用，不再解压。
 - `CANVAS_PUBLIC_BASE_URL` 默认留空，依赖它签发短时链接的功能（Agent 看图、参考图）需要显式配置。
 - **Agent 看图必须先在后台声明模型能力。** 上游从 v1.5.5 起把文本模型的图片输入设成「默认关闭、管理员显式开启」：`backend/internal/app/cloud_agent_vision.go` 的 `cloudAgentVisionEnabled` 要求该渠道模型的 `text.references.maxImages > 0`，否则 `cloud_agent_tools.go` 根本不注册 `canvas_inspect_image`，模型只能拿到图片节点的元数据（文件名、尺寸、字节数），再凭标题猜画面。当前库里 10 个文本模型的 `capability_config_json` 全是模板默认值 `maxImages: 0`，已在 影策后台 → 渠道模型 → 能力配置 → 图片 把 `agnes-3.0-flash` 改成 4 张 / 10 MB。**换用其它文本模型要重复这一步**；从旧安装重新导入渠道配置也可能把它覆盖回 0。
 - 视频 H.265→H.264 转码依赖 ffmpeg，未随包分发。
 - 灵感画廊的 355 张本地缩略图（`web/public/inspiration-thumbs/`）不再展开成文件：1.6.2 上游新增这批图后，整包会从 1738 条涨到 2144 条、越过宿主的 2048 条上限。`build.py` 现在把它们收进 `mcp/inspiration-thumbs.zip`（STORED，不解压），并把 `web/public/inspirations/*.json` 里的封面地址改写成 `/api/dxos-thumbs/<相对路径>`；连接器的媒体代理命中该前缀时按 ZIP 偏移切片直接返回，不经过后端。
 
 ## 验证记录
+
+### 2026-10-30 在线更新到纯上游 main
+
+后台更新操作 `1793334` 已从 `1.7.1+1793329132`（`3fe06cd`）升级到
+`1.7.3+3+1793334841`（`v1.7.3.3` / `44a0e20`），阶段为 `succeeded`，
+`updateAvailable=false`。验收结果：
+
+- `/api/health/ready` 返回 `ready=true`，运行态为 `v1.7.3.3` / `44a0e20` /
+  schema `77/77`，database、runtime、schema 三项检查全部通过。
+- 原库迁移后 `PRAGMA integrity_check=ok`，业务数据仍可读：6 个画布、20 个快照、
+  47 个资源、248 个任务；迁移前数据库已自动备份到数据目录的 `backups/`。
+- 桌面启动密码恢复为 `require_password=1`；安装包为
+  `yingce-main-v1.7.3+3-b1793334841.zip`，129 MB，包含
+  `mcp/migration-bridge.js`。
+
+第一次操作 `1793333` 曾自动回退：迁移桥在 WAL 数据库缺少 `-shm/-wal` 时使用
+`sqlite3 -readonly`，SQLite 无法重建共享内存文件并报
+`unable to open database file (14)`，导致新后端未启动。修复方式是以普通连接打开数据库
+后立即执行 `PRAGMA query_only=ON`；后端预启动全链路也会把迁移、插件、运行时、spawn 和
+健康检查错误写入 `backend.log`，不再只留下空的连接拒绝。
 
 媒体恢复包（`output/dxos-app/yingce-main-v1.6.2-b1791534502.zip`，124,741,741 B / 1790 条，来源 `dev@1b9af81f`）与上一包只差 3 个文件（`dx-app.json` 的 build 号、`dxos-bootstrap.js`、`mcp/server.js`），已实测：
 
@@ -214,7 +244,11 @@ DX OS 会给 MCP 子进程的 `PATH` 前置自带 Node 目录（`…/runtime/nod
 
 ## 上游同步
 
-作者更新后，双击 `dxos-app/更新到最新上游.command` 即可。它会合并 `upstream/main`、编译后端、重新构建前端并打出新的 ZIP。然后在 DX OS 里导入这个 ZIP 覆盖安装，**Cmd+Q 完全退出 DX OS 再重开**（manifest 是 `backgroundMode: keep-alive`，不彻底退出会继续跑旧代码），最后用原账号登录。
+作者更新后，先把 fork `main` 快进到 `upstream/main` 并推送，再双击
+`dxos-app/更新到最新上游.command`。脚本不会合并到当前分支，也不会从 `dev` 回填业务
+文件：它只导出 `origin/main` 的目标 commit，并叠加 `dxos-app/` 适配层。然后在 DX OS 里
+导入 ZIP 覆盖安装，**Cmd+Q 完全退出 DX OS 再重开**（manifest 是
+`backgroundMode: keep-alive`，不彻底退出会继续跑旧代码），最后用原账号登录。
 
 几点值得记住：
 
@@ -232,7 +266,8 @@ DX OS 会给 MCP 子进程的 `PATH` 前置自带 Node 目录（`…/runtime/nod
 影策后台「系统更新」
   → 包内 backend /api/admin/system-update
   → ~/.yingce/dxos-updater.sock（仅当前用户可连）
-  → tools/dxos-updater（宿主常驻）：git archive 导出 dev → 编译后端 → bun 构建前端 → 打 ZIP
+  → tools/dxos-updater（宿主常驻）：fetch origin/upstream → 校验 fork main 纯净
+  → git archive 导出 origin/main → 编译后端 → 安装 Agent 依赖 → bun 构建前端 → 打 ZIP
   → DXOS 本地导入接口 → 等新后端健康 → 校验运行中的 commit
 ```
 
@@ -241,13 +276,15 @@ bash tools/dxos-updater/scripts/start.sh   # 安装/重启 launchd 常驻服务�
 bash tools/dxos-updater/scripts/stop.sh    # 卸载 launchd 服务
 ```
 
-- **登录后常驻**：`start.sh` 会把更新器安装到 `~/.local/host-updater/bin`，并注册
+- **登录后常驻**：`start.sh` 会把更新器安装到 `~/.local/host-updater/bin`，把源码镜像、
+  DXOS 适配层、构建缓存与状态同步到 `~/.yingce/dxos-updater`，并注册
   `~/Library/LaunchAgents/com.yingce.dxos-updater.plist`；重启电脑后仍会由 launchd 拉起。
-  更新器源码或安装脚本变化后，重新运行一次 `start.sh` 即可刷新二进制与 plist。
-- **macOS 权限**：仓库放在 `~/Documents` 时，若日志出现 `Operation not permitted`，在
-  「系统设置 → 隐私与安全性 → 完全磁盘访问」中加入
-  `~/.local/host-updater/bin/dxos-updater`，然后重新运行 `start.sh`。
-- **不碰工作区**：构建在临时目录用 `git archive` 导出目标提交，不切分支、不改当前检出。
+  更新器源码、适配层或安装脚本变化后，重新运行一次 `start.sh` 即可刷新。
+- **不要求完全磁盘访问**：文档目录受 macOS TCC 保护，launchd 无法直接读取。后台运行只使用
+  `~/.yingce/dxos-updater` 下的独立源码镜像与适配层；安装时自动同步，重编二进制也不会
+  因 ad-hoc 签名变化而丢失系统隐私授权。
+- **不碰工作区**：业务源码固定从 `origin/main` 的目标提交用 `git archive` 导出，不切分支、
+  不改当前检出；`dev` 的 `dxos-app/` 会在安装时复制到运行时目录，不再提供任何业务源码覆盖。
 - **密钥不落包**：token 在 `~/.yingce/dxos-updater-token`（0600），由 `mcp/server.js`
   在拉起后端时读取并注入 `CANVAS_UPDATER_TOKEN` / `CANVAS_UPDATER_SOCKET`。
 - **验证看运行态**：除包内 `dxos-build-source.json` 外，还要求

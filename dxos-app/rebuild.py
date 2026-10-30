@@ -3,7 +3,10 @@
 import argparse
 import hashlib
 import json
+import platform
+import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from pathlib import Path
@@ -11,6 +14,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 BUN_IMAGE = 'oven/bun:1.3.13'
 LOCK_MARKER = '.bun-lock-sha256'
+AGENT_LOCK_MARKER = '.dxos-lock-sha256'
 
 
 def lock_digest(stage):
@@ -35,6 +39,98 @@ def install_dependencies(stage, volume):
                     '-v', f'{stage}:/app', '-v', f'{volume}:/app/web/node_modules',
                     '-w', '/app/web', BUN_IMAGE, 'sh', '-c', 'bun install --frozen-lockfile'], check=True)
     write_volume_marker(volume, lock_digest(stage))
+
+
+def find_npm():
+    candidates = [
+        shutil.which('npm'),
+        Path.home() / '.local' / 'bin' / 'npm',
+        '/opt/homebrew/bin/npm',
+        '/usr/local/bin/npm',
+        '/usr/bin/npm',
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return str(candidate)
+    raise RuntimeError('找不到 npm，无法安装 Agent 运行时依赖')
+
+
+def npm_platform_target():
+    machine = platform.machine().lower()
+    cpu = {
+        'x86_64': 'x64',
+        'amd64': 'x64',
+        'aarch64': 'arm64',
+    }.get(machine, machine)
+    return sys.platform, cpu
+
+
+def matches_platform_constraint(value, current):
+    values = value if isinstance(value, list) else [value]
+    normalized = {str(item) for item in values if item}
+    allowed = {item for item in normalized if not item.startswith('!')}
+    denied = {item[1:] for item in normalized if item.startswith('!') and len(item) > 1}
+    return current not in denied and (not allowed or current in allowed or 'any' in allowed)
+
+
+def prune_incompatible_platform_packages(modules):
+    """移除 npm 错装到其它 OS/CPU 的可选包。
+
+    npm 11.9 在这种嵌套 optionalDependencies 布局下会安装全部 26 个 esbuild
+    平台包，使 Agent 运行时从约 241 MB 膨胀到 515 MB，DXOS 包随即超过 200 MB。
+    这些包在当前宿主机上不可执行，安装后按 package.json 的 os/cpu 约束清掉即可。
+    """
+    current_os, current_cpu = npm_platform_target()
+    package_roots = []
+    for package_json in modules.rglob('package.json'):
+        package_dir = package_json.parent
+        is_package_root = (
+            package_dir.parent.name == 'node_modules'
+            or (package_dir.parent.name.startswith('@') and package_dir.parent.parent.name == 'node_modules')
+        )
+        if is_package_root:
+            package_roots.append(package_json)
+
+    removed = []
+    for package_json in sorted(package_roots, key=lambda path: len(path.parts)):
+        package_dir = package_json.parent
+        if not package_dir.exists():
+            continue
+        try:
+            metadata = json.loads(package_json.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        os_ok = matches_platform_constraint(metadata['os'], current_os) if metadata.get('os') else True
+        cpu_ok = matches_platform_constraint(metadata['cpu'], current_cpu) if metadata.get('cpu') else True
+        if os_ok and cpu_ok:
+            continue
+        shutil.rmtree(package_dir)
+        removed.append(package_dir.relative_to(modules).as_posix())
+    return removed
+
+
+def ensure_agent_runtime_deps(stage):
+    runtime = stage / 'backend' / 'agent-runtime' / 'pi'
+    lock = runtime / 'package-lock.json'
+    if not lock.is_file():
+        return
+    expected = hashlib.sha256(lock.read_bytes()).hexdigest()
+    modules = runtime / 'node_modules'
+    marker = modules / AGENT_LOCK_MARKER
+    if marker.is_file() and marker.read_text(encoding='utf-8').strip() == expected:
+        return
+    print('按目标提交的 package-lock.json 安装 Agent 运行时依赖…')
+    npm = find_npm()
+    subprocess.run(
+        [npm, 'ci', '--omit=dev', '--no-audit', '--no-fund'],
+        cwd=runtime,
+        check=True,
+    )
+    removed = prune_incompatible_platform_packages(modules)
+    if removed:
+        print(f'已清理 {len(removed)} 个不属于当前平台的可选依赖')
+    marker.write_text(expected + '\n', encoding='utf-8')
+
 
 def replace_once(path, old, new):
     source = path.read_text()
@@ -95,11 +191,8 @@ def main():
         with tarfile.open(archive) as bundle:
             bundle.extractall(stage)
         archive.unlink()
-    for rel_fix in ('web/src/components/canvas/agent-avatar-video.tsx', 'web/src/pages/admin/settings/components/canvas-appearance-editor.tsx'):
-        local_fix = REPO / rel_fix
-        stage_target = stage / rel_fix
-        if local_fix.is_file() and stage_target.is_file():
-            stage_target.write_text(local_fix.read_text(encoding='utf-8'), encoding='utf-8')
+    if args.backend == 'bundled':
+        ensure_agent_runtime_deps(stage)
     router = stage / 'web/src/router.tsx'
     content = router.read_text()
     if content.count('createBrowserRouter') != 2:

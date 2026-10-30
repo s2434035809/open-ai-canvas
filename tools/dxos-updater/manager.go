@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,16 +22,19 @@ const (
 	dxosSessionEsc = "dxos"
 )
 
-// dxosConfig 描述 DXOS 版影策的构建形态：跟随 dev 分支，打 ZIP 包，交给 DXOS 导入。
+// dxosConfig 描述 DXOS 版影策的构建形态：业务源码跟随 fork main，
+// DXOS 适配层来自安装时同步的独立副本，打 ZIP 包后交给 DXOS 导入。
 type dxosConfig struct {
-	RepoDir      string
+	SourceDir    string
+	AdapterDir   string
+	CacheDir     string
 	StateDir     string
 	BackupDir    string
 	OutputDir    string
 	DXOSBaseURL  string
 	BackendURL   string
+	SourceRef    string
 	UpstreamRef  string
-	Branch       string
 	StepTimeout  time.Duration
 	StableWindow time.Duration
 }
@@ -73,22 +77,27 @@ func defaultRepoDir() string {
 
 func newDXOSManager() (*dxosManager, error) {
 	repo := env("UPDATER_REPO_DIR", defaultRepoDir())
-	stateDir := filepath.Join(repo, ".local", "state", "dxos-updater")
-	backupDir := filepath.Join(repo, ".local", "backups", "dxos-updater")
+	sourceDir := env("UPDATER_SOURCE_REPO_DIR", repo)
+	adapterDir := env("UPDATER_ADAPTER_DIR", repo)
+	cacheDir := env("UPDATER_CACHE_DIR", filepath.Join(repo, ".local", "cache"))
+	stateDir := env("UPDATER_STATE_DIR", filepath.Join(repo, ".local", "state", "dxos-updater"))
+	backupDir := env("UPDATER_BACKUP_DIR", filepath.Join(repo, ".local", "backups", "dxos-updater"))
 	for _, dir := range []string{stateDir, backupDir} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
 	}
 	config := dxosConfig{
-		RepoDir:      repo,
+		SourceDir:    sourceDir,
+		AdapterDir:   adapterDir,
+		CacheDir:     cacheDir,
 		StateDir:     stateDir,
 		BackupDir:    backupDir,
-		OutputDir:    env("UPDATER_OUTPUT_DIR", filepath.Join(repo, "output", "dxos-app")),
+		OutputDir:    env("UPDATER_OUTPUT_DIR", filepath.Join(adapterDir, "output", "dxos-app")),
 		DXOSBaseURL:  env("UPDATER_DXOS_URL", "http://127.0.0.1:5275"),
 		BackendURL:   env("UPDATER_BACKEND_URL", "http://127.0.0.1:1724"),
+		SourceRef:    env("UPDATER_SOURCE_REF", "origin/main"),
 		UpstreamRef:  env("UPDATER_UPSTREAM_REF", "upstream/main"),
-		Branch:       env("UPDATER_BRANCH", "dev"),
 		StepTimeout:  60 * time.Minute,
 		StableWindow: 15 * time.Second,
 	}
@@ -97,7 +106,7 @@ func newDXOSManager() (*dxosManager, error) {
 		status: hostupdate.Status{
 			Supported:  true,
 			Connected:  true,
-			Repository: "local:dev",
+			Repository: config.SourceRef,
 			Deployment: "dxos-zip",
 			Checks:     []hostupdate.Check{},
 			Operation:  hostupdate.Operation{Phase: hostupdate.PhaseIdle, Logs: []hostupdate.LogEntry{}},
@@ -131,7 +140,7 @@ func (m *dxosManager) Check(ctx context.Context) (hostupdate.Status, error) {
 	defer m.mu.Unlock()
 
 	m.status.Operation.Phase = hostupdate.PhaseChecking
-	m.logLocked(hostupdate.PhaseChecking, "读取上游 main 与 dev 分支")
+	m.logLocked(hostupdate.PhaseChecking, "读取 fork main 与上游状态")
 	m.saveLocked()
 
 	// 开了桌面启动密码时，本机管理会话会被 DXOS 403 拒绝；这里只在读取期间
@@ -166,10 +175,10 @@ func (m *dxosManager) Check(ctx context.Context) (hostupdate.Status, error) {
 	m.status.UpdateAvailable = !sameCommit(targetCommit, currentCommit)
 	if m.status.UpdateAvailable {
 		m.status.Operation.Phase = hostupdate.PhaseReady
-		m.logLocked(hostupdate.PhaseReady, fmt.Sprintf("可更新到 %s（dev %s）", release.Version, short(targetCommit)))
+		m.logLocked(hostupdate.PhaseReady, fmt.Sprintf("可更新到 %s（main %s）", release.Version, short(targetCommit)))
 	} else {
 		m.status.Operation.Phase = hostupdate.PhaseNoUpdate
-		m.logLocked(hostupdate.PhaseNoUpdate, "DXOS 影策已是最新 dev 提交")
+		m.logLocked(hostupdate.PhaseNoUpdate, "DXOS 影策已是最新 main 提交")
 	}
 	m.status.Operation.Error = ""
 	m.saveLocked()
@@ -237,16 +246,12 @@ func (m *dxosManager) snapshotLocked() hostupdate.Status {
 		{Key: "updater", Label: "DXOS 更新器", Status: "passed", Detail: "unix socket", Blocking: true},
 		{Key: "dxos", Label: "DXOS 宿主", Status: "passed", Detail: m.config.DXOSBaseURL, Blocking: true},
 		{Key: "backup", Label: "数据目录备份", Status: "pending", Detail: "开始更新后自动创建", Blocking: true},
-		{Key: "build", Label: "后端与前端构建", Status: "pending", Detail: "在 dev 上编译后端并打包 ZIP", Blocking: true},
+		{Key: "build", Label: "后端与前端构建", Status: "pending", Detail: "从 " + m.config.SourceRef + " 导出并叠加 DXOS 适配", Blocking: true},
 		{Key: "install", Label: "DXOS 导入安装", Status: "pending", Detail: "通过 DXOS 本地导入接口覆盖安装", Blocking: true},
 	}
 	if m.status.LastBackup != nil {
 		status.Checks[2].Status = "passed"
 		status.Checks[2].Detail = m.status.LastBackup.ID
-	}
-	if status.CurrentVersion != "" {
-		status.Checks[3].Status = "passed"
-		status.Checks[3].Detail = status.CurrentVersion
 	}
 	if status.CurrentVersion != "" && m.status.Connected {
 		status.Checks[4].Status = "passed"
@@ -319,39 +324,68 @@ func (m *dxosManager) saveLocked() {
 // ---------------- 上游解析 ----------------
 
 func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, string, error) {
-	if out, err := m.git(ctx, m.config.RepoDir, "fetch", "upstream", "--prune"); err != nil {
+	if out, err := m.git(ctx, m.config.SourceDir, "fetch", "origin", "--prune", "--no-tags"); err != nil {
+		return nil, "", fmt.Errorf("拉取 fork origin 失败：%s", strings.TrimSpace(out))
+	}
+	if out, err := m.git(ctx, m.config.SourceDir, "fetch", "upstream", "--prune", "--no-tags"); err != nil {
 		return nil, "", fmt.Errorf("拉取上游失败：%s", strings.TrimSpace(out))
 	}
-	devOut, err := m.git(ctx, m.config.RepoDir, "rev-parse", m.config.Branch)
+	sourceOut, err := m.git(ctx, m.config.SourceDir, "rev-parse", m.config.SourceRef)
 	if err != nil {
-		return nil, "", fmt.Errorf("解析 %s 失败：%s", m.config.Branch, strings.TrimSpace(devOut))
+		return nil, "", fmt.Errorf("解析 %s 失败：%s", m.config.SourceRef, strings.TrimSpace(sourceOut))
 	}
-	upstreamOut, err := m.git(ctx, m.config.RepoDir, "rev-parse", m.config.UpstreamRef)
+	upstreamOut, err := m.git(ctx, m.config.SourceDir, "rev-parse", m.config.UpstreamRef)
 	if err != nil {
 		return nil, "", fmt.Errorf("解析上游提交失败：%s", strings.TrimSpace(upstreamOut))
 	}
-	dev := strings.TrimSpace(devOut)
+	source := strings.TrimSpace(sourceOut)
 	upstream := strings.TrimSpace(upstreamOut)
-	behind, _ := m.git(ctx, m.config.RepoDir, "rev-list", "--count", dev+".."+upstream)
-	versionOut, err := m.git(ctx, m.config.RepoDir, "show", dev+":VERSION")
+	divergenceOut, err := m.git(ctx, m.config.SourceDir, "rev-list", "--left-right", "--count", source+"..."+upstream)
+	if err != nil {
+		return nil, "", fmt.Errorf("比较 fork main 与上游失败：%s", strings.TrimSpace(divergenceOut))
+	}
+	ahead, behind, err := parseAheadBehind(divergenceOut)
+	if err != nil {
+		return nil, "", err
+	}
+	if ahead > 0 {
+		return nil, "", fmt.Errorf("%s 含有 %d 个非上游提交，已拒绝构建；main 必须保持为 %s 的纯镜像", m.config.SourceRef, ahead, m.config.UpstreamRef)
+	}
+	versionOut, err := m.git(ctx, m.config.SourceDir, "show", source+":VERSION")
 	if err != nil {
 		return nil, "", fmt.Errorf("读取 VERSION 失败：%s", strings.TrimSpace(versionOut))
 	}
 	version := strings.TrimPrefix(strings.TrimSpace(versionOut), "v")
-	subjectOut, _ := m.git(ctx, m.config.RepoDir, "log", "-1", "--format=%s", dev)
-	dateOut, _ := m.git(ctx, m.config.RepoDir, "log", "-1", "--format=%cI", dev)
+	subjectOut, _ := m.git(ctx, m.config.SourceDir, "log", "-1", "--format=%s", source)
+	dateOut, _ := m.git(ctx, m.config.SourceDir, "log", "-1", "--format=%cI", source)
 	publishedAt, _ := time.Parse(time.RFC3339, strings.TrimSpace(dateOut))
-	body := fmt.Sprintf("跟随 dev：%s\n\n提交：%s\n上游 main：%s（落后 %s 个提交）\n构建方式：本机编译后端 + 打包 DXOS ZIP",
-		strings.TrimSpace(subjectOut), dev, short(upstream), strings.TrimSpace(behind))
+	body := fmt.Sprintf("跟随 fork main：%s\n\n提交：%s\n上游 main：%s（fork 落后 %d 个提交）\n构建方式：从纯上游 main 导出业务源码，叠加 DXOS 适配后打包 ZIP",
+		strings.TrimSpace(subjectOut), source, short(upstream), behind)
 	release := &hostupdate.Release{
-		Version:     "v" + version + "-" + short(dev),
-		Name:        "dev " + version + " · " + short(dev),
+		Version:     "v" + version + "-" + short(source),
+		Name:        "main " + version + " · " + short(source),
 		Body:        body,
-		URL:         "https://github.com/ddcat-ai/open-ai-canvas/commit/" + dev,
+		URL:         "https://github.com/ddcat-ai/open-ai-canvas/commit/" + source,
 		PublishedAt: publishedAt,
-		Prerelease:  true,
+		Prerelease:  false,
 	}
-	return release, dev, nil
+	return release, source, nil
+}
+
+func parseAheadBehind(output string) (ahead, behind int, err error) {
+	fields := strings.Fields(output)
+	if len(fields) != 2 {
+		return 0, 0, fmt.Errorf("无法解析 fork main 与上游的差异：%q", strings.TrimSpace(output))
+	}
+	ahead, err = strconv.Atoi(fields[0])
+	if err != nil {
+		return 0, 0, fmt.Errorf("无法解析 fork main 领先提交数：%q", fields[0])
+	}
+	behind, err = strconv.Atoi(fields[1])
+	if err != nil {
+		return 0, 0, fmt.Errorf("无法解析 fork main 落后提交数：%q", fields[1])
+	}
+	return ahead, behind, nil
 }
 
 // ---------------- 更新主流程 ----------------
@@ -366,7 +400,7 @@ func (m *dxosManager) runUpdate(fromVersion, targetVersion string) {
 		return
 	}
 
-	m.setPhase(hostupdate.PhasePreflight, "校验工作区与工具链")
+	m.setPhase(hostupdate.PhasePreflight, "校验目标提交与工具链")
 	if err := m.preflight(ctx, commit); err != nil {
 		m.fail(hostupdate.PhaseFailed, err)
 		return
@@ -424,7 +458,7 @@ func (m *dxosManager) runUpdate(fromVersion, targetVersion string) {
 	m.status.RollbackVersion = fromVersion
 	m.status.CurrentVersion = installed
 	m.status.UpdateAvailable = false
-	m.logLocked(hostupdate.PhaseSucceeded, fmt.Sprintf("DXOS 影策已更新到 %s（dev %s）", installed, short(commit)))
+	m.logLocked(hostupdate.PhaseSucceeded, fmt.Sprintf("DXOS 影策已更新到 %s（main %s）", installed, short(commit)))
 	m.saveLocked()
 	m.mu.Unlock()
 }
@@ -442,25 +476,36 @@ func (m *dxosManager) runRollback(targetVersion string, backup hostupdate.Backup
 		m.manual(fmt.Errorf("无法停止影策后端，已中止回退：%w", err))
 		return
 	}
-	if err := m.restoreBackup(ctx, backup); err != nil {
+	isolatedPath, err := m.restoreBackup(ctx, backup)
+	if err != nil {
 		m.manual(fmt.Errorf("恢复数据目录失败：%w", err))
 		return
 	}
+	m.setPhase(hostupdate.PhaseRollingBack, "数据目录已恢复，隔离副本保留在 "+isolatedPath)
 	if err := m.rollbackDXOSApp(ctx, targetVersion); err != nil {
 		m.manual(err)
 		return
 	}
-	_ = m.refreshConnector(ctx)
-	installed, _ := m.dxosInstalledApp(ctx)
+	installed, err := m.dxosInstalledApp(ctx)
+	if err != nil {
+		m.manual(fmt.Errorf("应用已回退但无法读取当前版本：%w", err))
+		return
+	}
+	if installed == "" {
+		m.manual(errors.New("应用已回退但 DXOS 未返回影策版本"))
+		return
+	}
+	if err := m.resumeConnector(ctx, installed); err != nil {
+		m.manual(fmt.Errorf("应用已回退到 %s，但连接器未能恢复健康：%w", installed, err))
+		return
+	}
 	m.mu.Lock()
 	now := time.Now().UTC()
 	m.status.Operation.Phase = hostupdate.PhaseRolledBack
 	m.status.Operation.FinishedAt = &now
-	if installed != "" {
-		m.status.RollbackVersion = m.status.CurrentVersion
-		m.status.CurrentVersion = installed
-	}
-	m.logLocked(hostupdate.PhaseRolledBack, "已回退到 "+installed)
+	m.status.RollbackVersion = m.status.CurrentVersion
+	m.status.CurrentVersion = installed
+	m.logLocked(hostupdate.PhaseRolledBack, "已回退到 "+installed+"；隔离数据目录："+isolatedPath)
 	m.saveLocked()
 	m.mu.Unlock()
 }
@@ -478,27 +523,38 @@ func (m *dxosManager) rollbackTo(fromVersion string, backup hostupdate.Backup, c
 		m.manual(fmt.Errorf("无法停止影策后端，已中止回退：%w", err))
 		return
 	}
-	if err := m.restoreBackup(ctx, backup); err != nil {
+	isolatedPath, err := m.restoreBackup(ctx, backup)
+	if err != nil {
 		m.manual(err)
 		return
 	}
+	m.setPhase(hostupdate.PhaseRollingBack, "数据目录已恢复，隔离副本保留在 "+isolatedPath)
 	if err := m.rollbackDXOSApp(ctx, fromVersion); err != nil {
 		m.manual(err)
 		return
 	}
-	_ = m.refreshConnector(ctx)
-	installed, _ := m.dxosInstalledApp(ctx)
+	installed, err := m.dxosInstalledApp(ctx)
+	if err != nil {
+		m.manual(fmt.Errorf("应用已回退但无法读取当前版本：%w", err))
+		return
+	}
+	if installed == "" {
+		m.manual(errors.New("应用已回退但 DXOS 未返回影策版本"))
+		return
+	}
+	if err := m.resumeConnector(ctx, installed); err != nil {
+		m.manual(fmt.Errorf("应用已回退到 %s，但连接器未能恢复健康：%w", installed, err))
+		return
+	}
 	m.mu.Lock()
 	now := time.Now().UTC()
 	m.status.Operation.Phase = hostupdate.PhaseRolledBack
 	m.status.Operation.FinishedAt = &now
 	m.status.Operation.AutomaticRollback = true
-	if installed != "" {
-		// 回退成功后把「可回退目标」换成刚被换下的版本；否则重复点回退会一路退到更老的版本。
-		m.status.RollbackVersion = m.status.CurrentVersion
-		m.status.CurrentVersion = installed
-	}
-	m.logLocked(hostupdate.PhaseRolledBack, "自动回退完成："+installed+errSuffix(m.status.Operation.Error))
+	// 回退成功后把「可回退目标」换成刚被换下的版本；否则重复点回退会一路退到更老的版本。
+	m.status.RollbackVersion = m.status.CurrentVersion
+	m.status.CurrentVersion = installed
+	m.logLocked(hostupdate.PhaseRolledBack, "自动回退完成："+installed+"；隔离数据目录："+isolatedPath+errSuffix(m.status.Operation.Error))
 	m.saveLocked()
 	m.mu.Unlock()
 }
