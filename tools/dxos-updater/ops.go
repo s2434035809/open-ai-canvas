@@ -26,10 +26,21 @@ import (
 // ---------------- 预检 ----------------
 
 func (m *dxosManager) preflight(ctx context.Context, commit string) error {
-	if out, err := m.git(ctx, m.config.RepoDir, "diff", "--name-only", "HEAD"); err != nil {
-		return fmt.Errorf("检查工作区失败：%s", strings.TrimSpace(out))
+	// 在线更新只用 git archive 打包已提交内容：工作区里的改动不会进安装包。
+	// 旧实现只判断 git diff 命令有没有报错，脏工作区会被放行，最终出现
+	// “更新成功、版本号也变了，但装的还是旧代码”的假成功。
+	mergeHead, err := m.pendingMerge(ctx)
+	if err != nil {
+		return err
 	}
-	// DXOS 打包走 git archive，必须能确认目标提交已在仓库里。
+	statusOut, err := m.git(ctx, m.config.RepoDir, "-c", "core.quotePath=false",
+		"status", "--porcelain=v1", "--untracked-files=normal")
+	if err != nil {
+		return fmt.Errorf("检查工作区失败：%s", strings.TrimSpace(statusOut))
+	}
+	if err := checkWorkspaceClean(statusOut, mergeHead); err != nil {
+		return err
+	}
 	if out, err := m.git(ctx, m.config.RepoDir, "cat-file", "-e", commit+"^{commit}"); err != nil {
 		return fmt.Errorf("提交不存在：%s（%s）", short(commit), strings.TrimSpace(out))
 	}
@@ -42,6 +53,49 @@ func (m *dxosManager) preflight(ctx context.Context, commit string) error {
 		}
 	}
 	return m.checkDisk()
+}
+
+func (m *dxosManager) pendingMerge(ctx context.Context) (string, error) {
+	out, err := m.git(ctx, m.config.RepoDir, "rev-parse", "--git-path", "MERGE_HEAD")
+	if err != nil {
+		return "", fmt.Errorf("检查合并状态失败：%s", strings.TrimSpace(out))
+	}
+	path := strings.TrimSpace(out)
+	if path == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(m.config.RepoDir, path)
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("检查合并状态失败：%w", err)
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+func checkWorkspaceClean(status, mergeHead string) error {
+	if mergeHead != "" {
+		return fmt.Errorf("仓库仍有未完成的合并（MERGE_HEAD %s），请先解决冲突并提交，或执行 git merge --abort 后再更新", short(mergeHead))
+	}
+	lines := strings.Split(strings.TrimSpace(status), "\n")
+	if len(lines) == 1 && lines[0] == "" {
+		return nil
+	}
+	const maxShown = 8
+	shown := lines
+	if len(shown) > maxShown {
+		shown = shown[:maxShown]
+	}
+	message := fmt.Sprintf("工作区有 %d 项未提交改动，在线更新只打包已提交内容。请先提交或 git stash：", len(lines))
+	message += "\n" + strings.Join(shown, "\n")
+	if remaining := len(lines) - len(shown); remaining > 0 {
+		message += fmt.Sprintf("\n…另有 %d 项", remaining)
+	}
+	return errors.New(message)
 }
 
 func (m *dxosManager) lookTool(name string) (string, error) {
@@ -129,8 +183,8 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 // ---------------- DXOS 交互 ----------------
 
 type dxosApp struct {
-	ID            string `json:"id"`
-	Manifest      struct {
+	ID       string `json:"id"`
+	Manifest struct {
 		Version string `json:"version"`
 		Build   int64  `json:"build"`
 	} `json:"manifest"`

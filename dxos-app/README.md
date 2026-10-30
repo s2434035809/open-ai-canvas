@@ -237,10 +237,16 @@ DX OS 会给 MCP 子进程的 `PATH` 前置自带 Node 目录（`…/runtime/nod
 ```
 
 ```bash
-bash tools/dxos-updater/scripts/start.sh   # 启动/重启（幂等）
-bash tools/dxos-updater/scripts/stop.sh    # 停止
+bash tools/dxos-updater/scripts/start.sh   # 安装/重启 launchd 常驻服务（幂等）
+bash tools/dxos-updater/scripts/stop.sh    # 卸载 launchd 服务
 ```
 
+- **登录后常驻**：`start.sh` 会把更新器安装到 `~/.local/host-updater/bin`，并注册
+  `~/Library/LaunchAgents/com.yingce.dxos-updater.plist`；重启电脑后仍会由 launchd 拉起。
+  更新器源码或安装脚本变化后，重新运行一次 `start.sh` 即可刷新二进制与 plist。
+- **macOS 权限**：仓库放在 `~/Documents` 时，若日志出现 `Operation not permitted`，在
+  「系统设置 → 隐私与安全性 → 完全磁盘访问」中加入
+  `~/.local/host-updater/bin/dxos-updater`，然后重新运行 `start.sh`。
 - **不碰工作区**：构建在临时目录用 `git archive` 导出目标提交，不切分支、不改当前检出。
 - **密钥不落包**：token 在 `~/.yingce/dxos-updater-token`（0600），由 `mcp/server.js`
   在拉起后端时读取并注入 `CANVAS_UPDATER_TOKEN` / `CANVAS_UPDATER_SOCKET`。
