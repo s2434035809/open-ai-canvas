@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { keyAgentAvatarPixels } from "@/lib/canvas/agent-avatar-chroma-key";
 
 export function AgentAvatarVideo({ src, loop = true, onError, className }: { src: string; loop?: boolean; onError?: () => void; className?: string }) {
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -44,17 +45,11 @@ export function AgentAvatarVideo({ src, loop = true, onError, className }: { src
                 errorRef.current?.();
                 return;
             }
-            const pixels = image.data;
-            for (let index = 0; index < pixels.length; index += 4) {
-                const red = pixels[index];
-                const green = pixels[index + 1];
-                const blue = pixels[index + 2];
-                const greenLead = green - Math.max(red, blue);
-                if (green > 70 && greenLead > 12 && green > red * 1.12 && green > blue * 1.08) {
-                    const opacity = Math.max(0, Math.min(1, (38 - greenLead) / 26));
-                    pixels[index + 1] = Math.max(red, blue, green - Math.round((1 - opacity) * greenLead * 0.75));
-                    pixels[index + 3] = Math.round(pixels[index + 3] * opacity);
-                }
+            if (!keyAgentAvatarPixels(image.data, width, height)) {
+                keyingDisabled = true;
+                setKeyingFailed(true);
+                errorRef.current?.();
+                return;
             }
             context.putImageData(image, 0, 0);
         };
