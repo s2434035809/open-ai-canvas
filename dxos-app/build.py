@@ -49,9 +49,40 @@ BACKEND_PORT = 1724
 BOOTSTRAP_PORT_TOKEN = "__YINGCE_BACKEND_PORT__"
 PAYMENT_PLUGIN_KEYWORDS = ("payment", "alipay", "wechat", "xunhupay", "zhifufm", "epay")
 BUILD_INFO_SUFFIX = ".build.json"
+# 这些文件共同决定 DXOS 安装包里的适配层。业务 commit 不变时，更新器仍要
+# 通过这份指纹发现 dxos-bootstrap / 连接器 / 打包脚本的改动。
+ADAPTER_ROOT_FILES = ("build.py", "build-backend.py", "rebuild.py", "agent.tools.json")
+ADAPTER_DIRS = ("assets", "mcp")
+ADAPTER_IGNORED_NAMES = {".DS_Store", "__pycache__"}
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=REPO, text=True).strip()
+
+def adapter_sha256():
+    paths = []
+    for name in ADAPTER_ROOT_FILES:
+        path = APP / name
+        if not path.is_file():
+            raise SystemExit(f"DXOS 适配层缺少 {path}")
+        paths.append(path)
+    for name in ADAPTER_DIRS:
+        root = APP / name
+        if not root.is_dir():
+            raise SystemExit(f"DXOS 适配层缺少 {root}")
+        for path in root.rglob("*"):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(APP)
+            if any(part in ADAPTER_IGNORED_NAMES for part in relative.parts):
+                continue
+            if path.suffix == ".pyc":
+                continue
+            paths.append(path)
+    digest = hashlib.sha256()
+    for path in sorted(paths, key=lambda item: item.relative_to(APP).as_posix()):
+        relative = path.relative_to(APP).as_posix().encode("utf-8")
+        digest.update(relative + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()
 
 def next_build():
     previous = 0
@@ -407,8 +438,11 @@ def main():
     source = json.loads(provenance.read_text())
     version = dxos_semver(source["version"])
     build, commit = next_build(), source["commit"]
+    adapter_sha = adapter_sha256()
     with tempfile.TemporaryDirectory(prefix="yingce-dxos-") as temp:
         root = Path(temp); copy_dist_without_host_unsupported_assets(root); rewrite_public_refs(root)
+        source["adapterSha256"] = adapter_sha
+        (root / "dxos-build-source.json").write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8")
         html = (root / "index.html").read_text(encoding="utf-8")
         html = html.replace("<head>", '<head>\n    <script src="./dxos-bootstrap.js"></script>', 1)
         (root / "index.html").write_text(html, encoding="utf-8")
@@ -444,6 +478,7 @@ def main():
         finally: temp_zip.unlink(missing_ok=True)
     STATE.parent.mkdir(parents=True, exist_ok=True); STATE.write_text(json.dumps({"build": build}) + "\n", encoding="utf-8")
     print(target); print("source commit:", commit); print("backend mode:", args.backend)
+    print("adapter sha256:", adapter_sha)
     if args.backend == "bundled":
         print(f"bundled backend: {staged_backend_bytes / 1048576:.1f} MB, plugins: {staged_plugins}")
         print(f"agent runtime: {staged_runtime / 1048576:.1f} MB")

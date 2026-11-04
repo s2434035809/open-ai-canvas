@@ -132,6 +132,17 @@ func TestSkillLibraryCategoriesVisibilityAssignmentAndDelete(t *testing.T) {
 	if platformSkills.TotalCount != 1 || len(platformSkills.Skills) != 1 || platformSkills.Skills[0].SkillID != "joined" {
 		t.Fatalf("platform category filter = %#v", platformSkills)
 	}
+	addedSkills, err := svc.AddedSkills(user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addedByID := make(map[string]AddedSkillReference, len(addedSkills))
+	for _, skill := range addedSkills {
+		addedByID[skill.SkillID] = skill
+	}
+	if addedByID["joined"].LibraryCategoryID != platform.ID || addedByID["owned"].LibraryCategoryID != personal.ID {
+		t.Fatalf("added skill category references = %#v", addedByID)
+	}
 	uncategorizedSkills, err := svc.Skills(user.ID, SkillListRequest{Scope: "mine", PageSize: 80, LibraryUncategorized: true})
 	if err != nil {
 		t.Fatal(err)

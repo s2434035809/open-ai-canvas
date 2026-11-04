@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -46,7 +47,7 @@ func readSkillArchiveEntries(dataDir string, packageKey string) (map[string][]by
 			return nil, kernel.BadAuthRequest("技能包包含重复文件路径")
 		}
 		if entry.UncompressedSize64 > maxSkillFileBytes {
-			return nil, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return nil, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		file, err := entry.Open()
 		if err != nil {
@@ -61,11 +62,11 @@ func readSkillArchiveEntries(dataDir string, packageKey string) (map[string][]by
 			return nil, closeErr
 		}
 		if len(content) > maxSkillFileBytes {
-			return nil, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return nil, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		total += int64(len(content))
 		if total > maxSkillPackageBytes {
-			return nil, kernel.BadAuthRequest("技能包解压后不能超过 20MB")
+			return nil, kernel.BadAuthRequest(fmt.Sprintf("技能包解压后不能超过 %dMB", maxSkillPackageMB))
 		}
 		contents[filePath] = content
 	}
@@ -114,7 +115,7 @@ func archiveFromZip(data []byte, subdir string) (skillPackageArchive, error) {
 		return skillPackageArchive{}, kernel.BadAuthRequest("ZIP 文件无法解析")
 	}
 	if len(reader.File) > maxSkillPackageFiles+64 {
-		return skillPackageArchive{}, kernel.BadAuthRequest("技能包文件数量不能超过 512 个")
+		return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包文件数量不能超过 %d 个", maxSkillPackageFiles))
 	}
 	raw := make(map[string][]byte)
 	var total int64
@@ -136,7 +137,7 @@ func archiveFromZip(data []byte, subdir string) (skillPackageArchive, error) {
 			return skillPackageArchive{}, kernel.BadAuthRequest("技能包包含重复文件路径")
 		}
 		if entry.UncompressedSize64 > maxSkillFileBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		file, err := entry.Open()
 		if err != nil {
@@ -151,11 +152,11 @@ func archiveFromZip(data []byte, subdir string) (skillPackageArchive, error) {
 			return skillPackageArchive{}, closeErr
 		}
 		if len(content) > maxSkillFileBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		total += int64(len(content))
 		if total > maxSkillPackageBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包解压后不能超过 20MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包解压后不能超过 %dMB", maxSkillPackageMB))
 		}
 		raw[entryPath] = content
 	}
@@ -237,7 +238,7 @@ func normalizeSkillArchiveRoot(raw map[string][]byte, subdir string) (map[string
 		files[filePath] = content
 	}
 	if len(files) > maxSkillPackageFiles {
-		return nil, kernel.BadAuthRequest("技能包文件数量不能超过 512 个")
+		return nil, kernel.BadAuthRequest(fmt.Sprintf("技能包文件数量不能超过 %d 个", maxSkillPackageFiles))
 	}
 	return files, nil
 }

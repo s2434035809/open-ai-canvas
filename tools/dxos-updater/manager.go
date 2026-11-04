@@ -25,18 +25,19 @@ const (
 // dxosConfig 描述 DXOS 版影策的构建形态：业务源码跟随 fork main，
 // DXOS 适配层来自安装时同步的独立副本，打 ZIP 包后交给 DXOS 导入。
 type dxosConfig struct {
-	SourceDir    string
-	AdapterDir   string
-	CacheDir     string
-	StateDir     string
-	BackupDir    string
-	OutputDir    string
-	DXOSBaseURL  string
-	BackendURL   string
-	SourceRef    string
-	UpstreamRef  string
-	StepTimeout  time.Duration
-	StableWindow time.Duration
+	SourceDir       string
+	AdapterDir      string
+	CacheDir        string
+	StateDir        string
+	BackupDir       string
+	OutputDir       string
+	DXOSBaseURL     string
+	BackendURL      string
+	SourceRef       string
+	UpstreamRef     string
+	AutoFastForward bool
+	StepTimeout     time.Duration
+	StableWindow    time.Duration
 }
 
 type dxosManager struct {
@@ -88,18 +89,19 @@ func newDXOSManager() (*dxosManager, error) {
 		}
 	}
 	config := dxosConfig{
-		SourceDir:    sourceDir,
-		AdapterDir:   adapterDir,
-		CacheDir:     cacheDir,
-		StateDir:     stateDir,
-		BackupDir:    backupDir,
-		OutputDir:    env("UPDATER_OUTPUT_DIR", filepath.Join(adapterDir, "output", "dxos-app")),
-		DXOSBaseURL:  env("UPDATER_DXOS_URL", "http://127.0.0.1:5275"),
-		BackendURL:   env("UPDATER_BACKEND_URL", "http://127.0.0.1:1724"),
-		SourceRef:    env("UPDATER_SOURCE_REF", "origin/main"),
-		UpstreamRef:  env("UPDATER_UPSTREAM_REF", "upstream/main"),
-		StepTimeout:  60 * time.Minute,
-		StableWindow: 15 * time.Second,
+		SourceDir:       sourceDir,
+		AdapterDir:      adapterDir,
+		CacheDir:        cacheDir,
+		StateDir:        stateDir,
+		BackupDir:       backupDir,
+		OutputDir:       env("UPDATER_OUTPUT_DIR", filepath.Join(adapterDir, "output", "dxos-app")),
+		DXOSBaseURL:     env("UPDATER_DXOS_URL", "http://127.0.0.1:5275"),
+		BackendURL:      env("UPDATER_BACKEND_URL", "http://127.0.0.1:1724"),
+		SourceRef:       env("UPDATER_SOURCE_REF", "origin/main"),
+		UpstreamRef:     env("UPDATER_UPSTREAM_REF", "upstream/main"),
+		AutoFastForward: envBool("UPDATER_AUTO_FAST_FORWARD", true),
+		StepTimeout:     60 * time.Minute,
+		StableWindow:    15 * time.Second,
 	}
 	manager := &dxosManager{
 		config: config,
@@ -170,15 +172,32 @@ func (m *dxosManager) Check(ctx context.Context) (hostupdate.Status, error) {
 		m.saveLocked()
 		return m.snapshotLocked(), err
 	}
-	currentCommit := m.installedCommit(ctx)
+	current, currentErr := m.installedSource(ctx)
+	if currentErr != nil {
+		m.logLocked(hostupdate.PhaseChecking, "读取已安装构建来源失败："+currentErr.Error())
+	}
+	targetAdapterSHA, err := adapterFingerprint(filepath.Join(m.config.AdapterDir, "dxos-app"))
+	if err != nil {
+		m.status.Operation.Phase = hostupdate.PhaseFailed
+		m.status.Operation.Error = "读取 DXOS 适配层失败：" + err.Error()
+		m.logLocked(hostupdate.PhaseFailed, m.status.Operation.Error)
+		m.saveLocked()
+		return m.snapshotLocked(), err
+	}
 	m.status.LatestRelease = release
-	m.status.UpdateAvailable = !sameCommit(targetCommit, currentCommit)
+	commitChanged := currentErr != nil || !sameCommit(targetCommit, current.Commit)
+	adapterChanged := currentErr != nil || !sameDigest(targetAdapterSHA, current.AdapterSHA256)
+	m.status.UpdateAvailable = commitChanged || adapterChanged
 	if m.status.UpdateAvailable {
 		m.status.Operation.Phase = hostupdate.PhaseReady
-		m.logLocked(hostupdate.PhaseReady, fmt.Sprintf("可更新到 %s（main %s）", release.Version, short(targetCommit)))
+		reason := fmt.Sprintf("可更新到 %s（main %s）", release.Version, short(targetCommit))
+		if !commitChanged && adapterChanged {
+			reason = fmt.Sprintf("DXOS 适配层有更新，可重装 %s（main %s）", release.Version, short(targetCommit))
+		}
+		m.logLocked(hostupdate.PhaseReady, reason)
 	} else {
 		m.status.Operation.Phase = hostupdate.PhaseNoUpdate
-		m.logLocked(hostupdate.PhaseNoUpdate, "DXOS 影策已是最新 main 提交")
+		m.logLocked(hostupdate.PhaseNoUpdate, "DXOS 影策已是最新 main 提交和适配层")
 	}
 	m.status.Operation.Error = ""
 	m.saveLocked()
@@ -351,6 +370,16 @@ func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, s
 	if ahead > 0 {
 		return nil, "", fmt.Errorf("%s 含有 %d 个非上游提交，已拒绝构建；main 必须保持为 %s 的纯镜像", m.config.SourceRef, ahead, m.config.UpstreamRef)
 	}
+	fastForwarded := false
+	if behind > 0 && m.config.AutoFastForward {
+		if out, err := m.git(ctx, m.config.SourceDir, "push", "origin", upstream+":refs/heads/main"); err != nil {
+			return nil, "", fmt.Errorf("自动快进 fork main 失败：%s；请确认更新器运行账户对 origin 有 push 权限（SSH key 或 Git 凭据）", strings.TrimSpace(out))
+		}
+		m.logLocked(hostupdate.PhaseChecking, fmt.Sprintf("已将 fork main 自动快进：%s → %s", short(source), short(upstream)))
+		source = upstream
+		behind = 0
+		fastForwarded = true
+	}
 	versionOut, err := m.git(ctx, m.config.SourceDir, "show", source+":VERSION")
 	if err != nil {
 		return nil, "", fmt.Errorf("读取 VERSION 失败：%s", strings.TrimSpace(versionOut))
@@ -359,8 +388,12 @@ func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, s
 	subjectOut, _ := m.git(ctx, m.config.SourceDir, "log", "-1", "--format=%s", source)
 	dateOut, _ := m.git(ctx, m.config.SourceDir, "log", "-1", "--format=%cI", source)
 	publishedAt, _ := time.Parse(time.RFC3339, strings.TrimSpace(dateOut))
-	body := fmt.Sprintf("跟随 fork main：%s\n\n提交：%s\n上游 main：%s（fork 落后 %d 个提交）\n构建方式：从纯上游 main 导出业务源码，叠加 DXOS 适配后打包 ZIP",
-		strings.TrimSpace(subjectOut), source, short(upstream), behind)
+	syncNote := ""
+	if fastForwarded {
+		syncNote = "\n自动同步：检查时已将 fork main 快进到上游提交"
+	}
+	body := fmt.Sprintf("跟随 fork main：%s\n\n提交：%s\n上游 main：%s（fork 落后 %d 个提交）%s\n构建方式：从纯上游 main 导出业务源码，叠加 DXOS 适配后打包 ZIP",
+		strings.TrimSpace(subjectOut), source, short(upstream), behind, syncNote)
 	release := &hostupdate.Release{
 		Version:     "v" + version + "-" + short(source),
 		Name:        "main " + version + " · " + short(source),
@@ -426,6 +459,30 @@ func (m *dxosManager) runUpdate(fromVersion, targetVersion string) {
 		m.fail(hostupdate.PhaseFailed, err)
 		return
 	}
+	packageSource, err := readPackageBuildSource(zipPath)
+	if err != nil {
+		m.fail(hostupdate.PhaseFailed, fmt.Errorf("安装包构建来源不可用：%w", err))
+		return
+	}
+	if !sameCommit(commit, packageSource.Commit) {
+		m.fail(hostupdate.PhaseFailed, fmt.Errorf("安装包 commit 为 %s，与目标 %s 不一致", short(packageSource.Commit), short(commit)))
+		return
+	}
+	if packageSource.AdapterSHA256 == "" {
+		m.fail(hostupdate.PhaseFailed, errors.New("安装包缺少 DXOS 适配层指纹，拒绝安装，避免同 commit 的旧适配层被误认为最新"))
+		return
+	}
+	targetAdapterSHA, err := adapterFingerprint(filepath.Join(m.config.AdapterDir, "dxos-app"))
+	if err != nil {
+		m.fail(hostupdate.PhaseFailed, fmt.Errorf("读取当前 DXOS 适配层失败：%w", err))
+		return
+	}
+	if !sameDigest(packageSource.AdapterSHA256, targetAdapterSHA) {
+		m.fail(hostupdate.PhaseFailed, fmt.Errorf(
+			"安装包适配层指纹为 %s，当前目标为 %s，拒绝安装旧包",
+			short(packageSource.AdapterSHA256), short(targetAdapterSHA)))
+		return
+	}
 
 	m.setPhase(hostupdate.PhaseSwitching, "通过 DXOS 导入接口安装")
 	// 导入、校验、失败回退都要 DXOS 管理会话；窗口从这里开到最后一步结束。
@@ -443,7 +500,7 @@ func (m *dxosManager) runUpdate(fromVersion, targetVersion string) {
 	}
 
 	m.setPhase(hostupdate.PhaseVerifying, "验证 DXOS 已加载新版本")
-	installed, err := m.waitInstalled(ctx, commit)
+	installed, err := m.waitInstalled(ctx, commit, packageSource.AdapterSHA256)
 	if err != nil {
 		// 包已经换掉了但新后端没起来，这才需要恢复数据并回退应用。
 		m.rollbackTo(fromVersion, backup, fmt.Errorf("新版本未生效：%w", err))

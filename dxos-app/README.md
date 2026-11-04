@@ -154,7 +154,7 @@ commit 做 `git archive`，编译后端、按该 commit 的 `package-lock.json` 
 
 ## 已知限制
 
-- **下载必须经宿主 `file.export`，页面内的 `<a download>` / `blob:` 点击在 DX OS 里无效。** 宿主给第三方 APP 的 iframe 沙箱只声明 `allow-scripts allow-forms allow-pointer-lock`（`comfyui`/`canvas` 才额外拿到 `allow-same-origin allow-popups allow-downloads`），所以锚点点击会被静默拦掉——页面既不报错也不下载，用户看到的就是"点了没反应"。适配层现在拦截这类锚点，经媒体代理取回字节后交给 `window.dx.invoke('file.export', { destination: 'download', name, mime, content })`，并在失败时上报 `/api/__dxos/diag`（`kind: 'download-error'`）加 `ui.notify` 提示。Base64 过桥上限 24 MB，超过的媒体改走宿主 `dx.files.upload` 二进制通道（尚未接入）。
+- **下载必须经宿主 `file.export`，页面内的 `<a download>` / `blob:` 点击在 DX OS 里无效。** 宿主给第三方 APP 的 iframe 沙箱只声明 `allow-scripts allow-forms allow-pointer-lock`（`comfyui`/`canvas` 才额外拿到 `allow-same-origin allow-popups allow-downloads`），所以锚点点击会被静默拦掉——页面既不报错也不下载，用户看到的就是"点了没反应"。适配层现在拦截这类锚点，经媒体代理取回字节后交给 `window.dx.invoke('file.export', { destination: 'download', name, mime, content })`，并在失败时上报 `/api/__dxos/diag`（`kind: 'download-error'`）加 `ui.notify` 提示。`file.export` 本身没有 24 MB 限制，画布 ZIP 会完整转成 Base64 交给宿主。
 - 媒体**展示**与**上传**都已可用：展示经本地媒体代理直连包内后端（含 `crossOrigin` 图与画布取像素），上传经代理的上传端点补齐会话 Cookie（小文件 `POST /api/resources` 走 FormData，大文件走 `/api/resources/uploads` + 每片 8 MB 裸 `PUT`）。SSE/WebSocket 实时流仍需要单独接入 DX OS 的 `project.*`、`file.*` 或任务桥，当前版本不会把这些能力伪装成已支持。
 - 应用自身的静态资源（`/short-drama-styles/*`、`/welcome/*` 等根绝对路径）由适配层改写成相对路径，并按 `/api/developer-runtime/<token>/` 补回被 `new URL(..., import.meta.url)` 算丢的 token 段。
 - 根绝对路径的**数据文件**（`fetch('/inspirations/manifest.json')` 这类）走的是 `fetch`/XHR，不是元素属性，元素改写拦不到：请求落到宿主根路径会被 SPA 回退成 `index.html`，而且该路由没有 `Access-Control-Allow-Origin`，在 opaque origin 的沙箱 iframe 里直接 `Failed to fetch`。适配层现在在 `fetch`/`XMLHttpRequest` 包装里对「同源、非 `/api/`、尚未带 runtime 前缀」的根绝对地址补回 `/api/developer-runtime/<token>/`；`/api/...`（后端接口、媒体直连）与外部站点一律不动。
@@ -266,7 +266,7 @@ DX OS 会给 MCP 子进程的 `PATH` 前置自带 Node 目录（`…/runtime/nod
 影策后台「系统更新」
   → 包内 backend /api/admin/system-update
   → ~/.yingce/dxos-updater.sock（仅当前用户可连）
-  → tools/dxos-updater（宿主常驻）：fetch origin/upstream → 校验 fork main 纯净
+  → tools/dxos-updater（宿主常驻）：fetch origin/upstream → 纯落后时自动快进 fork main → 校验纯净
   → git archive 导出 origin/main → 编译后端 → 安装 Agent 依赖 → bun 构建前端 → 打 ZIP
   → DXOS 本地导入接口 → 等新后端健康 → 校验运行中的 commit
 ```
@@ -283,6 +283,12 @@ bash tools/dxos-updater/scripts/stop.sh    # 卸载 launchd 服务
 - **不要求完全磁盘访问**：文档目录受 macOS TCC 保护，launchd 无法直接读取。后台运行只使用
   `~/.yingce/dxos-updater` 下的独立源码镜像与适配层；安装时自动同步，重编二进制也不会
   因 ad-hoc 签名变化而丢失系统隐私授权。
+- **检查时自动快进 fork main**：每次检查更新都会 fetch fork 与上游；若 fork `main`
+  仅落后上游、没有自有提交，更新器会把上游提交快进到 fork `main`，再按新提交检查。
+  fork 有自有提交时不会强推，直接拒绝；运行账户没有 push 权限时也会明确报错。
+  安装脚本让 fetch 走 HTTPS，push 保留工作区 `origin` 的原始地址（当前为 SSH），
+  因此 launchd 账户需要能非交互使用对应 SSH key。可设
+  `UPDATER_AUTO_FAST_FORWARD=0` 关闭自动快进。
 - **不碰工作区**：业务源码固定从 `origin/main` 的目标提交用 `git archive` 导出，不切分支、
   不改当前检出；`dev` 的 `dxos-app/` 会在安装时复制到运行时目录，不再提供任何业务源码覆盖。
 - **密钥不落包**：token 在 `~/.yingce/dxos-updater-token`（0600），由 `mcp/server.js`

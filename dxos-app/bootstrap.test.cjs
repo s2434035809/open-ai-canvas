@@ -28,7 +28,7 @@ function setup(document = {}, navigator = {}, dom = {}, options = {}) {
   const nativeFetch = options.nativeFetch || (async (input, init) => { nativeCalls.push({ input: String(input), init }); return new Response('native'); });
   const window = { parent, fetch: nativeFetch, XMLHttpRequest: function () {}, addEventListener(type, listener) { if (type === 'message') listeners.push(listener); }, ...dom };
   const location = { href: 'http://localhost/api/developer-runtime/package/index.html', pathname: '/api/developer-runtime/package/index.html', host: 'localhost', hostname: 'localhost', protocol: 'http:' };
-  const context = { window, document, navigator, location, URL, URLSearchParams, FormData, Blob, ArrayBuffer, Response, WeakMap, setTimeout, clearTimeout, atob: globalThis.atob, btoa: globalThis.btoa };
+  const context = { window, document, navigator, location, URL, URLSearchParams, FormData, Blob, ArrayBuffer, Response, WeakMap, setTimeout, clearTimeout, atob: globalThis.atob, btoa: globalThis.btoa, HTMLAnchorElement: dom.HTMLAnchorElement };
   vm.runInNewContext(source, context);
   return { window, sent, nativeCalls, respond(message, source = parent) { listeners.forEach(listener => listener({ source, data: message })); } };
 }
@@ -717,6 +717,31 @@ test('页面自建 blob 的下载锚点同样交给宿主导出', async () => {
   assert.equal(Buffer.from(exported[0].args.content, 'base64').toString('hex'), '0506');
 });
 
+test('超过 24 MiB 的画布导出仍交给宿主 file.export', async () => {
+  const dom = mediaDom();
+  const clicks = [];
+  const document = { addEventListener(type, listener) { if (type === 'click') clicks.push(listener); } };
+  const bridgeCalls = [];
+  const env = setup(document, {}, { ...dom, dx: {
+    invoke(action, args) { bridgeCalls.push({ action, args }); return Promise.resolve({ saved: true }); }
+  } });
+  env.respond({ dxos: 'v1', type: 'system.context', context: { locale: 'zh-CN' } });
+  const size = 25 * 1024 * 1024;
+  const blob = new Blob([new Uint8Array(size)], { type: 'application/zip' });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = {
+    getAttribute(name) { return name === 'href' ? objectUrl : name === 'download' ? '大画布.zip' : null; },
+    hasAttribute: (name) => name === 'download'
+  };
+  clicks.forEach((listener) => listener({ target: { closest: () => anchor }, preventDefault() {} }));
+  for (let index = 0; index < 8; index += 1) await tick();
+  const exported = bridgeCalls.filter((call) => call.action === 'file.export');
+  assert.equal(exported.length, 1, '大文件也必须走宿主 file.export，不能提前拒绝');
+  assert.equal(exported[0].args.name, '大画布.zip');
+  assert.equal(exported[0].args.content.length, Math.ceil(size / 3) * 4, 'Base64 长度应覆盖完整文件');
+  assert.equal(bridgeCalls.filter((call) => call.action === 'ui.notify').length, 0, '大文件不应触发超过 24 MB 的失败提示');
+});
+
 test('沙箱 iframe 里没有 window.dx 时，下载仍经 postMessage 桥交给宿主 file.export', async () => {
   const dom = mediaDom();
   const clicks = [];
@@ -735,6 +760,64 @@ test('沙箱 iframe 里没有 window.dx 时，下载仍经 postMessage 桥交给
   assert.equal(exported.length, 1, '必须通过 postMessage 桥调用 file.export');
   assert.equal(exported[0].permission, 'app.yingce-main.file.write');
   assert.equal(exported[0].destination, 'download');
+});
+
+// FileSaver 2.x 的 blob 分支不会把锚点挂进 document，而是在游离节点上
+// dispatchEvent(new MouseEvent('click'))。这种事件不经过 document 捕获阶段，
+// 必须由锚点自身的入口兜住，否则沙箱里仍然是静默无反应。
+function detachedAnchorDom() {
+  function HTMLAnchorElement() {
+    this.isConnected = false;
+    this.__attrs = Object.create(null);
+  }
+  HTMLAnchorElement.prototype.setAttribute = function (name, value) { this.__attrs[name] = String(value); };
+  HTMLAnchorElement.prototype.getAttribute = function (name) { return Object.prototype.hasOwnProperty.call(this.__attrs, name) ? this.__attrs[name] : null; };
+  HTMLAnchorElement.prototype.hasAttribute = function (name) { return Object.prototype.hasOwnProperty.call(this.__attrs, name); };
+  Object.defineProperty(HTMLAnchorElement.prototype, 'href', {
+    get() { return this.__attrs.href; },
+    set(value) { this.__attrs.href = String(value); }
+  });
+  Object.defineProperty(HTMLAnchorElement.prototype, 'download', {
+    get() { return this.__attrs.download; },
+    set(value) { this.__attrs.download = String(value); }
+  });
+  HTMLAnchorElement.prototype.dispatchEvent = function () { this.__nativeDispatch = true; return true; };
+  HTMLAnchorElement.prototype.click = function () { this.__nativeClick = true; };
+  const document = {
+    addEventListener() {},
+    createElement(tag) {
+      assert.equal(tag, 'a');
+      return new HTMLAnchorElement();
+    }
+  };
+  return { HTMLAnchorElement, document };
+}
+
+test('游离下载锚点（file-saver）同样交给宿主 file.export', async () => {
+  const { HTMLAnchorElement, document } = detachedAnchorDom();
+  const env = setup(document, {}, { HTMLAnchorElement });
+  env.respond({ dxos: 'v1', id: 'initial-context', ok: true, result: { locale: 'zh-CN' } });
+  const objectUrl = URL.createObjectURL(new Blob([new Uint8Array([9, 8, 7])], { type: 'application/zip' }));
+  const dispatched = document.createElement('a');
+  dispatched.href = objectUrl;
+  dispatched.download = '画布.zip';
+  assert.equal(dispatched.isConnected, false);
+  dispatched.dispatchEvent({ type: 'click' });
+  const clicked = document.createElement('a');
+  clicked.href = objectUrl;
+  clicked.download = '画布-2.zip';
+  clicked.click();
+  await tick(); await tick(); await tick();
+  const exported = env.sent.filter((message) => message && message.action === 'file.export');
+  assert.equal(exported.length, 2, '游离锚点的 dispatchEvent 与 click 都必须走宿主导出');
+  assert.equal(exported[0].name, '画布.zip');
+  assert.equal(exported[1].name, '画布-2.zip');
+  assert.equal(Buffer.from(exported[0].content, 'base64').toString('hex'), '090807');
+  assert.equal(dispatched.__nativeDispatch, undefined, '不得再交给被沙箱拦掉的原生下载');
+  assert.equal(clicked.__nativeClick, undefined, '不得再交给被沙箱拦掉的原生下载');
+  // 结束挂起的 120s 导出超时计时器，避免测试进程被拖住。
+  for (const message of exported) env.respond({ dxos: 'v1', id: message.id, ok: true, result: { saved: true } });
+  await tick();
 });
 
 test('非 DXOS 环境不拦截下载锚点，交回浏览器处理', async () => {

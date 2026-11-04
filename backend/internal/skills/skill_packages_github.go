@@ -118,7 +118,7 @@ func discoverGitHubSkillsWithClient(ctx context.Context, client *http.Client, sp
 			return nil, kernel.BadAuthRequest("技能包不能包含软链接或特殊文件")
 		}
 		if entry.Size < 0 || entry.Size > maxSkillFileBytes {
-			return nil, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return nil, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		subdir := path.Dir(entry.Path)
 		if subdir == "." {
@@ -363,7 +363,7 @@ func archiveFromGitHubZip(reader *zip.Reader) (skillPackageArchive, error) {
 			return skillPackageArchive{}, kernel.BadAuthRequest("技能包包含重复文件路径")
 		}
 		if entry.UncompressedSize64 > maxSkillFileBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		file, err := entry.Open()
 		if err != nil {
@@ -378,15 +378,15 @@ func archiveFromGitHubZip(reader *zip.Reader) (skillPackageArchive, error) {
 			return skillPackageArchive{}, closeErr
 		}
 		if len(content) > maxSkillFileBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		total += int64(len(content))
 		if total > maxSkillPackageBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包解压后不能超过 20MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包解压后不能超过 %dMB", maxSkillPackageMB))
 		}
 		files[relative] = content
 		if len(files) > maxSkillPackageFiles {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包文件数量不能超过 512 个")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包文件数量不能超过 %d 个", maxSkillPackageFiles))
 		}
 	}
 	return finalizeSkillArchive(files, parseSkillPackageMetadata(files["SKILL.md"]))
@@ -469,15 +469,15 @@ func fetchGitHubSkillTree(ctx context.Context, client *http.Client, spec githubS
 			return skillPackageArchive{}, kernel.BadAuthRequest("技能包不能包含软链接或特殊文件")
 		}
 		if entry.Size < 0 || entry.Size > maxSkillFileBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		total += entry.Size
 		if total > maxSkillPackageBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包解压后不能超过 20MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包解压后不能超过 %dMB", maxSkillPackageMB))
 		}
 		selected = append(selected, skillTreeFile{relative: relative, full: entry.Path})
 		if len(selected) > maxSkillPackageFiles {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包文件数量不能超过 512 个")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包文件数量不能超过 %d 个", maxSkillPackageFiles))
 		}
 	}
 	if len(selected) == 0 {
@@ -505,11 +505,11 @@ func fetchGitHubSkillTree(ctx context.Context, client *http.Client, spec githubS
 			return skillPackageArchive{}, closeErr
 		}
 		if len(content) > maxSkillFileBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包中单个文件不能超过 8MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包中单个文件不能超过 %dMB", maxSkillFileMB))
 		}
 		downloadedTotal += int64(len(content))
 		if downloadedTotal > maxSkillPackageBytes {
-			return skillPackageArchive{}, kernel.BadAuthRequest("技能包解压后不能超过 20MB")
+			return skillPackageArchive{}, kernel.BadAuthRequest(fmt.Sprintf("技能包解压后不能超过 %dMB", maxSkillPackageMB))
 		}
 		if _, exists := files[entry.relative]; exists {
 			return skillPackageArchive{}, kernel.BadAuthRequest("技能包包含重复文件路径")

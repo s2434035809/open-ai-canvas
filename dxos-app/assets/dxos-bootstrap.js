@@ -28,6 +28,9 @@
     if (event.source !== window.parent) return;
     var message = event.data;
     if (message && message.dxos === 'v1' && message.type === 'system.context') hostContextSeen = true;
+    // 宿主也可能在脚本注入完成前就发过 system.context。主动探测 getContext 的
+    // 应答同样能证明当前页面确实运行在 DX OS 宿主里。
+    if (message && message.dxos === 'v1' && message.id === 'initial-context' && message.ok === true) hostContextSeen = true;
     if (!message || message.dxos !== 'v1' || typeof message.ok !== 'boolean' || !message.id || !pending[message.id]) return;
     var item = pending[message.id];
     delete pending[message.id];
@@ -759,9 +762,8 @@
     // 因此改为取回字节后交给宿主 file.export，由宿主在拥有下载权限的文档里落盘。
     // 该动作要求清单声明 app.yingce-main.file.write（见 dx-app.json 的 permissions）；
     // 只替换 index.html/JS 不会更新宿主的已安装权限索引，必须提高 version/build 后重装。
-    // 宿主自己把「Base64 过桥」的容量定在 24 MB（developerApps 的 app.api 校验），
-    // 这里沿用同一上限：更大的文件改走宿主 dx.files.upload 二进制通道，不在本次范围。
-    var EXPORT_MAX_BYTES = 24 * 1024 * 1024;
+    // 宿主的 file.export 只校验 Base64 并落盘，没有额外容量上限；画布 ZIP 可能
+    // 包含多张原图，不能沿用宿主 file.pick 的 24 MB 输入限制。
     var EXPORT_CHUNK = 32768;
     var EXPORT_FAILURE_REASON = '影策应用未获授权保存文件，请重新安装最新版本';
     var NOTIFY_PERMISSION = 'app.yingce-main.ui.notify';
@@ -855,7 +857,6 @@
       // 但必须确认请求来自 DX OS 宿主，否则会把普通浏览器的下载一起拦掉。
       if (!hostContextSeen) return false;
       (source.blob ? Promise.resolve(source.blob) : fetchDownloadBlob(source.path)).then(function (blob) {
-        if (blob.size > EXPORT_MAX_BYTES) throw new Error('文件超过 ' + Math.round(EXPORT_MAX_BYTES / 1048576) + ' MB，请改用浏览器版本下载');
         return blob.arrayBuffer().then(function (buffer) {
           return bridge.invoke('file.export', {
             permission: EXPORT_PERMISSION,
@@ -878,6 +879,36 @@
         if (!runDownload(anchor)) return;
         event.preventDefault();
       }, true);
+    }
+    // FileSaver 2.x 会在内存里建 <a download>，既不挂到 document，也不用
+    // a.click()，而是对游离节点 dispatchEvent(new MouseEvent('click'))。
+    // 游离节点的事件不经过 document，上面的捕获监听器收不到；沙箱又会静默
+    // 拦掉原生下载，于是就表现成"点了没反应"。这里在锚点自己的入口兜住同
+    // 一条 file.export 通道；已接入文档的锚点继续走上面的捕获监听器，避免重复导出。
+    function runDetachedDownload(anchor) {
+      if (!anchor || anchor.isConnected !== false) return false;
+      if (!anchorHasDownload(anchor)) return false;
+      return runDownload(anchor);
+    }
+    if (typeof HTMLAnchorElement === 'function' && HTMLAnchorElement.prototype && !HTMLAnchorElement.prototype.__dxosDownloadPatched) {
+      var anchorPrototype = HTMLAnchorElement.prototype;
+      var nativeAnchorClick = anchorPrototype.click;
+      var nativeAnchorDispatch = anchorPrototype.dispatchEvent;
+      try {
+        Object.defineProperty(anchorPrototype, '__dxosDownloadPatched', { value: true, configurable: true });
+        if (typeof nativeAnchorClick === 'function') {
+          anchorPrototype.click = function () {
+            if (runDetachedDownload(this)) return;
+            return nativeAnchorClick.apply(this, arguments);
+          };
+        }
+        if (typeof nativeAnchorDispatch === 'function') {
+          anchorPrototype.dispatchEvent = function (event) {
+            if (event && String(event.type) === 'click' && runDetachedDownload(this)) return false;
+            return nativeAnchorDispatch.apply(this, arguments);
+          };
+        }
+      } catch (_) { /* 原型被冻结时退回 document 捕获路径 */ }
     }
   }
   if (bridge) window.parent.postMessage({ dxos: 'v1', type: 'request', id: 'initial-context', action: 'system.getContext', args: {} }, '*');

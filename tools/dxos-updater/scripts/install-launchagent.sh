@@ -47,9 +47,12 @@ github_https_url() {
   esac
 }
 
-REMOTE_ORIGIN="$(github_https_url "$(git -C "$REPO" remote get-url origin)")"
-REMOTE_UPSTREAM="$(github_https_url "$(git -C "$REPO" remote get-url upstream)")"
-if [[ "$REMOTE_ORIGIN" == DISABLE || "$REMOTE_UPSTREAM" == DISABLE ]]; then
+ORIGIN_URL="$(git -C "$REPO" remote get-url origin)"
+ORIGIN_PUSH_URL="$(git -C "$REPO" remote get-url --push origin)"
+UPSTREAM_URL="$(git -C "$REPO" remote get-url upstream)"
+REMOTE_ORIGIN="$(github_https_url "$ORIGIN_URL")"
+REMOTE_UPSTREAM="$(github_https_url "$UPSTREAM_URL")"
+if [[ "$ORIGIN_URL" == DISABLE || "$UPSTREAM_URL" == DISABLE ]]; then
   echo "origin / upstream 远端不可用" >&2
   exit 1
 fi
@@ -61,8 +64,10 @@ if [ ! -d "$SOURCE_REPO" ]; then
 fi
 if git -C "$SOURCE_REPO" remote get-url origin >/dev/null 2>&1; then
   git -C "$SOURCE_REPO" remote set-url origin "$REMOTE_ORIGIN"
+  git -C "$SOURCE_REPO" remote set-url --push origin "$ORIGIN_PUSH_URL"
 else
   git -C "$SOURCE_REPO" remote add origin "$REMOTE_ORIGIN"
+  git -C "$SOURCE_REPO" remote set-url --push origin "$ORIGIN_PUSH_URL"
 fi
 if git -C "$SOURCE_REPO" remote get-url upstream >/dev/null 2>&1; then
   git -C "$SOURCE_REPO" remote set-url upstream "$REMOTE_UPSTREAM"
@@ -144,8 +149,8 @@ cat > "$PLIST" <<PLISTEOF
   </dict>
   <key>RunAtLoad</key>
   <true/>
-  <key>StartInterval</key>
-  <integer>60</integer>
+  <key>KeepAlive</key>
+  <true/>
   <key>ThrottleInterval</key>
   <integer>10</integer>
   <key>ProcessType</key>
@@ -167,6 +172,15 @@ for _ in $(seq 1 20); do pgrep -f 'dxos-updater$' >/dev/null || break; sleep 0.3
 
 launchctl bootstrap "gui/$UID_NUM" "$PLIST"
 launchctl enable "gui/$UID_NUM/$LABEL" >/dev/null 2>&1 || true
+
+for _ in $(seq 1 40); do
+  [ -S "$RUNTIME/dxos-updater.sock" ] && break
+  sleep 0.25
+done
+if [ ! -S "$RUNTIME/dxos-updater.sock" ]; then
+  echo "更新器已安装，但 socket 未就绪；请检查日志：$LOG" >&2
+  exit 1
+fi
 
 echo "已安装 $LABEL"
 echo "  二进制: $BIN"

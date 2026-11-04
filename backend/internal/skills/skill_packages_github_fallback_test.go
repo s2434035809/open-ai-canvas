@@ -3,6 +3,7 @@ package skills
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -94,7 +95,7 @@ func TestFetchGitHubSkillContentsFallbackIsBoundedAndChecksPayload(t *testing.T)
 		want    string
 	}{
 		{"API failure", http.StatusServiceUnavailable, "unavailable", "HTTP 503"},
-		{"oversized file", http.StatusOK, strings.Repeat("x", maxSkillFileBytes+1), "8MB"},
+		{"oversized file", http.StatusOK, strings.Repeat("x", maxSkillFileBytes+1), fmt.Sprintf("%dMB", maxSkillFileMB)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			rawRequests, contentsRequests := 0, 0
@@ -118,10 +119,10 @@ func TestFetchGitHubSkillContentsFallbackIsBoundedAndChecksPayload(t *testing.T)
 }
 
 func TestFetchGitHubSkillContentsFallbackChecksTotalPayload(t *testing.T) {
-	payload := strings.Repeat("x", 7<<20)
+	payload := strings.Repeat("x", maxSkillFileBytes)
 	client := &http.Client{Transport: githubRoundTripFunc(func(request *http.Request) (*http.Response, error) {
 		if strings.Contains(request.URL.Path, "/git/trees/") {
-			return githubTestResponse(http.StatusOK, `{"tree":[{"path":"photo/SKILL.md","type":"blob","mode":"100644","size":1},{"path":"photo/one.txt","type":"blob","mode":"100644","size":1},{"path":"photo/two.txt","type":"blob","mode":"100644","size":1}]}`), nil
+			return githubTestResponse(http.StatusOK, `{"tree":[{"path":"photo/SKILL.md","type":"blob","mode":"100644","size":1},{"path":"photo/one.txt","type":"blob","mode":"100644","size":1},{"path":"photo/two.txt","type":"blob","mode":"100644","size":1},{"path":"photo/three.txt","type":"blob","mode":"100644","size":1},{"path":"photo/four.txt","type":"blob","mode":"100644","size":1},{"path":"photo/five.txt","type":"blob","mode":"100644","size":1},{"path":"photo/six.txt","type":"blob","mode":"100644","size":1}]}`), nil
 		}
 		if request.URL.Hostname() == "raw.githubusercontent.com" {
 			return nil, errors.New("connection reset")
@@ -129,7 +130,7 @@ func TestFetchGitHubSkillContentsFallbackChecksTotalPayload(t *testing.T) {
 		return githubTestResponse(http.StatusOK, payload), nil
 	})}
 	_, err := fetchGitHubSkillSubdir(context.Background(), client, githubSkillSpec{Owner: "owner", Repo: "repo", Subdir: "photo"}, "immutable-commit")
-	if err == nil || !strings.Contains(err.Error(), "20MB") {
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%dMB", maxSkillPackageMB)) {
 		t.Fatalf("error = %v, want aggregate downloaded payload limit", err)
 	}
 }

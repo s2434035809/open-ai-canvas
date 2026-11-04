@@ -105,6 +105,7 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 	}
 
 	m.setPhase(hostupdate.PhasePulling, "构建前端并打包 ZIP")
+	buildStarted := time.Now().Add(-2 * time.Second)
 	if out, err := m.run(ctx, m.config.AdapterDir, 60*time.Minute, "python3",
 		filepath.Join(m.config.AdapterDir, "dxos-app", "rebuild.py"),
 		"--source-root", sourceDir,
@@ -130,6 +131,11 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 	stat, err := os.Stat(latest)
 	if err != nil {
 		return "", err
+	}
+	// 输出目录保留历史包，不能按文件名或“最新”直接取：若本次打包提前失败，
+	// 排序会把上一次的旧 ZIP 当成结果。只接受本次构建之后写出的包。
+	if stat.ModTime().Before(buildStarted) {
+		return "", fmt.Errorf("本次构建未产出新的安装包，输出目录最新的 %s 是旧包（%s）", filepath.Base(latest), stat.ModTime().Format(time.RFC3339))
 	}
 	if stat.Size() > 200<<20 {
 		return "", fmt.Errorf("安装包 %.1f MB 超过 DXOS 导入上限 200 MB", float64(stat.Size())/(1<<20))
@@ -291,13 +297,121 @@ func (m *dxosManager) dxosInstalledApp(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// installedCommit 从 DXOS 里已安装包内读取构建来源 commit。
-func (m *dxosManager) installedCommit(ctx context.Context) string {
+type dxosBuildSource struct {
+	Commit        string `json:"commit"`
+	AdapterSHA256 string `json:"adapterSha256"`
+}
+
+// installedSource 从 DXOS 已安装包内读取业务 commit 与适配层指纹。
+func (m *dxosManager) installedSource(ctx context.Context) (dxosBuildSource, error) {
 	out, err := m.run(ctx, "", 20*time.Second, "python3", "-c", installedCommitScript)
 	if err != nil {
-		return ""
+		return dxosBuildSource{}, err
 	}
-	return strings.TrimSpace(out)
+	var source dxosBuildSource
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &source); err != nil {
+		return dxosBuildSource{}, fmt.Errorf("解析已安装构建来源失败：%w", err)
+	}
+	return source, nil
+}
+
+// readPackageBuildSource 校验 ZIP 内实际写入的来源，而不是相信构建目录或进程内状态。
+func readPackageBuildSource(zipPath string) (dxosBuildSource, error) {
+	reader, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return dxosBuildSource{}, err
+	}
+	defer reader.Close()
+	for _, entry := range reader.File {
+		if entry.Name != "dxos-build-source.json" {
+			continue
+		}
+		file, err := entry.Open()
+		if err != nil {
+			return dxosBuildSource{}, err
+		}
+		defer file.Close()
+		var source dxosBuildSource
+		if err := json.NewDecoder(io.LimitReader(file, 1<<20)).Decode(&source); err != nil {
+			return dxosBuildSource{}, err
+		}
+		return source, nil
+	}
+	return dxosBuildSource{}, errors.New("ZIP 缺少 dxos-build-source.json")
+}
+
+// adapterFingerprint 与 dxos-app/build.py 的 adapter_sha256 使用同一组文件和
+// 同一编码：路径、NUL、原始字节、NUL。这样业务 commit 不变时，仅更新适配层
+// 也能被检查更新发现，而不是把旧 dxos-bootstrap 永远当成最新。
+func adapterFingerprint(appDir string) (string, error) {
+	paths := make([]string, 0, 16)
+	for _, name := range []string{"build.py", "build-backend.py", "rebuild.py", "agent.tools.json"} {
+		path := filepath.Join(appDir, name)
+		info, err := os.Stat(path)
+		if err != nil {
+			return "", fmt.Errorf("缺少 %s：%w", path, err)
+		}
+		if !info.Mode().IsRegular() {
+			return "", fmt.Errorf("%s 不是普通文件", path)
+		}
+		paths = append(paths, path)
+	}
+	for _, name := range []string{"assets", "mcp"} {
+		root := filepath.Join(appDir, name)
+		err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if info.IsDir() {
+				if info.Name() == "__pycache__" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !info.Mode().IsRegular() || info.Name() == ".DS_Store" || strings.HasSuffix(info.Name(), ".pyc") {
+				return nil
+			}
+			paths = append(paths, path)
+			return nil
+		})
+		if err != nil {
+			return "", fmt.Errorf("读取适配层目录 %s 失败：%w", root, err)
+		}
+	}
+	sort.Slice(paths, func(i, j int) bool {
+		left, _ := filepath.Rel(appDir, paths[i])
+		right, _ := filepath.Rel(appDir, paths[j])
+		return filepath.ToSlash(left) < filepath.ToSlash(right)
+	})
+	hasher := sha256.New()
+	for _, path := range paths {
+		relative, err := filepath.Rel(appDir, path)
+		if err != nil {
+			return "", err
+		}
+		if _, err := hasher.Write([]byte(filepath.ToSlash(relative))); err != nil {
+			return "", err
+		}
+		if _, err := hasher.Write([]byte{0}); err != nil {
+			return "", err
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		_, copyErr := io.Copy(hasher, file)
+		closeErr := file.Close()
+		if copyErr != nil {
+			return "", copyErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
+		if _, err := hasher.Write([]byte{0}); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 // installPackage 通过 DXOS 本地导入接口覆盖安装。
@@ -610,31 +724,39 @@ func (m *dxosManager) runningCommit(ctx context.Context) (string, string, error)
 	return payload.Data.Build.Commit, payload.Data.Build.Version, nil
 }
 
-// waitInstalled 轮询直到包内来源与运行中的后端都切到目标提交。
-func (m *dxosManager) waitInstalled(ctx context.Context, commit string) (string, error) {
+// waitInstalled 轮询直到安装包的业务 commit、适配层指纹和运行中的后端都切到目标。
+func (m *dxosManager) waitInstalled(ctx context.Context, commit, adapterSHA string) (string, error) {
 	deadline := time.Now().Add(10 * time.Minute)
 	var lastDetail string
+	connectorRefreshed := false
 	for time.Now().Before(deadline) {
-		packaged := m.installedCommit(ctx)
+		packaged, packageErr := m.installedSource(ctx)
 		running, _, runErr := m.runningCommit(ctx)
 		switch {
-		case sameCommit(commit, running):
+		case packageErr != nil:
+			lastDetail = "等待 DXOS 写入新安装包：" + packageErr.Error()
+		case !sameCommit(commit, packaged.Commit):
+			lastDetail = "等待 DXOS 导入新安装包"
+		case !sameDigest(adapterSHA, packaged.AdapterSHA256):
+			lastDetail = "等待 DXOS 导入新的适配层"
+		case !connectorRefreshed:
+			// 安装包已换新但连接器还可能接管旧进程：先重连一次，确保 mcp/server.js 也换新。
+			if err := m.refreshConnector(ctx); err == nil {
+				connectorRefreshed = true
+				lastDetail = "安装包已更新，已重连连接器"
+			} else {
+				lastDetail = "重连连接器失败，等待后端重启：" + err.Error()
+			}
+		case runErr != nil:
+			lastDetail = "等待后端重启：" + runErr.Error()
+		case !sameCommit(commit, running):
+			lastDetail = fmt.Sprintf("等待后端切换到 %s（当前 %s）", short(commit), short(running))
+		default:
 			version, err := m.dxosInstalledApp(ctx)
 			if err == nil && version != "" {
 				return version, nil
 			}
 			lastDetail = "等待 DXOS 刷新应用清单"
-		case runErr != nil:
-			lastDetail = "等待后端重启：" + runErr.Error()
-		case !sameCommit(commit, packaged):
-			lastDetail = "等待 DXOS 导入新安装包"
-		default:
-			// 包已换新但后端还是旧进程：连接器接管了旧后端，需要重连连接器。
-			if err := m.refreshConnector(ctx); err == nil {
-				lastDetail = "已重连连接器，等待新后端启动"
-			} else {
-				lastDetail = "重连连接器失败，等待后端重启：" + err.Error()
-			}
 		}
 		m.setPhase(hostupdate.PhaseVerifying, lastDetail)
 		select {
@@ -673,11 +795,12 @@ for base in bases:
             continue
         source=os.path.join(base,'developer-apps',storage,'source','dxos-build-source.json')
         try:
-            print(json.load(open(source)).get('commit',''))
+            payload=json.load(open(source))
+            print(json.dumps({'commit':payload.get('commit',''),'adapterSha256':payload.get('adapterSha256','')}))
         except Exception:
-            print('')
+            print('{}')
         raise SystemExit
-print('')
+print('{}')
 `
 
 // ---------------- 备份 ----------------
@@ -1041,6 +1164,7 @@ func (m *dxosManager) baseEnv() []string {
 		"PATH=" + strings.Join(paths, ":"),
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_ASKPASS=/bin/true",
+		"GIT_SSH_COMMAND=ssh -o BatchMode=yes",
 	}
 }
 
@@ -1115,6 +1239,11 @@ func sameCommit(left, right string) bool {
 		return false
 	}
 	return strings.HasPrefix(left, right) || strings.HasPrefix(right, left)
+}
+
+func sameDigest(left, right string) bool {
+	left, right = strings.ToLower(strings.TrimSpace(left)), strings.ToLower(strings.TrimSpace(right))
+	return left != "" && left == right
 }
 
 func short(value string) string {

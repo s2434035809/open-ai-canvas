@@ -133,6 +133,7 @@ package_plugin() {
     find manifest.json README.md docs assets web backend LICENSE -type f 2>/dev/null | LC_ALL=C sort | zip -X -q "$temporary_file" -@
   )
   mv "$temporary_file" "$output_file"
+  chmod 0644 "$output_file"
 }
 
 if [ "$payments_only" = true ]; then

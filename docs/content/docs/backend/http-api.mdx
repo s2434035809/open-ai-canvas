@@ -783,7 +783,7 @@ Agent 已不再注入、召回或写入下列经验条目，记忆设置页只�
 
 - 服务端按顺序把操作应用到当前版本的完整文件集，再整体重建 ZIP、`skill_versions` 和 `skill_files`，并在同一事务里以 `current_version_id = baseVersionId` 为条件更新技能行；并发写入（另一标签页、GitHub 同步、技能信息抽屉）会让后到请求得到 409 `skill_version_conflict`，`details.currentVersionId` 为最新版本。
 - 路径必须已经规范化：相对路径、不含 `..`、`.`、空层级、反斜杠、控制字符和首尾空格，最多 8 层、单层不超过 255 字节，不能使用 `.git`、`__MACOSX` 或 `.DS_Store`；文件与文件夹不能重名。
-- `write` 只接受 UTF-8 文本，单文件不超过 512KB，且目标类型必须可按文本预览；已有二进制文件不能被覆盖。`SKILL.md` 不能删除或重命名。整包仍受 512 个文件、20MB 限制，单次最多 256 个操作，请求体上限与安装上传一致。
+- `write` 只接受 UTF-8 文本，单文件不超过 512KB，且目标类型必须可按文本预览；已有二进制文件不能被覆盖。`SKILL.md` 不能删除或重命名。整包仍受 2048 个文件、200MB 限制，单次最多 256 个操作，请求体上限与安装上传一致。
 - `SKILL.md` 变化时同步 `skills.instruction`；frontmatter 的 `metadata.version` 作为版本号，缺省时使用时间戳。单文件 Markdown 技能编辑后包含多个文件时 `sourceType` 变为 `zip`，避免技能信息抽屉以 instruction 重建整包时丢失附属文件。
 - GitHub 技能返回 409 `failed_precondition`，请在仓库修改后同步。内容与当前版本完全相同时返回 `changed=false`，不生成新版本。
 - 成功响应 `data={ skill, files, changed }`；单个操作校验失败返回 400，`details.operationIndex` 指向出错的操作。

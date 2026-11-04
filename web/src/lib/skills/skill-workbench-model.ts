@@ -4,7 +4,7 @@
 export const SKILL_ENTRY_PATH = "SKILL.md";
 export const SKILL_TEXT_LIMIT_BYTES = 512 * 1024;
 export const SKILL_MAX_PATH_DEPTH = 8;
-export const SKILL_MAX_FILES = 512;
+export const SKILL_MAX_FILES = 2048;
 
 export type SkillFileOperation = { op: "write"; path: string; content: string } | { op: "rename"; path: string; to: string } | { op: "delete"; path: string };
 

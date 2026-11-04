@@ -86,6 +86,9 @@ COPY --from=pi-runtime-deps /app/backend/agent-runtime/pi/node_modules /app/back
 COPY backend/agent-runtime/pi/package.json backend/agent-runtime/pi/package-lock.json /app/backend/agent-runtime/pi/
 COPY backend/agent-runtime/pi/agent-runtime.mjs /app/backend/agent-runtime/pi/agent-runtime.mjs
 
+# 插件包由不同构建阶段和宿主 umask 生成，复制后统一保证默认 app 用户可读。
+RUN chmod -R a+rX /app/plugin-packages
+
 USER app
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 CMD wget -qO- http://127.0.0.1:8080/api/health/ready >/dev/null || exit 1

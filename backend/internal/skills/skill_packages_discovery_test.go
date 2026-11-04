@@ -95,7 +95,7 @@ func TestDiscoverGitHubSkillsRejectsUnsafeCandidates(t *testing.T) {
 		{"traversal", githubSkillTree{Tree: []githubSkillTreeEntry{{Path: "../SKILL.md", Type: "blob", Mode: "100644"}}}, "越界"},
 		{"normalized traversal", githubSkillTree{Tree: []githubSkillTreeEntry{{Path: "skills/a/../SKILL.md", Type: "blob", Mode: "100644"}}}, "路径无效"},
 		{"symlink", githubSkillTree{Tree: []githubSkillTreeEntry{{Path: "skills/a/SKILL.md", Type: "blob", Mode: "120000"}}}, "软链接"},
-		{"oversize", githubSkillTree{Tree: []githubSkillTreeEntry{{Path: "SKILL.md", Type: "blob", Mode: "100644", Size: maxSkillFileBytes + 1}}}, "8MB"},
+		{"oversize", githubSkillTree{Tree: []githubSkillTreeEntry{{Path: "SKILL.md", Type: "blob", Mode: "100644", Size: maxSkillFileBytes + 1}}}, fmt.Sprintf("%dMB", maxSkillFileMB)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := discoverGitHubSkillsWithClient(context.Background(), discoveryTestClient(t, test.tree), githubSkillSpec{Owner: "owner", Repo: "repo"})
@@ -232,7 +232,7 @@ func TestGitHubRootCollectionRequestsSelectionBeforeCountLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = archiveFromGitHubZip(reader)
-	if err == nil || !strings.Contains(err.Error(), "请指定技能子目录") || strings.Contains(err.Error(), "512") {
+	if err == nil || !strings.Contains(err.Error(), "请指定技能子目录") || strings.Contains(err.Error(), fmt.Sprintf("%d 个", maxSkillPackageFiles)) {
 		t.Fatalf("error = %v, want directory selection", err)
 	}
 }
@@ -314,8 +314,8 @@ func TestGitHubZipRetainsPackageSafetyLimits(t *testing.T) {
 		entries []githubZipTestEntry
 		want    string
 	}{
-		{"count", tooMany, "512"},
-		{"size", []githubZipTestEntry{base, {name: "repo-main/large.txt", data: bytes.Repeat([]byte("x"), maxSkillFileBytes+1)}}, "8MB"},
+		{"count", tooMany, fmt.Sprintf("%d 个", maxSkillPackageFiles)},
+		{"size", []githubZipTestEntry{base, {name: "repo-main/large.txt", data: bytes.Repeat([]byte("x"), maxSkillFileBytes+1)}}, fmt.Sprintf("%dMB", maxSkillFileMB)},
 		{"traversal", []githubZipTestEntry{base, {name: "../escape.txt"}}, "越界"},
 		{"outside wrapper", []githubZipTestEntry{base, {name: "other/file.txt"}}, "路径异常"},
 		{"symlink", []githubZipTestEntry{base, {name: "repo-main/link", data: []byte("target"), mode: os.ModeSymlink | 0o777}}, "软链接"},

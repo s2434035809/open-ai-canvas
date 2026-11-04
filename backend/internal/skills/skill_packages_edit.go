@@ -7,6 +7,7 @@
 package skills
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path"
@@ -105,7 +106,7 @@ func (s *Service) EditSkillPackageFiles(userID string, skillID string, req Skill
 	}
 	hash, total := contentHashAndSize(next)
 	if total > maxSkillPackageBytes {
-		return nil, kernel.BadAuthRequest("技能包总大小不能超过 20MB")
+		return nil, kernel.BadAuthRequest(fmt.Sprintf("技能包总大小不能超过 %dMB", maxSkillPackageMB))
 	}
 	if !snapshot.legacy && hash == snapshot.version.ContentHash {
 		item, err := s.SkillDetail(userID, skill.ID)
@@ -290,7 +291,7 @@ func validateSkillPackageTree(files map[string][]byte) error {
 		return kernel.BadAuthRequest("技能包入口必须是 SKILL.md")
 	}
 	if len(files) > maxSkillPackageFiles {
-		return kernel.BadAuthRequest("技能包文件数量不能超过 512 个")
+		return kernel.BadAuthRequest(fmt.Sprintf("技能包文件数量不能超过 %d 个", maxSkillPackageFiles))
 	}
 	folders := make(map[string]struct{}, len(files))
 	for filePath := range files {

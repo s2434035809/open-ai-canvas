@@ -25,9 +25,11 @@ import (
 )
 
 const (
-	maxSkillPackageBytes       = 20 << 20
-	maxSkillFileBytes          = 8 << 20
-	maxSkillPackageFiles       = 512
+	maxSkillPackageMB          = 200
+	maxSkillFileMB             = 32
+	maxSkillPackageBytes       = maxSkillPackageMB << 20
+	maxSkillFileBytes          = maxSkillFileMB << 20
+	maxSkillPackageFiles       = 2048
 	maxSkillPreviewBytes       = 512 << 10
 	SkillPackageUploadMaxBytes = maxSkillPackageBytes + (1 << 20)
 )
@@ -180,7 +182,7 @@ func (s *Service) InstallSkillUpload(userID string, sourceType string, header *m
 		return nil, kernel.BadAuthRequest("技能文件仅支持 Markdown 或 ZIP")
 	}
 	if header == nil || header.Size <= 0 || header.Size > maxSkillPackageBytes {
-		return nil, kernel.BadAuthRequest("技能文件大小必须在 1B-20MB 之间")
+		return nil, kernel.BadAuthRequest(fmt.Sprintf("技能文件大小必须在 1B-%dMB 之间", maxSkillPackageMB))
 	}
 	file, err := header.Open()
 	if err != nil {
@@ -192,7 +194,7 @@ func (s *Service) InstallSkillUpload(userID string, sourceType string, header *m
 		return nil, err
 	}
 	if len(data) > maxSkillPackageBytes {
-		return nil, kernel.BadAuthRequest("技能文件不能超过 20MB")
+		return nil, kernel.BadAuthRequest(fmt.Sprintf("技能文件不能超过 %dMB", maxSkillPackageMB))
 	}
 	var archive skillPackageArchive
 	if sourceType == "markdown" {
