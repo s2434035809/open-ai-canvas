@@ -120,7 +120,7 @@ export class ResourceUploadError extends Error {
 const resourceCache = new Map<string, RemoteResource>();
 const resourceRequests = new Map<string, Promise<RemoteResource>>();
 const missingResourceIds = new Set<string>();
-export type ResourceAccessPurpose = "display" | "copy" | "download" | "browser-process" | "provider-input";
+export type ResourceAccessPurpose = "display" | "copy" | "download" | "browser-process" | "provider-input" | "ecommerce-export";
 export type ResourceAccessVariant = "original" | "playback" | "thumbnail";
 export type ResourceAccess = {
     resourceId: string;
@@ -752,6 +752,11 @@ export function resolveResourceUrl(storageKey?: string, fallback = "") {
     return id ? resourceFileUrl(id) : fallback;
 }
 
+export function resolveResourceVariantUrl(storageKey: string | undefined, variant: ResourceAccessVariant, fallback = "") {
+    const id = resourceIdFromStorageKey(storageKey);
+    return id ? `${resourceFileUrl(id)}?variant=${encodeURIComponent(variant)}` : fallback;
+}
+
 // playbackVariantUrl 返回浏览器兼容播放副本 URL（H.265→H.264 转码结果）。
 // 副本就绪前由后端回退原件，调用方再按需降级。
 export function playbackVariantUrl(id: string) {
@@ -759,16 +764,21 @@ export function playbackVariantUrl(id: string) {
     return `${base}/resources/${encodeURIComponent(id)}/file?variant=playback`;
 }
 
-export async function getResourceBlob(storageKey: string, options: { signal?: AbortSignal; variant?: ResourceAccessVariant } = {}) {
+export async function getResourceBlob(
+    storageKey: string,
+    options: ResourceAccessPurpose | { signal?: AbortSignal; variant?: ResourceAccessVariant; purpose?: ResourceAccessPurpose } = {},
+) {
     const id = resourceIdFromStorageKey(storageKey);
     if (!id) return null;
-    const access = await getResourceAccess(storageKey, "browser-process", options.variant || "original");
+    const normalized = typeof options === "string" ? { purpose: options } : options;
+    const { signal: abortSignal, variant = "original", purpose = "browser-process" } = normalized;
+    const access = await getResourceAccess(storageKey, purpose, variant);
     // CDN/origin URLs carry their own authorization and must not receive the
     // application session cookie. Local/proxy delivery is intentionally
     // session-bound, so a Blob read must include it even when the URL is
     // relative to the platform origin.
     const credentials = access.delivery === "platform-local" || access.delivery === "platform-proxy" ? "include" : "omit";
-    const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000);
+    const signal = abortSignal ? AbortSignal.any([abortSignal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000);
     let response: Response;
     try {
         response = await fetch(resolveResourceAccessURL(access.url), { credentials, mode: "cors", signal });
@@ -776,7 +786,7 @@ export async function getResourceBlob(storageKey: string, options: { signal?: Ab
         if (signal.aborted || !(error instanceof TypeError) || access.delivery === "platform-local" || access.delivery === "platform-proxy") throw error;
         console.info("浏览器无法读取对象存储，使用已鉴权服务器路径", { resourceId: id, reason: "cors_or_network" });
         const base = String(apiBaseURL).replace(/\/+$/, "");
-        response = await fetch(`${base}/resources/${encodeURIComponent(id)}/browser-file?reason=cors_or_network&variant=${encodeURIComponent(options.variant || "original")}`, { credentials: "include", signal });
+        response = await fetch(`${base}/resources/${encodeURIComponent(id)}/browser-file?reason=cors_or_network&variant=${encodeURIComponent(variant)}`, { credentials: "include", signal });
     }
     if (!response.ok) throw new Error(`资源读取失败（${response.status}）`);
     const blob = await response.blob();

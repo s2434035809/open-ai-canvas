@@ -16,9 +16,10 @@ import (
 // design_documents / homepage_agent_workflow / user_feedbacks），上游 1.7.0 的 v61-v71
 // （短剧、存储空间套餐、资源卸载任务）整体顺延为 v63-v73；上游 1.7.3 的
 // v72-v77（推广中心、剧集素材格式、用户分组计价、Agent 记忆文件）整体顺延为 v74-v79；
-// 上游 1.7.3.4 的 v78（短剧角色声音与造型）顺延为 v80。
+// 上游 1.7.3.4 的 v78（短剧角色声音与造型）顺延为 v80，上游 1.7.3.5 的
+// v79（电商 Agent 与知识库）顺延为 v81。
 // 启动时会把上游库的账本记录归一化到本仓库的版本号。
-const CurrentSchemaVersion int64 = 80
+const CurrentSchemaVersion int64 = 81
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -307,6 +308,7 @@ var schemaMigrations = []migration{
 	{version: 78, name: "agent_memory_document_skill_discovery", checksum: "sha256:agent-memory-document-skill-discovery-v76-20261028", apply: migrateAgentMemoryDocumentSkillDiscovery},
 	{version: 79, name: "agent_memory_document_columns", checksum: "sha256:agent-memory-document-columns-v77-20261028", apply: migrateAgentMemoryDocumentColumns},
 	{version: 80, name: "drama_cast_voice_looks", checksum: "sha256:drama-cast-voice-looks-v78-20261101", apply: migrateDramaCastVoiceLooks},
+	{version: 81, name: "ecommerce_agent_and_knowledge", checksum: "sha256:ecommerce-agent-and-knowledge-v79-20261101", apply: migrateEcommerceFeature},
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。
@@ -835,15 +837,15 @@ const userFeedbacksMigrationVersion int64 = 62
 // 上游 v61-v71 的短剧/存储空间/资源卸载任务在 dev 线整体顺延为 v63-v73。
 const upstreamDramaMigrationOffset int64 = 2
 
-// upstreamV173MigrationOffset 是上游 1.7.3/1.7.3.4 新迁移 v72-v78 与本仓库 v74-v80 的差值。
+// upstreamV173MigrationOffset 是上游 1.7.3/1.7.3.4/1.7.3.5 新迁移 v72-v79 与本仓库 v74-v81 的差值。
 // 本仓库的 v72/v73 已被资源卸载任务与剧情段模式占用，必须整体后移。
 const upstreamV173MigrationOffset int64 = 2
 
-// normalizeUpstreamV173MigrationLedger 把上游 1.7.3/1.7.3.4 数据库里的 v72-v78 账本记录
-// 顺延到 v74-v80。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
+// normalizeUpstreamV173MigrationLedger 把上游 1.7.3/1.7.3.4/1.7.3.5 数据库里的
+// v72-v79 账本记录顺延到 v74-v81。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
 // dev 的 v73/drama_segment_mode。只搬运身份完全匹配的记录，其他占用保持原样。
 func normalizeUpstreamV173MigrationLedger(tx *gorm.DB) error {
-	for version := int64(78); version >= 72; version-- {
+	for version := int64(79); version >= 72; version-- {
 		target := version + upstreamV173MigrationOffset
 		item, ok := migrationPlanItem(target)
 		if !ok {
