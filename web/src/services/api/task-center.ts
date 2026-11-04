@@ -67,23 +67,32 @@ export type GenerationTask = {
     completedAt?: string;
     createdAt: string;
     updatedAt: string;
+    /** 计费摘要：冻结额与实收分列，只有已结算订单才有 chargedMicrocredits。 */
     billing?: {
+        /** 下单时的冻结额（预授权），不是实际扣费；与 reservedMicrocredits 相同。 */
         amountMicrocredits: number;
+        reservedMicrocredits: number;
+        /** 已结算（settled）时的实收，已扣除差额退回；其余状态不返回。 */
+        chargedMicrocredits?: number;
+        /** 已退回金额：结算时的差额退回，或失败后整笔退回。 */
+        refundedMicrocredits: number;
         status: TaskBillingStatus;
     };
     clientContext?: {
         conversationId?: string;
         messageId?: string;
         nodeId?: string;
+        /** 工作台一次提交拆出的多个任务共用的批次 ID；batchIndex 为 0 时后端省略该字段。 */
+        batchId?: string;
         batchIndex?: number;
         batchCount?: number;
         domainProjectId?: string;
         chapterId?: string;
-		chapterOperation?: "characters" | "storyboard";
-		shotId?: string;
-		workflowStepId?: string;
-		artifactType?: string;
-	};
+        chapterOperation?: "characters" | "storyboard";
+        shotId?: string;
+        workflowStepId?: string;
+        artifactType?: string;
+    };
     created_at?: string;
     updated_at?: string;
 };
@@ -133,10 +142,10 @@ export type CreateTaskInput = {
     operation?: string;
     prompt: string;
     provider?: string;
-	model?: string;
-	logicalModelId?: string;
-	idempotencyKey?: string;
-	input?: Record<string, unknown>;
+    model?: string;
+    logicalModelId?: string;
+    idempotencyKey?: string;
+    input?: Record<string, unknown>;
 };
 export function createGenerationTask(input: CreateTaskInput) {
     return http.post<GenerationTask>("/tasks", input).then((task) => {
@@ -165,9 +174,9 @@ type GenerationTaskListDependencies = {
 const defaultGenerationTaskListDependencies: GenerationTaskListDependencies = {
     listBackendPage: async (page, signal) => ({
         tasks: await http.get<GenerationTask[]>("/tasks", {
-                params: { pageSize: Math.min(page.limit, 100), projectId: page.projectId, activeOnly: page.activeOnly || undefined },
-                signal,
-            }),
+            params: { pageSize: Math.min(page.limit, 100), projectId: page.projectId, activeOnly: page.activeOnly || undefined },
+            signal,
+        }),
     }),
 };
 
@@ -258,22 +267,27 @@ export function createGenerationTaskSubscriptionService(dependencies: Generation
             const terminal = await dependencies.waitTask(id, {
                 initialTask: initial,
                 signal: controller.signal,
-                onTaskUpdate: (task) => { entry.failures = 0; publish(entry, task); },
+                onTaskUpdate: (task) => {
+                    entry.failures = 0;
+                    publish(entry, task);
+                },
             });
             publish(entry, terminal);
-        })().catch((error) => {
-            if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError") || entry.scope !== getActiveUserScope() || !entry.listeners.size) return;
-            console.warn("生成任务观察中断，将重连原任务", { taskId: id, error });
-            if (!entry.latest || !isTerminalGenerationTask(entry.latest)) {
-                for (const listener of entry.errorListeners) listener(id, error);
-            }
-        }).finally(() => {
-            entry.observation = undefined;
-            if (controller.signal.aborted || !entry.listeners.size || entry.scope !== getActiveUserScope()) return;
-            if (entry.latest && ["succeeded", "failed", "cancelled"].includes(entry.latest.status)) return;
-            const delayMs = Math.min(30_000, 2_000 * 2 ** Math.min(entry.failures++, 4));
-            entry.retry = setTimeout(() => observe(id, entry), delayMs);
-        });
+        })()
+            .catch((error) => {
+                if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError") || entry.scope !== getActiveUserScope() || !entry.listeners.size) return;
+                console.warn("生成任务观察中断，将重连原任务", { taskId: id, error });
+                if (!entry.latest || !isTerminalGenerationTask(entry.latest)) {
+                    for (const listener of entry.errorListeners) listener(id, error);
+                }
+            })
+            .finally(() => {
+                entry.observation = undefined;
+                if (controller.signal.aborted || !entry.listeners.size || entry.scope !== getActiveUserScope()) return;
+                if (entry.latest && ["succeeded", "failed", "cancelled"].includes(entry.latest.status)) return;
+                const delayMs = Math.min(30_000, 2_000 * 2 ** Math.min(entry.failures++, 4));
+                entry.retry = setTimeout(() => observe(id, entry), delayMs);
+            });
     };
     const reconnect = () => {
         for (const [id, entry] of entries) observe(id, entry);
@@ -442,7 +456,7 @@ function terminalTaskError(task: GenerationTask) {
 }
 
 export type WaitForGenerationTaskOptions = {
-	textEventsSource?: "task" | "agent";
+    textEventsSource?: "task" | "agent";
     signal?: AbortSignal;
     intervalMs?: number;
     timeoutMs?: number;
@@ -596,7 +610,7 @@ async function waitForGenerationTaskTextEvents(id: string, options: WaitForGener
 }
 
 function asTaskTextStreamRecord(value: unknown): Record<string, unknown> {
-    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 function numberValue(value: unknown) {
@@ -616,7 +630,7 @@ class TaskTextStreamFatalError extends Error {
 
 async function taskTextStreamHTTPError(response: Response) {
     try {
-        const payload = await response.json() as { msg?: unknown };
+        const payload = (await response.json()) as { msg?: unknown };
         if (typeof payload.msg === "string" && payload.msg.trim()) return payload.msg;
     } catch {
         // SSE 错误响应可能是空正文或网关 HTML，只返回状态码，避免泄露正文。
@@ -641,16 +655,19 @@ function isTerminalGenerationTask(task: GenerationTask) {
 
 function delay(ms: number, signal?: AbortSignal) {
     return new Promise<void>((resolve, reject) => {
-        if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
-        const onAbort = () => {
-            clearTimeout(timer);
+        if (signal?.aborted) {
+            reject(new DOMException("Aborted", "AbortError"));
+            return;
+        }
+        const abort = () => {
+            window.clearTimeout(timer);
             reject(new DOMException("Aborted", "AbortError"));
         };
-        const timer = setTimeout(() => {
-            signal?.removeEventListener("abort", onAbort);
+        const timer = window.setTimeout(() => {
+            signal?.removeEventListener("abort", abort);
             resolve();
         }, ms);
-        signal?.addEventListener("abort", onAbort, { once: true });
+        signal?.addEventListener("abort", abort, { once: true });
     });
 }
 

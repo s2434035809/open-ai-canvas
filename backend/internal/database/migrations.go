@@ -15,9 +15,10 @@ import (
 // 版本分配：v58-v62 由 dev 线占用（agent_memory_proposals / channel_model_protocol_length /
 // design_documents / homepage_agent_workflow / user_feedbacks），上游 1.7.0 的 v61-v71
 // （短剧、存储空间套餐、资源卸载任务）整体顺延为 v63-v73；上游 1.7.3 的
-// v72-v77（推广中心、剧集素材格式、用户分组计价、Agent 记忆文件）整体顺延为 v74-v79。
+// v72-v77（推广中心、剧集素材格式、用户分组计价、Agent 记忆文件）整体顺延为 v74-v79；
+// 上游 1.7.3.4 的 v78（短剧角色声音与造型）顺延为 v80。
 // 启动时会把上游库的账本记录归一化到本仓库的版本号。
-const CurrentSchemaVersion int64 = 79
+const CurrentSchemaVersion int64 = 80
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -305,6 +306,38 @@ var schemaMigrations = []migration{
 	{version: 77, name: "user_groups_pricing_currency", checksum: "sha256:user-groups-pricing-currency-v75-20261028", apply: migrateUserGroupsPricingCurrency},
 	{version: 78, name: "agent_memory_document_skill_discovery", checksum: "sha256:agent-memory-document-skill-discovery-v76-20261028", apply: migrateAgentMemoryDocumentSkillDiscovery},
 	{version: 79, name: "agent_memory_document_columns", checksum: "sha256:agent-memory-document-columns-v77-20261028", apply: migrateAgentMemoryDocumentColumns},
+	{version: 80, name: "drama_cast_voice_looks", checksum: "sha256:drama-cast-voice-looks-v78-20261101", apply: migrateDramaCastVoiceLooks},
+	{version: 78, name: "drama_cast_voice_looks", checksum: "sha256:drama-cast-voice-looks-v78-20261101", apply: migrateDramaCastVoiceLooks},
+}
+
+// migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。
+// 旧设定都是没有指定声音的角色本体，新增列写成零值。
+func migrateDramaCastVoiceLooks(tx *gorm.DB) error {
+	for _, field := range []string{"VoiceProfileID", "VoiceSampleResourceID", "ParentID", "LookName", "LookFromChapter", "LookToChapter"} {
+		if tx.Migrator().HasColumn(&model.DramaCast{}, field) {
+			continue
+		}
+		if err := tx.Migrator().AddColumn(&model.DramaCast{}, field); err != nil {
+			return err
+		}
+	}
+	for column, value := range map[string]any{"voice_profile_id": "", "voice_sample_resource_id": "", "parent_id": "", "look_name": "", "look_from_chapter": 0, "look_to_chapter": 0} {
+		if err := tx.Model(&model.DramaCast{}).Where(column+" IS NULL").Update(column, value).Error; err != nil {
+			return err
+		}
+	}
+	if !tx.Migrator().HasColumn(&model.DramaShot{}, "LookCastIDsJSON") {
+		if err := tx.Migrator().AddColumn(&model.DramaShot{}, "LookCastIDsJSON"); err != nil {
+			return err
+		}
+	}
+	if err := tx.Model(&model.DramaShot{}).Where("look_cast_ids_json IS NULL").Update("look_cast_ids_json", "").Error; err != nil {
+		return err
+	}
+	if tx.Migrator().HasIndex(&model.DramaCast{}, "ParentID") {
+		return nil
+	}
+	return tx.Migrator().CreateIndex(&model.DramaCast{}, "ParentID")
 }
 
 // migrateAgentMemoryDocumentColumns 补齐记忆文件的条目序号与修订的工具调用 ID。
@@ -803,15 +836,15 @@ const userFeedbacksMigrationVersion int64 = 62
 // 上游 v61-v71 的短剧/存储空间/资源卸载任务在 dev 线整体顺延为 v63-v73。
 const upstreamDramaMigrationOffset int64 = 2
 
-// upstreamV173MigrationOffset 是上游 1.7.3 新迁移 v72-v77 与本仓库 v74-v79 的差值。
+// upstreamV173MigrationOffset 是上游 1.7.3/1.7.3.4 新迁移 v72-v78 与本仓库 v74-v80 的差值。
 // 本仓库的 v72/v73 已被资源卸载任务与剧情段模式占用，必须整体后移。
 const upstreamV173MigrationOffset int64 = 2
 
-// normalizeUpstreamV173MigrationLedger 把上游 1.7.3 数据库里的 v72-v77 账本记录
-// 顺延到 v74-v79。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
+// normalizeUpstreamV173MigrationLedger 把上游 1.7.3/1.7.3.4 数据库里的 v72-v78 账本记录
+// 顺延到 v74-v80。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
 // dev 的 v73/drama_segment_mode。只搬运身份完全匹配的记录，其他占用保持原样。
 func normalizeUpstreamV173MigrationLedger(tx *gorm.DB) error {
-	for version := int64(77); version >= 72; version-- {
+	for version := int64(78); version >= 72; version-- {
 		target := version + upstreamV173MigrationOffset
 		item, ok := migrationPlanItem(target)
 		if !ok {
