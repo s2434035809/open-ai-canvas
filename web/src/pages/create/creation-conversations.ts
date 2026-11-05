@@ -1,3 +1,4 @@
+import { translate } from "@/i18n";
 import { createClientId } from "@/lib/client-id";
 import { generationErrorCode, generationErrorMessage } from "@/lib/generation-error";
 import { isGenerationTaskSubmissionUncertain } from "@/lib/generation-task-display";
@@ -12,7 +13,7 @@ type CreationRuntime = typeof import("./creation-runtime");
 export type PersistedCreationTask = GenerationTask & { creationResultUrls?: string[]; creationResultStorageKeys?: string[]; creationError?: string };
 
 export function newConversation(): CreationConversation {
-    return { id: createClientId(), title: "新创作", updatedAt: new Date().toISOString(), messages: [] };
+    return { id: createClientId(), title: translate("create.conversation.untitled"), updatedAt: new Date().toISOString(), messages: [] };
 }
 
 export function creationConversationMode(conversation: CreationConversation): CreationMode {
@@ -105,7 +106,7 @@ export async function materializeCreationTaskResults(runtime: CreationRuntime, t
             const creationResultStorageKeys = runtime.generationTaskMaterializedStorageKeys(materialized);
             return creationResultUrls.length || creationResultStorageKeys.length ? { ...materialized, ...(creationResultUrls.length ? { creationResultUrls } : {}), ...(creationResultStorageKeys.length ? { creationResultStorageKeys } : {}) } : materialized;
         } catch (error) {
-            return { ...task, creationError: error instanceof Error ? error.message : "生成结果资源化失败" };
+            return { ...task, creationError: error instanceof Error ? error.message : translate("create.conversation.materializeFailed") };
         }
     }));
 }
@@ -443,7 +444,7 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
                 };
             }
             if (resultUrls.length || resultStorageKeys.length) {
-                const content = message.mode === "video" ? "视频已生成" : projection.content;
+                const content = message.mode === "video" ? translate("create.status.videoGenerated") : projection.content;
                 conversationChanged = true;
                 changed = true;
                 return {
@@ -463,7 +464,7 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
             if (matches.every((task) => task.status === "cancelled")) {
                 conversationChanged = true;
                 changed = true;
-                return { ...nextMessage, ...clearedCreationSyncState, status: "cancelled" as const, content: "已停止", error: undefined, generationErrorCode: undefined, taskStatePending: undefined, generationStatus: "cancelled" as const };
+                return { ...nextMessage, ...clearedCreationSyncState, status: "cancelled" as const, content: translate("create.status.stopped"), error: undefined, generationErrorCode: undefined, taskStatePending: undefined, generationStatus: "cancelled" as const };
             }
             // 任务成功但结果没能载入（资源化失败）不是生成失败：保留“重新获取结果”，不引导重新付费生成。
             const unavailable = succeeded.find((task) => task.creationError) || succeeded[0];
@@ -476,7 +477,7 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
                         ...nextMessage,
                         ...clearedCreationSyncState,
                         status: "error" as const,
-                        content: "生成失败",
+                        content: translate("create.status.failed"),
                         errorKind: "sync" as const,
                         error: generationErrorMessage(unavailable.creationError),
                         generationErrorCode: undefined,
@@ -510,12 +511,12 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
                 ...nextMessage,
                 ...clearedCreationSyncState,
                 status: "error" as const,
-                content: "生成失败",
+                content: translate("create.status.failed"),
                 errorKind: "task" as const,
                 batchCompletedCount: succeededCount,
                 batchFailedCount: failedCount,
                 mediaRecoverable: matches.some((task) => task.status === "failed" && task.canRecoverMedia) || undefined,
-                error: generationErrorMessage(failed?.error || "任务已结束，但没有返回结果"),
+                error: generationErrorMessage(failed?.error || translate("create.conversation.noResult")),
                 generationErrorCode: undefined,
                 taskStatePending: undefined,
                 generationStatus: failed ? ("failed" as const) : message.generationStatus,

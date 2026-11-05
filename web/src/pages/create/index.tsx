@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { App, Spin } from "antd";
+import { App, Button, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { History, Maximize2, Sparkles } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useCreationHomeNavigation } from "./use-creation-home-navigation";
 import { useCreationConversationRoute } from "./use-creation-conversation-route";
@@ -15,6 +16,7 @@ import { creationResultAssetIds } from "@/lib/canvas/canvas-asset-handoff";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { createClientId } from "@/lib/client-id";
 import { continueCreationConversationOnCanvas } from "@/services/creation-canvas-conversation";
+import { useAuthEntry } from "@/hooks/use-auth-entry";
 import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
 import { modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, videoDurationAllowed, videoDurationOptions } from "@/lib/model-capabilities";
 import { imageParameterRequest, normalizeImageParameters } from "@/lib/image-parameters";
@@ -36,6 +38,7 @@ import {
     savePendingCreationAgentSubmission,
     updateCreationConversationSnapshot,
 } from "@/services/creation-conversation-store";
+import { mergeCreationConversationSnapshot, readCreationConversationSnapshot, writeCreationConversationSnapshot } from "@/services/creation-conversation-snapshot";
 import { resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, useEffectiveConfig } from "@/stores/use-config-store";
 import {
     createAgentRun,
@@ -137,7 +140,6 @@ import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, Creation
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
 import { CreationRecentCanvases } from "./creation-recent-canvases";
-import { CreationLoginDialog } from "./creation-login-dialog";
 import { expandSmartCreationPlan, projectSmartCreationBatch, runSmartCreationSchedule } from "./smart-creation-runtime";
 import { createCreationSubmitGate, createCreationSubmitGateRelease, withCreationSubmitGate } from "./creation-submit-gate";
 import { creationVideoConfig } from "./creation-generation-config";
@@ -267,10 +269,11 @@ export default function CreatePage() {
     const [smartCreationActive, setSmartCreationActive] = useState(false);
     const [smartCreationPlanning, setSmartCreationPlanning] = useState(false);
     const { message: toast, modal } = App.useApp();
+    const { t } = useTranslation();
     const navigate = useNavigate();
     const location = useLocation();
     const [openingCanvas, setOpeningCanvas] = useState(false);
-    const [loginDialogOpen, setLoginDialogOpen] = useState(false);
+    const { openAuth } = useAuthEntry();
     const openingCanvasRef = useRef(false);
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const sharedConfig = useEffectiveConfig();
@@ -332,8 +335,11 @@ export default function CreatePage() {
     const updateConfig = useCreationPreferencesStore((state) => state.rememberModel);
     const assets = useAssetStore((state) => state.assets);
     const addAsset = useAssetStore((state) => state.addAsset);
-    const [conversations, setConversations] = useState<CreationConversation[]>([]);
-    const conversationsRef = useRef<CreationConversation[]>([]);
+    const userSessionHydrated = useUserStore((state) => state.hydrated);
+    const activeConversationScope = getActiveUserScope();
+    const initialConversationSnapshot = userSessionHydrated ? readCreationConversationSnapshot<CreationConversation>(activeConversationScope) : null;
+    const [conversations, setConversations] = useState<CreationConversation[]>(() => initialConversationSnapshot || []);
+    const conversationsRef = useRef<CreationConversation[]>(initialConversationSnapshot || []);
     const conversationUserRef = useRef(smartCreationUserId);
     const recoveryTaskSnapshotRef = useRef<{ userId: string | undefined; tasks: Map<string, PersistedCreationTask> }>({ userId: smartCreationUserId, tasks: new Map() });
     const conversationSaveChainRef = useRef(Promise.resolve());
@@ -341,9 +347,13 @@ export default function CreatePage() {
     const cloudHistoryFingerprintsRef = useRef(new Map<string, string>());
     const [cloudHistoryError, setCloudHistoryError] = useState("");
     const [conversationRetentionDays, setConversationRetentionDays] = useState<number | undefined>(undefined);
-    const [activeId, setActiveId] = useState("");
-    const activeIdRef = useRef("");
-    const [hydrated, setHydrated] = useState(false);
+    const [activeId, setActiveId] = useState(() => initialConversationSnapshot?.[0]?.id || "");
+    const activeIdRef = useRef(activeId);
+    const [hydrated, setHydrated] = useState(() => Boolean(initialConversationSnapshot?.length));
+    const [conversationStorageReady, setConversationStorageReady] = useState(false);
+    const [conversationStorageError, setConversationStorageError] = useState("");
+    const [conversationLoadAttempt, setConversationLoadAttempt] = useState(0);
+    const [conversationScope, setConversationScope] = useState<string | null>(() => initialConversationSnapshot ? activeConversationScope : null);
     const [mode, setMode] = useState<CreationMode>(defaultCreationMode);
     const {
         agentPermissionMode,
@@ -425,7 +435,7 @@ export default function CreatePage() {
     promptRef.current = prompt;
     attachmentsRef.current = attachments;
 
-    const activeConversation = useMemo(() => conversations.find((item) => item.id === activeId), [activeId, conversations]);
+    const activeConversation = useMemo(() => conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined, [activeConversationScope, activeId, conversationScope, conversations]);
     const activeAgentRun = activeConversation?.agentRuns?.find((run) => run.id === activeConversation.agentRunId);
     const agentAttachmentSelection = creationAgentAttachmentSelection(attachments);
     const agentInputError = creationAgentImageInputError(config, config.textModel, agentAttachmentSelection.imageCount);
@@ -585,6 +595,7 @@ export default function CreatePage() {
         let cancelled = false;
         const controller = new AbortController();
         const scope = getActiveUserScope();
+        const cached = readCreationConversationSnapshot<CreationConversation>(scope);
         if (conversationUserRef.current !== smartCreationUserId) {
             historySelectionRef.current?.abort();
             conversationUserRef.current = smartCreationUserId;
@@ -593,6 +604,8 @@ export default function CreatePage() {
             conversationsRef.current = [];
             activeIdRef.current = "";
             setHydrated(false);
+            setConversationStorageReady(false);
+            setConversationScope(null);
             setConversations([]);
             setActiveId("");
             setPrompt("");
@@ -603,7 +616,7 @@ export default function CreatePage() {
             setCloudHistoryError("");
             setConversationRetentionDays(undefined);
         }
-        if (!composerPreferencesHydrated) return;
+        if (!userSessionHydrated || !composerPreferencesHydrated) return;
         setHistoryLoading(Boolean(smartCreationUserId));
         setHistorySyncError("");
         void (async () => {
@@ -614,16 +627,20 @@ export default function CreatePage() {
                 if (!cancelled) toast.warning(error instanceof Error ? error.message : "本地草稿暂时无法恢复");
             }
             if (cancelled) return;
-            if (!conversationsRef.current.length) {
-                const restored = mergeCreationConversationHistory(stored || [], [], useCreationPreferencesStore.getState().preferences.activeConversationId);
-                const next = restored.conversations.length ? restored.conversations : [newConversation()];
-                const selected = next.find((item) => item.id === restored.activeId) || next[0];
-                conversationsRef.current = next;
-                activeIdRef.current = selected.id;
-                setConversations(next);
-                setActiveId(selected.id);
-                setMode(creationConversationMode(selected));
-            }
+            const next = cached?.length
+                ? mergeCreationConversationSnapshot(cached, stored || [])
+                : stored?.length ? stored : [newConversation()];
+            const restored = mergeCreationConversationHistory(next, [], useCreationPreferencesStore.getState().preferences.activeConversationId);
+            const selected = restored.conversations.find((item) => item.id === restored.activeId) || restored.conversations[0];
+            conversationsRef.current = next;
+            activeIdRef.current = selected.id;
+            setConversations(next);
+            setActiveId(selected.id);
+            setMode(creationConversationMode(selected));
+            writeCreationConversationSnapshot(scope, next);
+            setConversationScope(scope);
+            setConversationStorageReady(true);
+            setConversationStorageError("");
             setHydrated(true);
             if (smartCreationUserId)
                 try {
@@ -652,7 +669,11 @@ export default function CreatePage() {
                 } catch (error) {
                     if (!cancelled) setHistorySyncError(error instanceof Error ? `Agent 历史暂时无法同步：${error.message}` : "Agent 历史暂时无法同步，请重试");
                 }
-        })().finally(() => {
+        })().catch((error: unknown) => {
+            if (cancelled) return;
+            setConversationStorageError(error instanceof Error ? error.message : "读取本地创作记录失败");
+            if (!cached?.length) setHydrated(true);
+        }).finally(() => {
             if (!cancelled) {
                 setHistoryLoading(false);
             }
@@ -662,7 +683,7 @@ export default function CreatePage() {
             controller.abort();
             // 页面卸载只停止当前页面的状态更新，后台任务由任务中心继续执行，返回页面后再恢复状态。
         };
-    }, [smartCreationUserId, composerPreferencesHydrated, historyRefreshEpoch, toast]);
+    }, [smartCreationUserId, composerPreferencesHydrated, historyRefreshEpoch, userSessionHydrated, conversationLoadAttempt, toast]);
 
     useEffect(() => {
         unmountedRef.current = false;
@@ -686,12 +707,12 @@ export default function CreatePage() {
 
     useEffect(() => {
         conversationsRef.current = conversations;
-        if (hydrated) {
-            const save = queueCreationConversationsSave(conversationSaveChainRef.current, conversations, smartCreationUserId || "guest", { defer: true });
-            conversationSaveChainRef.current = save;
-            void save.catch(() => undefined);
-        }
-    }, [conversations, hydrated]);
+        if (!userSessionHydrated || !hydrated || !conversationStorageReady || conversationScope !== getActiveUserScope()) return;
+        writeCreationConversationSnapshot(conversationScope, conversations);
+        const save = queueCreationConversationsSave(conversationSaveChainRef.current, conversations, conversationScope, { defer: true });
+        conversationSaveChainRef.current = save;
+        void save.catch(() => undefined);
+    }, [conversations, conversationScope, hydrated, userSessionHydrated, conversationStorageReady]);
 
     useEffect(
         () => () => {
@@ -749,7 +770,7 @@ export default function CreatePage() {
                             runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({
                                 ...current,
                                 status: "done" as const,
-                                content: current.mode === "video" ? "视频已生成" : "图片已生成",
+                                content: current.mode === "video" ? t("create.status.videoGenerated") : t("create.status.imageGenerated"),
                                 error: undefined,
                                 errorKind: undefined,
                                 syncInterrupted: undefined,
@@ -797,7 +818,7 @@ export default function CreatePage() {
             console.warn("创作任务状态同步失败", error);
             if (!taskSyncWarningRef.current) {
                 taskSyncWarningRef.current = true;
-                toast.warning("任务状态暂时无法同步，请稍后刷新");
+                toast.warning(t("create.page.taskSyncFailed"));
             }
         };
         let applyChain = Promise.resolve();
@@ -988,13 +1009,13 @@ export default function CreatePage() {
             setConversations((current) => reconcileCreationTaskMessages(runtime, current, persistedTasks, { reviveMessageIds: new Set([item.id]) }));
             if (tasks.some((task) => task.status === "queued" || task.status === "running")) {
                 setRecoveryEpoch((value) => value + 1);
-                toast.info("任务仍在生成，完成后会自动显示");
+                toast.info(t("create.page.taskStillRunning"));
             } else if (persistedTasks.some((task) => task.status === "succeeded" && !task.creationResultUrls?.length && !task.creationResultStorageKeys?.length)) {
-                toast.warning("作品已生成，但暂时无法载入，请稍后再试");
+                toast.warning(t("create.page.resultNotLoaded"));
             }
         } catch (error) {
             if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
-            toast.error(`暂时无法获取结果：${generationErrorMessage(error)}`);
+            toast.error(t("create.page.resultFetchFailed", { reason: generationErrorMessage(error) }));
         } finally {
             refresh.finish();
         }
@@ -1012,7 +1033,7 @@ export default function CreatePage() {
             const recovered = await Promise.allSettled(taskIds.map((id) => runtime.recoverGenerationTaskMedia(id)));
             if (!recovered.some((entry) => entry.status === "fulfilled")) {
                 const rejected = recovered.find((entry): entry is PromiseRejectedResult => entry.status === "rejected");
-                throw rejected?.reason instanceof Error ? rejected.reason : new Error("作品暂时无法重新保存");
+                throw rejected?.reason instanceof Error ? rejected.reason : new Error(t("create.page.resaveUnavailable"));
             }
             const tasks = await Promise.all(taskIds.map((id) => runtime.queryGenerationTask(id, { signal: refresh.signal })));
             if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
@@ -1022,7 +1043,7 @@ export default function CreatePage() {
             setRecoveryEpoch((value) => value + 1);
         } catch (error) {
             if (refresh.signal.aborted || scope !== getActiveUserScope()) return;
-            toast.error(`重新保存失败：${generationErrorMessage(error)}`);
+            toast.error(t("create.page.resaveFailed", { reason: generationErrorMessage(error) }));
         } finally {
             refresh.finish();
         }
@@ -1218,8 +1239,8 @@ export default function CreatePage() {
         );
         const assetIds = settled.flatMap((entry) => (entry.status === "fulfilled" && entry.value ? [entry.value] : []));
         const failed = settled.filter((entry) => entry.status === "rejected");
-        if (assetIds.length) toast.success(`${assetIds.length} 个素材已上传到素材库并自动选中`);
-        if (failed.length) toast.error(`${failed.length} 个素材上传失败，请重试`);
+        if (assetIds.length) toast.success(t("create.page.uploadSucceeded", { count: assetIds.length }));
+        if (failed.length) toast.error(t("create.page.uploadFailed", { count: failed.length }));
         return assetIds;
     };
 
@@ -1269,8 +1290,8 @@ export default function CreatePage() {
     const replaceAttachmentReference = useCallback((targetAttachmentId: string, replacement: CreationAttachment) => {
         const currentAttachments = attachmentsRef.current;
         const target = currentAttachments.find((attachment) => attachment.id === targetAttachmentId);
-        if (!target) throw new Error("要替换的参考图不存在");
-        if (creationAttachmentKind(target) !== "image" || creationAttachmentKind(replacement) !== "image") throw new Error("目前只支持替换提示词中的图片引用");
+        if (!target) throw new Error(t("create.page.replaceTargetMissing"));
+        if (creationAttachmentKind(target) !== "image" || creationAttachmentKind(replacement) !== "image") throw new Error(t("create.page.replaceImageOnly"));
         if (target.id === replacement.id) return false;
 
         const result = replaceCreationAttachmentReference(promptRef.current, currentAttachments, targetAttachmentId, { ...replacement, role: target.role || replacement.role });
@@ -1291,7 +1312,6 @@ export default function CreatePage() {
         },
         [replaceAttachmentReference, toast],
     );
-
     const replaceReferenceFromFiles = useCallback(
         async (targetAttachmentId: string, files: File[]) => {
             if (busy || referenceReplacementBusy) return;
@@ -1804,6 +1824,7 @@ export default function CreatePage() {
         if (!smartBatchSubmission && !submitToken) {
             releaseRetryLock();
             if (generationOverride) throw new Error("已有创作任务正在运行，请等待当前任务完成");
+            toast.warning(t("create.page.submitInProgress"));
             return;
         }
         const releaseSubmitGate = submitToken ? createCreationSubmitGateRelease(submitGateRef.current, submitToken) : () => undefined;
@@ -1817,15 +1838,22 @@ export default function CreatePage() {
         const originConversationId = activeConversation.id;
         const requestScope = getActiveUserScope();
         const requestModel = generationOverride?.settings?.model?.trim() || selectedModel;
+        if (!useUserStore.getState().user) {
+            // 未发送的提示词只保存在本页内存里，跳转登录页会丢失；两种登录模式都改用弹窗。
+            openAuth({ preferDialog: true });
+            releaseRetryLock();
+            releaseSubmitGate();
+            return;
+        }
         if (!requestModel) {
-            toast.warning(`请先在设置中配置${modeLabels[mode]}模型`);
+            toast.warning(t("create.page.configureModel", { mode: modeLabels[mode] }));
             releaseRetryLock();
             releaseSubmitGate();
             if (generationOverride) throw new Error("请先在设置中配置图片模型");
             return;
         }
         if (mode === "video" && !videoDurationAllowed(videoProfile, Number(seconds), videoQuality)) {
-            toast.error("当前模型不支持所选视频时长，请重新选择");
+            toast.error(t("create.page.durationUnsupported"));
             releaseRetryLock();
             releaseSubmitGate();
             return;
@@ -1868,7 +1896,7 @@ export default function CreatePage() {
             runtime = await loadCreationRuntime();
             if (requestScope !== getActiveUserScope()) throw new Error("账号已切换，未提交原账号的生成请求");
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : "生成运行时加载失败");
+            toast.error(error instanceof Error ? error.message : t("create.page.runtimeLoadFailed"));
             releaseRetryLock();
             releaseSubmitGate();
             if (generationOverride) throw error;
@@ -1884,7 +1912,7 @@ export default function CreatePage() {
             });
             if (requestScope !== getActiveUserScope()) throw new Error("账号已切换，未提交原账号的生成请求");
         } catch (error) {
-            toast.error(error instanceof Error ? error.message : "技能上下文加载失败");
+            toast.error(error instanceof Error ? error.message : t("create.page.skillContextFailed"));
             releaseRetryLock();
             releaseSubmitGate();
             if (generationOverride) throw error;
@@ -2011,7 +2039,7 @@ export default function CreatePage() {
                         clientOperationId,
                     }),
                 );
-                if (!result.text?.trim()) throw new Error("后端任务没有返回文本");
+                if (!result.text?.trim()) throw new Error(t("create.page.noTextResult"));
                 updateOriginAssistant((item) => ({ ...item, content: result.text || "", reasoning: result.reasoning }));
             } else if (mode === "image") {
                 const taskCount = generationOverride?.imageCount
@@ -2082,10 +2110,10 @@ export default function CreatePage() {
                 if (!completedCount) {
                     const reasons = [...unconfirmed, ...taskFailures, ...resourceFailures].map((entry) => entry.reason);
                     const reason = reasons.find((candidate) => !runtime.isGenerationTaskTerminalError?.(candidate)) ?? reasons[0];
-                    throw reason instanceof Error ? reason : new Error("后端任务没有返回图片");
+                    throw reason instanceof Error ? reason : new Error(t("create.page.noImageResult"));
                 }
-                if (failedCount) toast.warning(`${completedCount} 张图片已生成，${failedCount} 张生成失败`);
-                if (!batchSubmission) updateOriginAssistant((item) => ({ ...item, content: failedCount ? `${completedCount} 张图片已生成，${failedCount} 张失败` : "图片已生成" }));
+                if (failedCount) toast.warning(t("create.page.imagesPartiallyGenerated", { done: completedCount, failed: failedCount }));
+                if (!batchSubmission) updateOriginAssistant((item) => ({ ...item, content: failedCount ? t("create.status.imagesPartiallyGenerated", { done: completedCount, failed: failedCount }) : t("create.status.imageGenerated") }));
             } else {
                 const result = await runtime.runGenerationOperationOnce(clientOperationId, () =>
                     runtime.runBackendGenerationTask({
@@ -2103,21 +2131,21 @@ export default function CreatePage() {
                         clientOperationId,
                     }),
                 );
-                if (!result.video?.dataUrl) throw new Error("后端任务没有返回视频");
+                if (!result.video?.dataUrl) throw new Error(t("create.page.noVideoResult"));
                 const taskId = Array.from(boundTaskIds)[0];
-                if (!taskId) throw new Error("生成任务缺少稳定任务标识");
+                if (!taskId) throw new Error(t("create.page.missingTaskId"));
                 const task = completedCreationGenerationTask(runtime, { taskId, task: boundTasks.get(taskId), mode: "video", prompt: expandedPrompt, result, conversationId: activeConversation.id, messageId: assistantMessage.id });
                 const materialized = await runtime.consumeGenerationTaskMessage(
                     task,
                     assistantMessage.id,
                     async ({ resultUrls, resultStorageKeys, effectKey }) => {
                         await updateOriginAssistant(
-                            (item) => runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({ ...current, status: "done" as const, content: "视频已生成", resultUrls, ...(resultStorageKeys.length ? { resultStorageKeys } : {}) })).value,
+                            (item) => runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({ ...current, status: "done" as const, content: t("create.status.videoGenerated"), resultUrls, ...(resultStorageKeys.length ? { resultStorageKeys } : {}) })).value,
                         );
                     },
                     { signal: requestLifecycle.signal },
                 );
-                if (!runtime.generationTaskMaterializedUrls(materialized)[0]) throw new Error("视频结果资源不可用");
+                if (!runtime.generationTaskMaterializedUrls(materialized)[0]) throw new Error(t("create.page.videoResultUnavailable"));
             }
             if (!batchSubmission) {
                 const submissionPending = trackSubmission && (await runtime.hasPendingGenerationSubmission(clientOperationId));
@@ -2203,7 +2231,7 @@ export default function CreatePage() {
                     const resultUrls = item.resultUrls || [];
                     if (!resultStorageKeys.length && !resultUrls.length) return [];
                     const ids = creationResultAssetIds(assets, { messageId: item.id, taskIds: item.taskIds || [], resultUrls, resultStorageKeys });
-                    if (ids.length !== Math.max(resultStorageKeys.length, resultUrls.length)) throw new Error("部分生成素材还未保存完成，请稍后转入画布。");
+                    if (ids.length !== Math.max(resultStorageKeys.length, resultUrls.length)) throw new Error(t("create.page.handoffAssetsPending"));
                     return ids;
                 });
             const referenceKeys = new Set(source.messages.flatMap((item) => (item.attachments || []).map((attachment) => attachment.storageKey).filter(Boolean)));
@@ -2219,7 +2247,7 @@ export default function CreatePage() {
             conversationSaveChainRef.current = saved;
             await saved;
             if (scope !== getActiveUserScope()) return;
-            if (result.syncError) toast.warning("会话已保存在本机，云端同步尚未完成。");
+            if (result.syncError) toast.warning(t("create.page.handoffSyncPending"));
             const params = new URLSearchParams({ conversation: result.sessionId });
             if (assetIds.length) {
                 params.set("mode", "handoff");
@@ -2227,11 +2255,8 @@ export default function CreatePage() {
             }
             navigate(`/canvas/${result.id}?${params.toString()}`);
         } catch (cause) {
-            if (scope === getActiveUserScope()) toast.error(cause instanceof Error ? cause.message : "转入画布失败，原会话已保留");
-        } finally {
-            openingCanvasRef.current = false;
-            setOpeningCanvas(false);
-        }
+            if (scope === getActiveUserScope()) toast.error(cause instanceof Error ? cause.message : t("create.page.handoffFailed"));
+        } finally { openingCanvasRef.current = false; setOpeningCanvas(false); }
     };
 
     const refreshHistory = () => setHistoryRefreshEpoch((current) => current + 1);
@@ -2332,17 +2357,17 @@ export default function CreatePage() {
 
     const confirmDeleteConversation = (conversation: CreationConversation) => {
         const scope = getActiveUserScope();
-        const title = conversation.title.trim() || "新创作";
+        const title = conversation.title.trim() || t("create.conversation.untitled");
         const label = title.length > 32 ? `${title.slice(0, 32)}...` : title;
         setHistoryDeleteOpen(true);
         modal.confirm({
             className: "workspace-modal workspace-modal-compact",
-            title: "删除历史对话？",
-            content: `确定删除「${label}」吗？这会将该对话从历史记录中移除，不会删除已上传或生成的任何素材。此操作不可撤销。${conversation.agentSessionId ? "如有任务正在运行，请先停止或等待任务结束。" : ""}`,
-            okText: "删除对话",
+            title: t("create.page.deleteTitle"),
+            content: t("create.page.deleteContent", { title: label }),
+            okText: t("create.history.delete"),
             okButtonProps: { danger: true },
-            cancelText: "保留",
             afterClose: () => setHistoryDeleteOpen(false),
+            cancelText: t("create.page.deleteKeep"),
             onOk: async () => {
                 try {
                     if (scope !== getActiveUserScope()) throw new Error("账号已切换，请在当前账号重新选择历史对话");
@@ -2382,9 +2407,9 @@ export default function CreatePage() {
                     await save;
                     void clearPendingCreationAgentSubmission(conversation.id, scope).catch(() => undefined);
                     if (scope !== getActiveUserScope()) return;
-                    toast.success("历史对话已删除，素材仍保留");
+                    toast.success(t("create.page.deleted"));
                 } catch (error) {
-                    if (scope === getActiveUserScope()) toast.error(error instanceof Error ? error.message : "历史对话删除失败");
+                    if (scope === getActiveUserScope()) toast.error(error instanceof Error ? error.message : t("create.page.deleteFailed"));
                     throw error;
                 }
             },
@@ -2408,6 +2433,7 @@ export default function CreatePage() {
         const saved = queueCreationConversationsSave(conversationSaveChainRef.current, next, conversationUserRef.current || "guest");
         conversationSaveChainRef.current = saved;
         void saved.catch((error) => toast.error(error instanceof Error ? error.message : "对话重命名保存失败"));
+        void saved.catch((error) => toast.error(error instanceof Error ? error.message : t("create.page.renameFailed")));
     };
 
     const restoreMessageDraft = (item: CreationMessage) => {
@@ -2568,7 +2594,7 @@ export default function CreatePage() {
             updateActive((conversation) => {
                 const messages = conversation.messages.filter((message) => !removedIds.has(message.id));
                 const firstPrompt = messages.find((message) => message.role === "user")?.content.trim();
-                return { ...conversation, title: firstPrompt ? firstPrompt.slice(0, 24) : "新创作", updatedAt: new Date().toISOString(), messages };
+                return { ...conversation, title: firstPrompt ? firstPrompt.slice(0, 24) : t("create.conversation.untitled"), updatedAt: new Date().toISOString(), messages };
             });
         };
         if (!retryOf) {
@@ -2634,10 +2660,10 @@ export default function CreatePage() {
         }
         modal.confirm({
             className: "workspace-modal workspace-modal-compact",
-            title: "作品可能已经生成",
-            content: "页面只是没有及时拿到结果，建议先点「重新获取结果」。重新生成会提交新任务并再次扣费。",
-            okText: "仍要重新生成",
-            cancelText: "先不",
+            title: t("create.page.regenerateTitle"),
+            content: t("create.page.regenerateContent"),
+            okText: t("create.page.regenerateConfirm"),
+            cancelText: t("create.page.regenerateCancel"),
             onOk: () => retryFailedMessage(item, index),
         });
     };
@@ -2679,6 +2705,16 @@ export default function CreatePage() {
                 </button>
             </div>
         );
+    if ((!hydrated || !activeConversation) && conversationStorageError) {
+        return (
+            <div className="grid h-full place-items-center">
+                <div className="text-center">
+                    <p role="alert" className="mb-3 text-sm text-foreground/65">创作记录读取失败：{conversationStorageError}</p>
+                    <Button onClick={() => { setConversationStorageError(""); setConversationLoadAttempt((attempt) => attempt + 1); }}>重试</Button>
+                </div>
+            </div>
+        );
+    }
     if (!hydrated || !activeConversation)
         return (
             <div className="grid h-full place-items-center">
@@ -2825,6 +2861,21 @@ export default function CreatePage() {
                         </button>
                     </div>
                 ) : null}
+                {conversationStorageError ? (
+                    <p role="status" className="mx-auto mb-3 max-w-3xl px-4 text-xs text-foreground/55">
+                        本地历史读取失败，当前会话仍保留。 {conversationStorageError}{" "}
+                        <button
+                            type="button"
+                            className="underline underline-offset-2"
+                            onClick={() => {
+                                setConversationStorageError("");
+                                setConversationLoadAttempt((attempt) => attempt + 1);
+                            }}
+                        >
+                            重试
+                        </button>
+                    </p>
+                ) : null}
                 {pendingApproval ? (
                     <div className="creation-agent-pending-notice" role="status">
                         <span>
@@ -2855,11 +2906,11 @@ export default function CreatePage() {
                                     transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 32, mass: 0.8 }}
                                 >
                                     <Sparkles aria-hidden="true" />
-                                    <input aria-label="快捷编辑提示词" placeholder="继续描述你的创作想法…" value={prompt} disabled={busy || referenceReplacementBusy} onChange={(event) => setPrompt(event.target.value)} />
-                                    <Tooltip title="展开完整创作区">
+                                    <input aria-label={t("create.page.quickEditLabel")} placeholder={t("create.page.quickEditPlaceholder")} value={prompt} disabled={busy || referenceReplacementBusy} onChange={(event) => setPrompt(event.target.value)} />
+                                    <Tooltip title={t("create.page.expandComposer")}>
                                         <button
                                             type="button"
-                                            aria-label="展开完整创作区"
+                                            aria-label={t("create.page.expandComposer")}
                                             onClick={() => {
                                                 threadScrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
                                                 composerFocusRef.current?.focus({ preventScroll: true });
@@ -2872,15 +2923,15 @@ export default function CreatePage() {
                             ) : null}
                         </AnimatePresence>
                         <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-home-scroll creation-scrollbar">
-                            <section ref={launchpadRef} className="creation-launchpad" aria-label="开始创作">
+                            <section ref={launchpadRef} className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
                                 <header className="creation-start-heading">
                                     <div>
-                                        <h1>和{brandName}聊聊创作想法</h1>
-                                        <p>从一个画面、一个角色或一句话开始。</p>
+                                        <h1>{t("create.page.heading", { brand: brandName })}</h1>
+                                        <p>{t("create.page.subheading")}</p>
                                     </div>
-                                    <button type="button" className="creation-history-entry" aria-label="查看历史对话" aria-expanded={historyOpen} onClick={openHistory}>
+                                    <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={openHistory}>
                                         <History aria-hidden="true" />
-                                        <span>历史对话</span>
+                                        <span>{t("create.history.title")}</span>
                                     </button>
                                 </header>
                                 <div className="creation-composer-stage is-home-mode">
@@ -2896,11 +2947,11 @@ export default function CreatePage() {
                                     }}
                                 />
                             </section>
-                            <CreationRecentCanvases onRequireLogin={() => setLoginDialogOpen(true)} />
+                            <CreationRecentCanvases onRequireLogin={() => openAuth()} />
                             <Suspense
                                 fallback={
                                     <div className="creation-hall-loading" role="status">
-                                        正在准备灵感大厅…
+                                        {t("create.page.hallLoading")}
                                     </div>
                                 }
                             >
@@ -2909,7 +2960,7 @@ export default function CreatePage() {
                             {inspirationSourcesVisible ? (
                                 <div className="creation-source-notice">
                                     <details>
-                                        <summary>素材来源</summary>
+                                        <summary>{t("create.page.sourcesSummary")}</summary>
                                         {declaredInspirationSources().map((source) => (
                                             <p key={source.name ?? source.label}>
                                                 {source.notice}
@@ -3036,7 +3087,6 @@ export default function CreatePage() {
                 onDelete={confirmDeleteConversation}
                 onRename={renameConversationTitle}
             />
-            <CreationLoginDialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)} />
             {libraryOpen ? (
                 <Suspense fallback={null}>
                     <AssetLibraryPickerModal
@@ -3050,9 +3100,9 @@ export default function CreatePage() {
                         initialSelectedIds={attachments.flatMap((item) => (item.id.startsWith("asset:") ? [item.id.slice(6)] : item.id.startsWith("external:") ? [item.id] : []))}
                         upload={{
                             accept: creationUploadAccept(mode),
-                            description: mode === "text" ? "支持图片、视频、音频和常用文档；媒体会保存到素材库" : `支持图片${mode === "video" ? "、视频和音频" : ""}，上传后保存到素材库`,
+                            description: mode === "text" ? t("create.page.uploadHintText") : mode === "video" ? t("create.page.uploadHintVideo") : t("create.page.uploadHintImage"),
                             onUpload: uploadLibraryAssets,
-                            external: { accept: "image/*", description: "写入当前 Eagle 文件夹；Eagle 当前支持图片文件", onUpload: (files, folderId) => externalAssetSources.uploadExternalFiles(files, folderId) },
+                            external: { accept: "image/*", description: t("create.page.uploadHintEagle"), onUpload: (files, folderId) => externalAssetSources.uploadExternalFiles(files, folderId) },
                         }}
                         onClose={() => setLibraryOpen(false)}
                         onConfirm={handleLibrarySelect}

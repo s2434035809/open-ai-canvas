@@ -14,6 +14,7 @@ describe("ecommerce ratio selection", () => {
             const request = commerceImageParameters(profile, size, "1k");
             expect(request.size).toBe(size);
             expect(request.canvasSize).toBe(size);
+            // The workbench task API rejects unknown parameter keys, so canvasSize stays prompt-only.
             expect(commerceTaskParameters(request)).not.toHaveProperty("canvasSize");
         }
         profile.size.values = ["9:16", "2:3", "16:9", "1:1"];
