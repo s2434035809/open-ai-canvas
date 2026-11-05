@@ -92,6 +92,10 @@ export const zhCN = {
         modelUnavailable: "当前模型不在可选目录中，可重新选择；提交时将重新校验模型与规格。",
         spec: "本次规格：{{spec}}",
         seconds: "{{count}} 秒",
+        audio: "音频：{{state}}",
+        watermark: "水印：{{state}}",
+        on: "开启",
+        off: "关闭",
         note: "修改仅用于本次生成，费用按最终模型和规格计算。",
     },
     collaboration: {

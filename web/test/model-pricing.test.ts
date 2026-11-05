@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { modelQuoteRequest, normalizeTierResolution, priceTierSummaryLabel, priceTiersForCurrentSelection, requestCreditCost } from "../src/lib/model-pricing";
+import { modelQuoteRequest, normalizeTierResolution, priceTierSummaryLabel, priceTiersForCurrentSelection, requestCreditCost, systemModelQuoteRequest } from "../src/lib/model-pricing";
 import type { ModelRequirements } from "../src/lib/model-selection";
 import { createModelChannel, defaultConfig, normalizeConfigSnapshot, resolveModelChannel, type AiConfig } from "../src/stores/use-config-store";
 import { buildNodeConfig } from "../src/components/canvas/canvas-node-prompt-panel";
@@ -321,7 +321,7 @@ describe("model request pricing", () => {
             },
         }).config;
 
-        const quote = modelQuoteRequest(config, config.model, "text", {
+        const quote = systemModelQuoteRequest(config, config.model, "text", {
             capability: "text",
             input: { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 },
         });
@@ -398,7 +398,7 @@ describe("model request pricing", () => {
             },
         }).config;
 
-        const quote = modelQuoteRequest(config, `${channel.id}::${target}`, "image", {
+        const quote = systemModelQuoteRequest(config, `${channel.id}::${target}`, "image", {
             capability: "image",
             options: { size: "16:9", imageResolution: "4K", quality: "4k", count: 1 },
         });
@@ -410,5 +410,65 @@ describe("model request pricing", () => {
         expect(options.quality).toBe("auto");
         expect(Object.keys(options).sort()).toEqual(["count", "imageResolution", "quality", "size", "transparentBackground"]);
         expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: target, capability: "image", config, requirements: { capability: "image", options: { size: "16:9", imageResolution: "4K" } }, count: 1 })).toBe(3.5);
+    });
+
+    test("maps an unsupported global auto quality to the target model default for Chinese enums", () => {
+        const target = "yingce-image-2.5";
+        const parameters = [
+            { name: "size", label: "画幅比例", type: "string" as const, values: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "21:9", "9:16"], default: "1:1", pricing: true },
+            { name: "imageResolution", label: "分辨率", type: "string" as const, values: ["1k", "2k", "4k"], default: "1k", pricing: true },
+            { name: "quality", label: "图片质量", type: "string" as const, values: ["低", "中", "高"], default: "低", pricing: true },
+            { name: "count", label: "数量", type: "integer" as const, min: 1, max: 4, default: 1 },
+        ];
+        const channel = createModelChannel({
+            id: "system-channel",
+            name: "系统渠道",
+            scope: "system",
+            baseUrl: "/api/system-channel",
+            apiKey: "system",
+            apiFormat: "openai",
+            models: [target],
+            modelCosts: [
+                {
+                    model: target,
+                    capability: "image",
+                    pricePolicy: "channel",
+                    billingMode: "fixed_request",
+                    unitPriceMicrocredits: 3_500_000,
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            parameters,
+                            references: { promptMaxChars: 32000, maxImages: 16, maxImageBytes: 30 * 1024 * 1024, maskSupported: true },
+                            size: { parameter: "aspect_ratio", values: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "21:9", "9:16"], default: "1:1", allowCustom: false },
+                            resolution: { supported: true, values: ["1k", "2k", "4k"], default: "1k" },
+                            quality: { supported: true, values: ["低", "中", "高"], default: "低" },
+                            transparentBackground: { supported: false, default: false },
+                            responseFormat: { supported: true, default: "auto" },
+                            outputFormat: { supported: true },
+                            maxOutputs: 4,
+                        },
+                    },
+                },
+            ],
+        });
+        const config = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                channels: [channel],
+                model: `${channel.id}::${target}`,
+                imageModel: `${channel.id}::${target}`,
+                quality: "auto",
+            },
+        }).config;
+
+        const quote = systemModelQuoteRequest(config, `${channel.id}::${target}`, "image", {
+            capability: "image",
+            options: { size: "1:1", imageResolution: "1k", count: 1 },
+        });
+        const options = quote?.intent.options as Record<string, unknown>;
+
+        expect(options.quality).toBe("低");
+        expect(Object.keys(options).sort()).toEqual(["count", "imageResolution", "quality", "size"]);
     });
 });

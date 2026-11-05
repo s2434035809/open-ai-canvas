@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import { detectBrowserLocale, isAppLocale, type AppLocale } from "@/i18n/locales";
+import { detectInitialLocale, isAppLocale, writeWindowLocale, type AppLocale } from "@/i18n/locales";
 
 type LocaleStore = {
     locale: AppLocale;
@@ -12,15 +12,23 @@ type LocaleStore = {
 export const useLocaleStore = create<LocaleStore>()(
     persist(
         (set) => ({
-            locale: detectBrowserLocale(),
+            locale: detectInitialLocale(),
             // 写入前校验，防止非法值经同步或旧数据进入 i18next。
-            setLocale: (next) => set((state) => (isAppLocale(next) ? { locale: next } : state)),
+            setLocale: (next) =>
+                set((state) => {
+                    if (!isAppLocale(next) || next === state.locale) return state;
+                    // 同步到 window.name：DX OS 沙箱里的 localStorage 跨 reload 不可靠。
+                    writeWindowLocale(next);
+                    return { locale: next };
+                }),
         }),
         {
             name: "yingce:locale",
             merge: (persisted, current) => {
                 const stored = (persisted || {}) as Partial<LocaleStore>;
-                return { ...current, locale: isAppLocale(stored.locale) ? stored.locale : current.locale };
+                if (!isAppLocale(stored.locale)) return current;
+                writeWindowLocale(stored.locale);
+                return { ...current, locale: stored.locale };
             },
         },
     ),

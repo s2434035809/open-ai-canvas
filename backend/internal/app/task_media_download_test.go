@@ -134,11 +134,11 @@ func TestMediaDownloadLogErrorIsRedacted(t *testing.T) {
 	}
 }
 
-func TestMediaDownloadAttemptsPrefersDirectForCrossOrigin(t *testing.T) {
+func TestMediaDownloadAttemptsPrefersConfiguredProxy(t *testing.T) {
 	proxy := "http://127.0.0.1:7897"
 	crossOrigin := "https://download.example-cdn.test/task-media/a.png"
-	if got := mediaDownloadAttempts("https://api.example.test", crossOrigin, proxy); len(got) != 2 || got[0] != "" || got[1] != proxy {
-		t.Fatalf("cross-origin attempts=%v, want direct then proxy", got)
+	if got := mediaDownloadAttempts("https://api.example.test", crossOrigin, proxy); len(got) != 2 || got[0] != proxy || got[1] != "" {
+		t.Fatalf("cross-origin attempts=%v, want proxy then direct", got)
 	}
 	sameOrigin := "https://api.example.test/files/a.png"
 	if got := mediaDownloadAttempts("https://api.example.test", sameOrigin, proxy); len(got) != 1 || got[0] != proxy {
@@ -149,43 +149,38 @@ func TestMediaDownloadAttemptsPrefersDirectForCrossOrigin(t *testing.T) {
 	}
 }
 
-// 跨域结果直连卡住时自动改用渠道代理取回，而不是把可下载的结果判成失败。
+// 渠道代理不可用时回退直连取回，而不是把可下载的结果判成失败。
 func TestDownloadTaskMediaFallsBackToProxyWhenDirectStalls(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	withMediaDownloadTimeouts(t, 5*time.Second, 200*time.Millisecond)
 	s, _ := newMediaRecoveryTestService(t)
 	picture := mediaTestPNG(t)
-	release := make(chan struct{})
-	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var proxyHits atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits.Add(1)
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Content-Length", "4096")
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
+		<-r.Context().Done()
 	}))
-	defer direct.Close()
-	defer close(release)
-	var proxyHits atomic.Int32
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		proxyHits.Add(1)
+	defer proxy.Close()
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(picture)
 	}))
-	defer proxy.Close()
+	defer direct.Close()
 
 	ctx := context.WithValue(context.Background(), providerAnalyticsKey{}, providerAnalyticsContext{ProxyURL: proxy.URL})
 	name, mimeType, err := s.downloadTaskMedia(ctx, providerConfig{BaseURL: "https://api.example.test"}, direct.URL+"/result.png", "image")
 	if err != nil {
-		t.Fatalf("proxy fallback failed: %v", err)
+		t.Fatalf("direct fallback failed: %v", err)
 	}
 	if mimeType != "image/png" {
 		t.Fatalf("mime=%s", mimeType)
 	}
-	if proxyHits.Load() == 0 {
-		t.Fatal("proxy was never used after the direct download stalled")
+	if proxyHits.Load() != 1 {
+		t.Fatalf("proxy hits=%d, want exactly one stalled attempt", proxyHits.Load())
 	}
 	data, err := os.ReadFile(s.mediaTempPath(name))
 	if err != nil || !bytes.Equal(data, picture) {
@@ -193,21 +188,21 @@ func TestDownloadTaskMediaFallsBackToProxyWhenDirectStalls(t *testing.T) {
 	}
 }
 
-// 404 表示结果已失效，换代理再试没有意义，也不能把过期说成可重试失败。
+// 404 表示结果已失效，换通道再试没有意义，也不能把过期说成可重试失败。
 func TestDownloadTaskMediaDoesNotFallBackOnExpiredResult(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	withMediaDownloadTimeouts(t, 5*time.Second, 200*time.Millisecond)
 	s, _ := newMediaRecoveryTestService(t)
-	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "gone", http.StatusNotFound)
-	}))
-	defer direct.Close()
 	var proxyHits atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		proxyHits.Add(1)
-		w.Header().Set("Content-Type", "image/png")
+		http.Error(w, "gone", http.StatusNotFound)
 	}))
 	defer proxy.Close()
+	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+	}))
+	defer direct.Close()
 
 	ctx := context.WithValue(context.Background(), providerAnalyticsKey{}, providerAnalyticsContext{ProxyURL: proxy.URL})
 	_, _, err := s.downloadTaskMedia(ctx, providerConfig{BaseURL: "https://api.example.test"}, direct.URL+"/result.png", "image")
@@ -215,7 +210,7 @@ func TestDownloadTaskMediaDoesNotFallBackOnExpiredResult(t *testing.T) {
 	if !errors.As(err, &expired) {
 		t.Fatalf("err=%v, want expired result", err)
 	}
-	if proxyHits.Load() != 0 {
-		t.Fatal("an expired result must not be retried through the channel proxy")
+	if proxyHits.Load() != 1 {
+		t.Fatalf("proxy hits=%d, want exactly one attempt", proxyHits.Load())
 	}
 }

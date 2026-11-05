@@ -489,6 +489,7 @@ export const enUS: DeepStringRecord<typeof zhCN> = {
             ecommerce: "E-commerce marketing",
             creative: "Creative design",
             social: "Social content",
+            audio: "Audio & voice",
             others: "Other",
         },
         glyphFallback: "S",

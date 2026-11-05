@@ -275,11 +275,10 @@ def detect_source_lineage():
     if not migrations.is_file():
         raise SystemExit(f"无法识别源码线：缺少 {migrations}")
     text = migrations.read_text(encoding="utf-8")
-    dev_markers = (
-        re.search(r"CurrentSchemaVersion\s+int64\s*=\s*81\b", text),
-        re.search(r'version:\s*60,\s*name:\s*"design_documents"', text),
-    )
-    return "dev" if all(dev_markers) else "main"
+    # dev 线的 v60 是 design_documents，上游 main 的 v60 是 user_feedbacks。
+    # 不能再用 CurrentSchemaVersion==81 判定：迁移继续增加后会被误判成 main，
+    # 安装包写出 lineage=main，连接器随即拒绝完整 dev 账本，后端无法启动。
+    return "dev" if re.search(r'version:\s*60,\s*name:\s*"design_documents"', text) else "main"
 
 def mcp_manifest(mode, backend_url, lineage):
     # 两种模式都写显式 YINGCE_BACKEND_MODE：DX OS 升级时会沿用上一版 env 里用户没改过的键，
@@ -411,7 +410,9 @@ def validate(root, info):
     html = (root / info["entry"]).read_text(encoding="utf-8")
     for resource in re.findall(r"(?:src|href)=[\"']([^\"']+)[\"']", html):
         if resource.startswith("data:"): continue
-        if resource.startswith(("http:", "https:", "file:", "/", "../")) or not (root / resource).is_file(): raise ValueError(f"Invalid or missing entry resource: {resource}")
+        # 带 ?v= 内容指纹的资源仍是包内文件，校验时按路径部分判断。
+        resource_path = resource.split("?", 1)[0].split("#", 1)[0]
+        if resource.startswith(("http:", "https:", "file:", "/", "../")) or not (root / resource_path).is_file(): raise ValueError(f"Invalid or missing entry resource: {resource}")
 
 def package_layout_summary(root):
     totals = {}
@@ -464,9 +465,17 @@ def main():
         source["adapterSha256"] = adapter_sha
         (root / "dxos-build-source.json").write_text(json.dumps(source, indent=2) + "\n", encoding="utf-8")
         html = (root / "index.html").read_text(encoding="utf-8")
-        html = html.replace("<head>", '<head>\n    <script src="./dxos-bootstrap.js"></script>', 1)
+        bootstrap_source = staged_bootstrap()
+        # DX OS 给开发者应用静态资源返回 immutable 缓存。脚本 URL 必须带内容指纹，
+        # 否则升级安装包后旧 bootstrap 仍会命中缓存，语言修复和桥接修复都不生效。
+        bootstrap_version = hashlib.sha256(bootstrap_source.encode("utf-8")).hexdigest()[:12]
+        html = html.replace(
+            "<head>",
+            f'<head>\n    <script src="./dxos-bootstrap.js?v={bootstrap_version}"></script>',
+            1,
+        )
         (root / "index.html").write_text(html, encoding="utf-8")
-        (root / "dxos-bootstrap.js").write_text(staged_bootstrap(), encoding="utf-8")
+        (root / "dxos-bootstrap.js").write_text(bootstrap_source, encoding="utf-8")
         shutil.copytree(APP / "mcp", root / "mcp")
         (root / "mcp" / "lineage.json").write_text(json.dumps({"lineage": lineage}, indent=2) + "\n", encoding="utf-8")
         staged_thumbs = stage_inspiration_thumbs(root)

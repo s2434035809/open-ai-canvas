@@ -55,6 +55,121 @@ func seedMediaTask(t *testing.T, db *gorm.DB, config providerConfig) *model.Task
 	return task
 }
 
+func seedMediaProviderChannel(t *testing.T, s *Service, db *gorm.DB, baseURL, apiKey, modelKey string) *model.ModelChannel {
+	t.Helper()
+	channel := &model.ModelChannel{
+		ID: "channel-" + newID(), UserID: "admin", Scope: model.ChannelScopeSystem, Enabled: true,
+		Name: "media-test", BaseURL: baseURL, APIKey: apiKey, APIFormat: "openai",
+	}
+	if err := s.encryptSystemChannelSecrets(channel); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(channel).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&model.ChannelModel{
+		ID: "model-" + newID(), ChannelID: channel.ID, ModelKey: modelKey, ProviderModelKey: modelKey,
+		DisplayName: modelKey, Capability: "image", Protocol: model.ChannelInterfaceOpenAIImage,
+		BillingMode: "fixed_request", PriceConfigured: true, Enabled: true,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	return channel
+}
+
+func clearMediaTaskInputConfig(t *testing.T, db *gorm.DB, task *model.Task) {
+	t.Helper()
+	input := `{"mode":"image","prompt":"test"}`
+	if err := db.Model(&model.Task{}).Where("id = ?", task.ID).Update("input_json", input).Error; err != nil {
+		t.Fatal(err)
+	}
+	task.InputJSON = input
+}
+
+func TestMediaRecoveryUsesEncryptedProviderSnapshotAfterTaskConfigCleaned(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	picture := mediaTestPNG(t)
+	var authHeader atomic.Value
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeader.Store(r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	task := seedMediaTask(t, db, providerConfig{})
+	clearMediaTaskInputConfig(t, db, task)
+	checkpoint := &mediaCheckpoint{
+		Mode: "image", StartedAt: time.Now(),
+		ProviderConfig: &mediaDownloadConfig{BaseURL: server.URL, APIKey: "snapshot-secret"},
+		Items:          []mediaCheckpointItem{{Reference: protocol.MediaReference{URL: server.URL + "/result?token=private-result-token"}, TempName: "result-expired"}},
+	}
+	if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(task.MediaRecoveryJSON, "snapshot-secret") || strings.Contains(task.MediaRecoveryJSON, "private-result-token") {
+		t.Fatal("checkpoint stored provider credentials or result URL in plain text")
+	}
+	result, err := s.resumeTaskMedia(context.Background(), task)
+	if err != nil {
+		t.Fatalf("resume without task config: %v", err)
+	}
+	if got := authHeader.Load(); got != "Bearer snapshot-secret" {
+		t.Fatalf("download auth = %v, want the checkpoint credential", got)
+	}
+	images, ok := result["images"].([]interface{})
+	if !ok || len(images) != 1 {
+		t.Fatalf("images = %#v", result["images"])
+	}
+	image := images[0].(map[string]interface{})
+	if image["bytes"] == int64(0) || image["width"] != 2 || image["height"] != 3 {
+		t.Fatalf("saved image = %#v", image)
+	}
+}
+
+func TestMediaRecoveryResolvesChannelFromCreateLogWithoutCheckpointConfig(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	picture := mediaTestPNG(t)
+	var authHeader atomic.Value
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeader.Store(r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	task := seedMediaTask(t, db, providerConfig{})
+	clearMediaTaskInputConfig(t, db, task)
+	channel := seedMediaProviderChannel(t, s, db, server.URL, "channel-secret", "image-model")
+	if err := db.Create(&model.ApiCallLog{
+		ID: newID(), UserID: task.UserID, TaskID: task.ID, ChannelID: channel.ID,
+		Capability: "image", RequestKind: "create", Model: "image-model", APIFormat: "openai",
+		Status: model.ApiCallStatusSucceeded, StatusCode: http.StatusOK, CreatedAt: time.Now(),
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	config, err := s.resolveTaskMediaConfig(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.ChannelID != channel.ID || config.BaseURL != server.URL || config.APIKey != "channel-secret" || config.InterfaceType != string(model.ChannelInterfaceOpenAIImage) {
+		t.Fatalf("resolved config = %#v", config)
+	}
+	checkpoint := &mediaCheckpoint{
+		Mode: "image", StartedAt: time.Now(),
+		Items: []mediaCheckpointItem{{Reference: protocol.MediaReference{URL: server.URL + "/result"}, TempName: "result-expired"}},
+	}
+	if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.resumeTaskMedia(context.Background(), task); err != nil {
+		t.Fatalf("resume from create log: %v", err)
+	}
+	if got := authHeader.Load(); got != "Bearer channel-secret" {
+		t.Fatalf("download auth = %v, want the channel credential", got)
+	}
+}
+
 func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	s, db := newMediaRecoveryTestService(t)

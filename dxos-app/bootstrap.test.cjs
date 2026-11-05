@@ -30,7 +30,7 @@ function setup(document = {}, navigator = {}, dom = {}, options = {}) {
   const location = { href: 'http://localhost/api/developer-runtime/package/index.html', pathname: '/api/developer-runtime/package/index.html', host: 'localhost', hostname: 'localhost', protocol: 'http:' };
   const context = { window, document, navigator, location, URL, URLSearchParams, FormData, Blob, ArrayBuffer, Response, WeakMap, setTimeout, clearTimeout, atob: globalThis.atob, btoa: globalThis.btoa, HTMLAnchorElement: dom.HTMLAnchorElement };
   vm.runInNewContext(source, context);
-  return { window, sent, nativeCalls, respond(message, source = parent) { listeners.forEach(listener => listener({ source, data: message })); } };
+  return { window, navigator, sent, nativeCalls, respond(message, source = parent) { listeners.forEach(listener => listener({ source, data: message })); } };
 }
 
 // 最小 DOM 替身：只需要媒体元素原型上的 src/poster 访问器和 Element.setAttribute。
@@ -90,6 +90,8 @@ async function waitForMcp(env, path) {
 }
 test('直连不可用时回退 MCP 桥，并按 DX OS 扁平契约收发', async () => {
   const env = setup({}, {}, {}, mcpOnly());
+  // 影策前端据此识别 DX OS 沙箱，避免宿主 --lang=en-US 把首次进入改成英文。
+  assert.equal(env.window.__YINGCE_DXOS__, true);
   const request = env.window.fetch('/api/health');
   const message = await waitForMcp(env, '/api/health');
   assert.equal(message.action, 'mcp.call');
@@ -832,4 +834,39 @@ test('非 DXOS 环境不拦截下载锚点，交回浏览器处理', async () =>
   clicks.forEach((listener) => listener({ target: { closest: () => anchor } }, { preventDefault() { prevented = true; } }));
   await tick();
   assert.equal(prevented, false, '没有宿主桥时必须让浏览器自己处理下载');
+});
+test('没有手动语言选择时用简体中文覆盖旧版持久化的 en-US', () => {
+  const values = { 'yingce:locale': JSON.stringify({ state: { locale: 'en-US' }, version: 0 }) };
+  const storage = {
+    getItem: (key) => (Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null),
+    setItem: (key, value) => { values[String(key)] = String(value); }
+  };
+  const env = setup({}, {}, { name: '', localStorage: storage });
+  const stored = JSON.parse(values['yingce:locale']);
+  assert.equal(stored.state.locale, 'zh-CN', '宿主 --lang=en-US 不能固化成用户偏好');
+  assert.deepEqual(Array.from(env.navigator.languages), ['zh-CN'], '旧 bundle 也必须看到简体中文语言偏好');
+  assert.equal(env.window.__YINGCE_DXOS__, true);
+});
+
+test('window.name 里的手动语言选择优先于 DXOS 默认中文', () => {
+  const values = { 'yingce:locale': JSON.stringify({ state: { locale: 'en-US' }, version: 0 }) };
+  const storage = {
+    getItem: (key) => (Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null),
+    setItem: (key, value) => { values[String(key)] = String(value); }
+  };
+  const env = setup({}, {}, { name: 'yingce:locale=ja-JP', localStorage: storage });
+  assert.equal(JSON.parse(values['yingce:locale']).state.locale, 'ja-JP');
+  assert.deepEqual(Array.from(env.navigator.languages), ['ja-JP']);
+});
+
+test('前端保存语言时同步写入 window.name，刷新后仍保留选择', () => {
+  const values = {};
+  const storage = {
+    getItem: (key) => (Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null),
+    setItem: (key, value) => { values[String(key)] = String(value); }
+  };
+  const env = setup({}, {}, { name: 'other-app', localStorage: storage });
+  env.window.localStorage.setItem('yingce:locale', JSON.stringify({ state: { locale: 'ko-KR' }, version: 0 }));
+  assert.equal(values['yingce:locale'], JSON.stringify({ state: { locale: 'ko-KR' }, version: 0 }));
+  assert.equal(env.window.name, 'other-app&yingce:locale=ko-KR', '不得丢失 window.name 里其他用途的内容');
 });

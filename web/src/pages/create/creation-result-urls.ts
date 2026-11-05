@@ -15,6 +15,15 @@ export function usableResultUrl(url: string | undefined, now = Date.now()) {
     return !expires || Number(expires[1]) * 1000 > now ? url : "";
 }
 
+/**
+ * 远端结果的历史 hint 常是后端相对路径（`/api/resources/<id>/file`）。
+ * 画布在 DXOS 宿主等其它 origin 下打开时，该路径指向宿主而不是后端，且不带会话授权，
+ * 直接交给 <img> 只会得到 404/401 空白首帧；只放行自带来源的绝对地址。
+ */
+export function absoluteResultUrl(url: string) {
+    return /^(?:https?:|data:|blob:)/i.test(url) ? url : "";
+}
+
 export function creationResultEntries({
     storageKeys,
     storedUrls,
@@ -42,9 +51,11 @@ export function creationResultEntries({
         if (resolved) return { key: storageKey, url: resolved };
         const remote = isRemoteKey(storageKey);
         if (remote && !failedByKey[storageKey]) resolving = true;
-        // 远端视频不先挂 hint：换成签名地址时 <video> 会中断重载、闪黑并重复下载。
-        // 图片同一个 <img> 换 src 时浏览器保留旧图，hint 可以先顶上。
-        const hint = usableResultUrl(storedUrls[index], now);
+        // 远端 hint 只放行自带来源的绝对地址：历史里存的是未签名相对路径
+        // （/api/resources/<id>/file），宿主会按无凭据请求改写，必然 401/404 空白。
+        const hint = remote ? absoluteResultUrl(usableResultUrl(storedUrls[index], now)) : usableResultUrl(storedUrls[index], now);
+        // 远端视频在签名地址就绪前不挂 hint：换成签名地址时 <video> 会中断重载、闪黑并重复下载。
+        // 图片同一个 <img> 换 src 时浏览器保留旧图，绝对地址 hint 可以先顶上。
         return { key: storageKey, url: remote && isVideo && !failedByKey[storageKey] ? "" : hint };
     });
     return { entries: entries.filter((entry) => entry.url), resolving };

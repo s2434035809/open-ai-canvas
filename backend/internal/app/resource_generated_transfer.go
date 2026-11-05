@@ -227,17 +227,9 @@ func (s *Service) saveGeneratedResourceFallback(ctx context.Context, userID, id,
 	if err != nil {
 		return err
 	}
-	inputJSON, err := s.decryptTaskInputJSON(task.InputJSON)
+	config, err := s.resolveTaskMediaConfig(task)
 	if err != nil {
 		return err
-	}
-	var input canvasGenerationInput
-	if err := json.Unmarshal([]byte(inputJSON), &input); err != nil {
-		return err
-	}
-	config := input.Config
-	if resolved, resolveErr := s.resolveProviderConfig(config); resolveErr == nil {
-		config = resolved
 	}
 	tempName, mimeType, err := s.downloadTaskMedia(withProviderAnalytics(ctx, s, *task), config, source, "image")
 	if err != nil {

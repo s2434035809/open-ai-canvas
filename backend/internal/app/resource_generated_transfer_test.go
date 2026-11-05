@@ -150,6 +150,107 @@ func TestGeneratedURLFallbackSavesSameResourceAfterDelivery(t *testing.T) {
 	}
 }
 
+func TestGeneratedURLFallbackRecoversChannelAfterTaskConfigCleaned(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	picture := mediaTestPNG(t)
+	var authHeader atomic.Value
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeader.Store(r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	task := seedMediaTask(t, db, providerConfig{})
+	clearMediaTaskInputConfig(t, db, task)
+	channel := seedMediaProviderChannel(t, s, db, server.URL, "channel-secret", "image-model")
+	if err := db.Create(&model.ApiCallLog{
+		ID: newID(), UserID: task.UserID, TaskID: task.ID, ChannelID: channel.ID,
+		Capability: "image", RequestKind: "create", Model: "image-model", APIFormat: "openai",
+		Status: model.ApiCallStatusSucceeded, StatusCode: http.StatusOK, CreatedAt: time.Now(),
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.prepareGeneratedImageResult(context.Background(), task, map[string]any{"mode": "image", "images": []map[string]string{{"dataUrl": server.URL + "/image"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ = s.repo.Task(task.ID)
+	if err := s.finishTaskMediaRecovery(task, result, nil); err != nil {
+		t.Fatal(err)
+	}
+	var resource model.Resource
+	if err := db.First(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RequestGeneratedResourceFallback(task.UserID, resource.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := s.repo.ClaimResourceTransfer(task.UserID, resource.ID, "server:test", time.Now().Add(time.Minute), "")
+	if err != nil || !claimed {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	// 模拟任务完成时 input_json 已清洗 config；旧任务也不会有渠道快照。
+	if err := db.Model(&model.Task{}).Where("id = ?", task.ID).Update("input_json", `{"mode":"image","prompt":"test"}`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.saveGeneratedResourceFallback(context.Background(), task.UserID, resource.ID, "server:test"); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.repo.ResourceForUser(task.UserID, resource.ID)
+	if err != nil || stored.TransferPending || stored.Size != int64(len(picture)) || stored.Width != 2 || stored.Height != 3 {
+		t.Fatalf("stored: %+v %v", stored, err)
+	}
+	if got := authHeader.Load(); got != "Bearer channel-secret" {
+		t.Fatalf("download auth = %v, want the create-log channel credential", got)
+	}
+}
+
+func TestGeneratedURLFallbackRefreshesStaleTaskAndAssetMetadata(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, db := newMediaRecoveryTestService(t)
+	picture := mediaTestPNG(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picture)
+	}))
+	defer server.Close()
+	task := seedMediaTask(t, db, providerConfig{BaseURL: server.URL})
+	result, err := s.prepareGeneratedImageResult(context.Background(), task, map[string]any{"mode": "image", "images": []map[string]string{{"dataUrl": server.URL + "/image"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _ = s.repo.Task(task.ID)
+	if err := s.finishTaskMediaRecovery(task, result, nil); err != nil {
+		t.Fatal(err)
+	}
+	var resource model.Resource
+	if err := db.First(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RequestGeneratedResourceFallback(task.UserID, resource.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := s.repo.ClaimResourceTransfer(task.UserID, resource.ID, "server:test", time.Now().Add(time.Minute), "")
+	if err != nil || !claimed {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	if err := s.saveGeneratedResourceFallback(context.Background(), task.UserID, resource.ID, "server:test"); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := s.repo.ResourceForUser(task.UserID, resource.ID)
+	if err != nil || stored.TransferPending || stored.Size != int64(len(picture)) {
+		t.Fatalf("stored: %+v %v", stored, err)
+	}
+	completed, _ := s.repo.Task(task.ID)
+	if !strings.Contains(completed.ResultJSON, "\"bytes\":"+strconv.Itoa(int(len(picture)))) || strings.Contains(completed.ResultJSON, "transferPending\":true") {
+		t.Fatalf("task result_json not refreshed: %s", completed.ResultJSON)
+	}
+	assets, _ := s.repo.Assets(task.UserID)
+	if len(assets) != 1 || !strings.Contains(assets[0].PayloadJSON, "\"bytes\":"+strconv.Itoa(int(len(picture)))) {
+		t.Fatalf("asset payload_json not refreshed: %+v", assets)
+	}
+}
 func TestGeneratedURLBrowserCompletionVerifiesThenMarksDirect(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	s, db := newMediaRecoveryTestService(t)

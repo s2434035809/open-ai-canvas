@@ -491,6 +491,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
             ecommerce: "E-Commerce-Marketing",
             creative: "Kreatives Design",
             social: "Social-Media-Inhalte",
+            audio: "Audio & Stimme",
             others: "Sonstiges",
         },
         glyphFallback: "S",

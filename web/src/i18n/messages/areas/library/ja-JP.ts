@@ -489,6 +489,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
             ecommerce: "EC マーケティング",
             creative: "クリエイティブデザイン",
             social: "SNS コンテンツ",
+            audio: "音声・ボイス",
             others: "その他",
         },
         glyphFallback: "技",

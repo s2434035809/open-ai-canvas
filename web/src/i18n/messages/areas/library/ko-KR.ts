@@ -489,6 +489,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
             ecommerce: "이커머스 마케팅",
             creative: "크리에이티브 디자인",
             social: "소셜 콘텐츠",
+            audio: "오디오·보이스",
             others: "기타",
         },
         glyphFallback: "스",

@@ -128,13 +128,24 @@ func withProviderAnalytics(ctx context.Context, service *Service, task model.Tas
 		Mode   string         `json:"mode"`
 		Config providerConfig `json:"config"`
 	}
+	config := providerConfig{}
 	if json.Unmarshal([]byte(task.InputJSON), &input) == nil {
-		metadata.ChannelID = firstNonEmpty(input.Config.ChannelID, systemChannelIDFromBaseURL(input.Config.BaseURL))
-		metadata.Model = firstNonEmpty(input.Config.ChannelModelKey, input.Config.Model, metadata.Model)
-		metadata.VideoSeconds, _ = strconv.Atoi(input.Config.VideoSeconds)
+		config = input.Config
 		if normalized := normalizeCapability(input.Mode); normalized != "" {
 			metadata.Capability = normalized
 		}
+	}
+	// 任务完成后 input_json 不再保留 config；作品保存阶段仍需从加密检查点
+	// 还原渠道，否则下载日志会丢失 channel_id 和代理。
+	if !mediaDownloadConfigPresent(config) && service != nil && task.MediaRecoveryJSON != "" {
+		if checkpoint, err := service.decodeMediaCheckpoint(&task); err == nil && checkpoint.ProviderConfig != nil {
+			config = checkpoint.ProviderConfig.providerConfig()
+		}
+	}
+	if mediaDownloadConfigPresent(config) {
+		metadata.ChannelID = firstNonEmpty(config.ChannelID, systemChannelIDFromBaseURL(config.BaseURL))
+		metadata.Model = firstNonEmpty(config.ChannelModelKey, config.Model, metadata.Model)
+		metadata.VideoSeconds, _ = strconv.Atoi(config.VideoSeconds)
 		if metadata.ChannelID != "" && service != nil {
 			if ch, err := service.repo.SystemChannel(metadata.ChannelID); err == nil {
 				metadata.ProxyURL = ch.ProxyURL

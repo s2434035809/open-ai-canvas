@@ -93,6 +93,10 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         modelUnavailable: "Ce modèle n'est pas dans la liste disponible. Choisissez-en un autre ; le modèle et les paramètres seront revérifiés à l'envoi.",
         spec: "Paramètres pour cette génération : {{spec}}",
         seconds: "{{count}} s",
+        audio: "Audio : {{state}}",
+        watermark: "Filigrane : {{state}}",
+        on: "Activé",
+        off: "Désactivé",
         note: "Les modifications ne s'appliquent qu'à cette génération. Le coût dépend du modèle et des paramètres finaux.",
     },
     collaboration: {

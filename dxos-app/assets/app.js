@@ -12,6 +12,11 @@ const i18n = {
     failed: 'Could not open Yingce. Check external-link permission and the local service.'
   }
 };
+// 宿主可能下发 zh-Hans-CN / zh / en 这类通用标签，按主语言标签归一到界面文案。
+function resolveLocale(value) {
+  const normalized = String(value || '').trim().toLowerCase().split(/[-_]/)[0];
+  return i18n[value] ? value : (normalized === 'zh' ? 'zh-CN' : 'en-US');
+}
 let system = { appearance: 'light', interfaceLocale: 'zh-CN', direction: 'ltr', displayScale: 1 };
 let busy = false;
 const config = window.YINGCE_DXOS_CONFIG;
@@ -19,7 +24,7 @@ const button = document.getElementById('open-button');
 const feedback = document.getElementById('feedback');
 
 function renderText() {
-  const words = i18n[system.interfaceLocale] || i18n['en-US'];
+  const words = i18n[resolveLocale(system.interfaceLocale)];
   document.querySelectorAll('[data-i18n]').forEach((element) => {
     element.textContent = words[element.dataset.i18n];
   });

@@ -488,6 +488,7 @@ export const zhCN = {
             ecommerce: "电商营销",
             creative: "创意设计",
             social: "社媒内容",
+            audio: "音频配音",
             others: "其他",
         },
         glyphFallback: "技",

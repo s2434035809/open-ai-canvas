@@ -15,10 +15,9 @@ describe("快速创作结果展示地址", () => {
         expect(resolved).toEqual({ entries: [{ key: "resource:v1", url: signed("v1", 1_800_000_000) }], resolving: false });
     });
 
-    test("图片以 storageKey 作为结果身份，签名地址变化时 key 不变", () => {
+    test("未签名的相对 hint 不出现在 <img>，解析完成后 key 保持稳定", () => {
         const first = creationResultEntries({ ...base, storageKeys: ["resource:a", "resource:b"], storedUrls: ["/api/resources/a/file", "/api/resources/b/file"], isVideo: false });
-        expect(first.entries.map((entry) => entry.key)).toEqual(["resource:a", "resource:b"]);
-        expect(first.entries[0].url).toBe("/api/resources/a/file");
+        expect(first).toEqual({ entries: [], resolving: true });
         const renewed = creationResultEntries({
             ...base,
             storageKeys: ["resource:a", "resource:b"],
@@ -27,6 +26,14 @@ describe("快速创作结果展示地址", () => {
             resolvedByKey: { "resource:a": signed("a", 1_800_000_000), "resource:b": signed("b", 1_800_000_000) },
         });
         expect(renewed.entries.map((entry) => entry.key)).toEqual(["resource:a", "resource:b"]);
+        expect(renewed.resolving).toBe(false);
+    });
+
+    test("绝对 CDN hint 可以立即顶上，相对路径一律丢弃", () => {
+        const absolute = creationResultEntries({ ...base, storageKeys: ["resource:a"], storedUrls: ["https://cdn.example/a.png?expires=1800000000"], isVideo: false });
+        expect(absolute).toEqual({ entries: [{ key: "resource:a", url: "https://cdn.example/a.png?expires=1800000000" }], resolving: true });
+        const relative = creationResultEntries({ ...base, storageKeys: ["resource:a"], storedUrls: ["/api/resources/a/file"], isVideo: false });
+        expect(relative).toEqual({ entries: [], resolving: true });
     });
 
     test("已解析的地址优先于 hint，不会退回历史地址", () => {
@@ -34,12 +41,14 @@ describe("快速创作结果展示地址", () => {
         expect(entries.entries[0].url).toBe(signed("a", 1_800_000_000));
     });
 
-    test("过期 hint 不展示；首次解析中视为 resolving，解析失败后回退可用 hint", () => {
+    test("过期 hint 不展示；首次解析中视为 resolving，解析失败后只回退绝对 hint", () => {
         const expired = signed("a", Math.floor(now / 1000) - 60);
         expect(usableResultUrl(expired, now)).toBe("");
         expect(creationResultEntries({ ...base, storageKeys: ["resource:a"], storedUrls: [expired], isVideo: false })).toEqual({ entries: [], resolving: true });
-        const failed = creationResultEntries({ ...base, storageKeys: ["resource:v1"], storedUrls: ["/api/resources/v1/file"], isVideo: true, failedByKey: { "resource:v1": true } });
-        expect(failed).toEqual({ entries: [{ key: "resource:v1", url: "/api/resources/v1/file" }], resolving: false });
+        const failedRelative = creationResultEntries({ ...base, storageKeys: ["resource:v1"], storedUrls: ["/api/resources/v1/file"], isVideo: true, failedByKey: { "resource:v1": true } });
+        expect(failedRelative).toEqual({ entries: [], resolving: false });
+        const failedAbsolute = creationResultEntries({ ...base, storageKeys: ["resource:v1"], storedUrls: ["https://cdn.example/v1.mp4"], isVideo: true, failedByKey: { "resource:v1": true } });
+        expect(failedAbsolute).toEqual({ entries: [{ key: "resource:v1", url: "https://cdn.example/v1.mp4" }], resolving: false });
     });
 
     test("没有 storageKey 时沿用历史地址", () => {

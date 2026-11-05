@@ -304,6 +304,19 @@ func (r *Repository) LatestAPICallForTask(taskID string) (model.ApiCallLog, erro
 	return log, err
 }
 
+// CreateAPICallForTask 返回任务最近一次已记录渠道的生成请求。
+// 任务完成时 input_json 会清洗掉渠道配置，后台保存只能靠这条日志回溯渠道。
+func (r *Repository) CreateAPICallForTask(taskID string) (model.ApiCallLog, error) {
+	if strings.TrimSpace(taskID) == "" {
+		return model.ApiCallLog{}, nil
+	}
+	var log model.ApiCallLog
+	err := r.db.Select("channel_id,model,api_format,status,status_code").
+		Where("task_id = ? AND request_kind = ? AND channel_id <> ''", taskID, "create").
+		Order("created_at DESC").Limit(1).Find(&log).Error
+	return log, err
+}
+
 // LatestAPICallStatusForTask 返回任务最近一次上游调用的 HTTP 状态码；
 // 任务没收到任何上游响应（例如网络错误）时返回 0。
 func (r *Repository) LatestAPICallStatusForTask(taskID string) (int, error) {

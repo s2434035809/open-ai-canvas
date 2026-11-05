@@ -93,6 +93,10 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         modelUnavailable: "このモデルは選択可能な一覧にありません。選び直してください。送信時にモデルと仕様を再確認します。",
         spec: "今回の仕様：{{spec}}",
         seconds: "{{count}} 秒",
+        audio: "音声：{{state}}",
+        watermark: "ウォーターマーク：{{state}}",
+        on: "オン",
+        off: "オフ",
         note: "変更は今回の生成にのみ適用され、料金は最終的なモデルと仕様で計算されます。",
     },
     collaboration: {

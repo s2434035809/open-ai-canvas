@@ -25,9 +25,64 @@ type mediaCheckpoint struct {
 	Attempts       int                   `json:"attempts"`
 	ManualAttempts int                   `json:"manualAttempts"`
 	LastManualAt   time.Time             `json:"lastManualAt"`
+	// ProviderConfig 保留结果下载所需的渠道快照。任务完成时 input_json 会清洗
+	// config，若检查点不保存它，重启或后台保存只能拿空配置直连，临时链接一过
+	// 期就永久丢失。整个检查点由 encryptSettingSecret 加密存储。
+	ProviderConfig *mediaDownloadConfig `json:"providerConfig,omitempty"`
 	// RefundedBilling 是管理员恢复已退款订单时的计费决定：charge 补扣，waive 免除。
 	// 为空时，已退款订单交付成功后也不会自动补扣。
 	RefundedBilling string `json:"refundedBilling,omitempty"`
+}
+
+// mediaDownloadConfig 是下载上游结果所需的最小渠道配置，不含生成参数。
+type mediaDownloadConfig struct {
+	ChannelID       string           `json:"channelId,omitempty"`
+	ChannelModelKey string           `json:"channelModelKey,omitempty"`
+	Model           string           `json:"model,omitempty"`
+	APIFormat       string           `json:"apiFormat,omitempty"`
+	InterfaceType   string           `json:"interfaceType,omitempty"`
+	BaseURL         string           `json:"baseUrl,omitempty"`
+	APIKey          string           `json:"apiKey,omitempty"`
+	SecretKey       string           `json:"secretKey,omitempty"`
+	Headers         []OutboundHeader `json:"headers,omitempty"`
+}
+
+func mediaDownloadConfigFromProvider(config providerConfig) *mediaDownloadConfig {
+	if !mediaDownloadConfigPresent(config) {
+		return nil
+	}
+	return &mediaDownloadConfig{
+		ChannelID:       config.ChannelID,
+		ChannelModelKey: config.ChannelModelKey,
+		Model:           config.Model,
+		APIFormat:       config.APIFormat,
+		InterfaceType:   config.InterfaceType,
+		BaseURL:         config.BaseURL,
+		APIKey:          config.APIKey,
+		SecretKey:       config.SecretKey,
+		Headers:         config.Headers,
+	}
+}
+
+func (config *mediaDownloadConfig) providerConfig() providerConfig {
+	if config == nil {
+		return providerConfig{}
+	}
+	return providerConfig{
+		ChannelID:       config.ChannelID,
+		ChannelModelKey: config.ChannelModelKey,
+		Model:           config.Model,
+		APIFormat:       config.APIFormat,
+		InterfaceType:   config.InterfaceType,
+		BaseURL:         config.BaseURL,
+		APIKey:          config.APIKey,
+		SecretKey:       config.SecretKey,
+		Headers:         config.Headers,
+	}
+}
+
+func mediaDownloadConfigPresent(config providerConfig) bool {
+	return strings.TrimSpace(config.ChannelID) != "" || strings.TrimSpace(config.BaseURL) != ""
 }
 
 const (
@@ -130,7 +185,15 @@ func recoverProtocolMedia(ctx context.Context, config providerConfig, mode strin
 		result, err := s.resumeTaskMedia(ctx, task)
 		return result, true, err
 	}
+	if !mediaDownloadConfigPresent(config) {
+		resolved, resolveErr := s.resolveTaskMediaConfig(task)
+		if resolveErr != nil {
+			return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: resolveErr}
+		}
+		config = resolved
+	}
 	checkpoint := &mediaCheckpoint{Mode: mode, StartedAt: time.Now()}
+	checkpoint.ProviderConfig = mediaDownloadConfigFromProvider(config)
 	for _, reference := range references {
 		if len(reference.URL) > 16_384 {
 			return nil, true, &mediaRecoveryError{stage: "checkpoint", cause: errors.New("上游媒体地址过长")}
@@ -175,10 +238,79 @@ func (s *Service) resumeTaskMedia(ctx context.Context, task *model.Task) (map[st
 		return nil, &mediaRecoveryError{stage: "checkpoint", cause: err}
 	}
 	var input canvasGenerationInput
-	if err := json.Unmarshal([]byte(raw), &input); err != nil {
-		return nil, &mediaRecoveryError{stage: "checkpoint", cause: err}
+	if strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &input); err != nil && checkpoint.ProviderConfig == nil {
+			return nil, &mediaRecoveryError{stage: "checkpoint", cause: err}
+		}
 	}
-	return s.materializeTaskMedia(withProviderAnalytics(ctx, s, *task), task, input.Config, checkpoint)
+	config := s.checkpointMediaConfig(checkpoint)
+	if !mediaDownloadConfigPresent(config) {
+		config, err = s.resolveTaskMediaConfig(task)
+		if err != nil {
+			return nil, &mediaRecoveryError{stage: "checkpoint", cause: err}
+		}
+	}
+	return s.materializeTaskMedia(withProviderAnalytics(ctx, s, *task), task, config, checkpoint)
+}
+
+// resolveTaskMediaConfig 恢复结果下载配置：优先任务输入中的渠道，其次检查点，
+// 最后从 create 请求日志回溯渠道。任务完成后 input_json 已清洗 config，
+// 只有后两条路径能避免空配置直连。
+func (s *Service) resolveTaskMediaConfig(task *model.Task) (providerConfig, error) {
+	raw, err := s.decryptTaskInputJSON(task.InputJSON)
+	if err != nil {
+		return providerConfig{}, err
+	}
+	var input canvasGenerationInput
+	if strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &input); err != nil {
+			return providerConfig{}, err
+		}
+	}
+	if mediaDownloadConfigPresent(input.Config) {
+		resolved, err := s.resolveProviderConfig(input.Config)
+		if err != nil {
+			return providerConfig{}, err
+		}
+		return resolved, nil
+	}
+	if task.MediaRecoveryJSON != "" {
+		if checkpoint, err := s.decodeMediaCheckpoint(task); err == nil {
+			if config := s.checkpointMediaConfig(checkpoint); mediaDownloadConfigPresent(config) {
+				return config, nil
+			}
+		}
+	}
+	call, err := s.repo.CreateAPICallForTask(task.ID)
+	if err != nil {
+		return providerConfig{}, err
+	}
+	if strings.TrimSpace(call.ChannelID) == "" {
+		// 没有系统渠道的任务本来就可能返回公开直链，允许直连下载。
+		return providerConfig{}, nil
+	}
+	config := providerConfig{ChannelID: call.ChannelID, Model: firstNonEmpty(call.Model, task.Model), APIFormat: call.APIFormat}
+	resolved, err := s.resolveProviderConfig(config)
+	if err != nil {
+		return providerConfig{}, err
+	}
+	return resolved, nil
+}
+
+// checkpointMediaConfig 优先用渠道当前配置刷新凭据；渠道已停用时退回加密快照，
+// 已生成的作品仍应能完成保存。
+func (s *Service) checkpointMediaConfig(checkpoint *mediaCheckpoint) providerConfig {
+	if checkpoint == nil || checkpoint.ProviderConfig == nil {
+		return providerConfig{}
+	}
+	snapshot := checkpoint.ProviderConfig.providerConfig()
+	if !mediaDownloadConfigPresent(snapshot) {
+		return providerConfig{}
+	}
+	if resolved, err := s.resolveProviderConfig(snapshot); err == nil {
+		return resolved
+	}
+	return snapshot
 }
 
 func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, config providerConfig, checkpoint *mediaCheckpoint) (result map[string]interface{}, err error) {
@@ -228,12 +360,18 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 				if item.Reference.URL == "" {
 					return nil, &mediaRecoveryError{stage: "download", cause: errors.New("暂存结果已过期且上游没有可重新下载的地址")}
 				}
+				if mediaDownloadConfigPresent(config) {
+					resolved, resolveErr := s.resolveProviderConfig(config)
+					if resolveErr != nil {
+						// 渠道已停用或改配置时，继续使用检查点中生成时的加密快照。
+						_ = s.log(task.UserID, task.ID, "warn", "渠道配置已变化，使用生成时的下载配置保存作品", "")
+					} else {
+						config = resolved
+					}
+				}
+				checkpoint.ProviderConfig = mediaDownloadConfigFromProvider(config)
 				if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
 					return nil, err
-				}
-				config, err = s.resolveProviderConfig(config)
-				if err != nil {
-					return nil, &mediaRecoveryError{stage: "download", cause: err}
 				}
 				item.TempName, item.MIMEType, err = s.downloadTaskMedia(ctx, config, item.Reference.URL, checkpoint.Mode)
 				if err != nil {

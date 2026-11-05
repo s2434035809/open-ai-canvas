@@ -168,7 +168,14 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/auth/session", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
-			ok(c, gin.H{"user": nil})
+			// 只有明确的“未登录/会话失效”才降级为匿名，存储或数据库错误必须暴露，
+			// 否则登录成功后读不到会话会被伪装成游客状态。
+			var appErr *service.AppError
+			if errors.As(err, &appErr) && appErr.Status == http.StatusUnauthorized {
+				ok(c, gin.H{"user": nil})
+				return
+			}
+			failService(c, err)
 			return
 		}
 		publicUser, err := svc.PublicAuthUser(user)

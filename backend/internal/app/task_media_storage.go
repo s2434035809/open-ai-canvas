@@ -187,8 +187,9 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 }
 
 // mediaDownloadAttempts 决定下载通道顺序。结果文件可能托管在渠道同域（此时还带渠道鉴权），
-// 必须走渠道代理才能取回；跨域 CDN 直连通常更快，代理反而可能长时间没有响应，
-// 因此先直连、失败再回退代理。
+// 必须走渠道代理才能取回；跨域 CDN 在部分网络下直连会被限速或半开连接，
+// 而渠道已经显式配置了代理，说明这条链路本就应经代理出网，因此同样先走代理，
+// 代理不可用时再回退直连。
 func mediaDownloadAttempts(baseURL, url, proxyURL string) []string {
 	if strings.TrimSpace(proxyURL) == "" {
 		return []string{""}
@@ -196,7 +197,7 @@ func mediaDownloadAttempts(baseURL, url, proxyURL string) []string {
 	if sameProviderOrigin(baseURL, url) {
 		return []string{proxyURL}
 	}
-	return []string{"", proxyURL}
+	return []string{proxyURL, ""}
 }
 
 func (s *Service) mediaDownloadProxyURL(ctx context.Context, config providerConfig) string {

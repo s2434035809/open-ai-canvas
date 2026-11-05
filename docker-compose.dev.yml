@@ -24,12 +24,11 @@ services:
       CANVAS_BACKEND_ADDR: ":8080"
       CANVAS_BACKEND_DATA_DIR: /data
       CANVAS_DATABASE_DRIVER: ${CANVAS_DATABASE_DRIVER:-sqlite}
-      # 开发栈固定用 sqlite，**不要**继承 .env 里的 DATABASE_URL（那是 deploy 栈的 postgres
-      # 连接串）。原因：cmd/server/main.go 用 os.Getenv("DATABASE_URL") 直接当 DSN 传给
-      # database.Open，而 sqlite 分支在 DSN 非空时会把整串当文件名去打开，报
-      # 「unable to open database file: no such file or directory」。
+      # 开发栈默认用 sqlite，**不要**继承 .env 里的 DATABASE_URL（那是 deploy 栈的 postgres
+      # 连接串）。SQLite 放在 Docker 命名卷里，不能放在 macOS 的 virtiofs bind mount 上，
+      # 否则宿主机与容器同时访问后容易出现 database disk image is malformed / disk I/O error。
       # 想在开发栈用 postgres，显式给 CANVAS_DEV_DATABASE_URL + CANVAS_DATABASE_DRIVER=postgres。
-      DATABASE_URL: ${CANVAS_DEV_DATABASE_URL:-}
+      DATABASE_URL: "${CANVAS_DEV_DATABASE_URL:-/db/open_ai_canvas.db?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=on&_synchronous=NORMAL}"
       REDIS_URL: ${REDIS_URL:-}
       CANVAS_WORKER_CONCURRENCY: ${CANVAS_WORKER_CONCURRENCY:-3}
       CANVAS_CHANNEL_CONCURRENCY: ${CANVAS_CHANNEL_CONCURRENCY:-3}
@@ -57,6 +56,10 @@ services:
         target: /data
         bind:
           create_host_path: false
+      # SQLite 放命名卷，媒体与插件数据继续走上面的 bind mount。
+      - type: volume
+        source: backend-db
+        target: /db
       # 持久化首次下载和 CGO 编译结果，容器重建后继续复用开发缓存。
       - type: bind
         source: ./.local/cache/go-build
@@ -125,5 +128,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  backend-db:
+    name: yingce-dev_backend-db
   web-node-modules:
   web-bun-cache:

@@ -1,6 +1,9 @@
 package repository
 
+import "encoding/json"
+
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -69,8 +72,121 @@ func (r *Repository) PublishResourceTransfer(resource *model.Resource, owner, re
 			return err
 		}
 		resource.TransferPending = false
-		return New(tx).SaveResourceWithinStorageLimit(resource, storedLimit, dailyLimit, reservationID)
+		if err := New(tx).SaveResourceWithinStorageLimit(resource, storedLimit, dailyLimit, reservationID); err != nil {
+			return err
+		}
+		return r.RefreshMaterializedResourceMetadata(tx, resource)
 	})
+}
+
+// RefreshMaterializedResourceMetadata 在转存发布后回写「已经落库但记录还停留在待保存」的元数据。
+//
+// 生成结果刚创建时资源只有 ID 和上传键，bytes/width/height 尚未填充、transferPending 为真，
+// 任务的 result_json 和已注册资产的 payload_json 都复制了这一份占位内容。发布完成时只把资源
+// 行改成 ready，不会同步这些副本，于是历史结果块长期显示「待保存」、尺寸 0、资源已就绪也仍要
+// 重新解析地址。这里在同一事务内刷新这些只读副本，保持与资源行一致。
+func (r *Repository) RefreshMaterializedResourceMetadata(tx *gorm.DB, resource *model.Resource) error {
+	if resource.SourceTaskID == "" || resource.Status != model.ResourceStatusReady || resource.TransferPending || resource.Size <= 0 {
+		return nil
+	}
+	storageKey := "resource:" + resource.ID
+	var task model.Task
+	err := tx.Select("result_json").Where("id = ? AND status = ?", resource.SourceTaskID, model.TaskStatusSucceeded).First(&task).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	nextTaskResult, changed := refreshJSONMediaMetadata(task.ResultJSON, storageKey, resource)
+	if changed {
+		if err := tx.Model(&model.Task{}).Where("id = ?", resource.SourceTaskID).Update("result_json", nextTaskResult).Error; err != nil {
+			return err
+		}
+		task.ResultJSON = nextTaskResult
+	}
+	// 生成资产的 payload 以 storageKey/resourceId 指向资源，不一定登记在 asset_representations，
+	// 因此按 payload_json 内容匹配，避免只刷新了关联表里登记过的子集。
+	var assets []model.Asset
+	if err := tx.Select("id", "payload_json").
+		Where("payload_json LIKE ?", "%\"storageKey\":\"resource:"+resource.ID+"\"%").
+		Find(&assets).Error; err != nil {
+		return err
+	}
+	for _, asset := range assets {
+		nextPayload, changed := refreshJSONMediaMetadata(asset.PayloadJSON, storageKey, resource)
+		if !changed {
+			continue
+		}
+		if err := tx.Model(&model.Asset{}).Where("id = ?", asset.ID).Update("payload_json", nextPayload).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refreshJSONMediaMetadata 更新 result_json / payload_json 里与指定存储键匹配的媒体条目。
+// 解析失败或结构不符时返回原内容和 false，避免用空 JSON 覆盖历史记录。
+func refreshJSONMediaMetadata(raw, storageKey string, resource *model.Resource) (string, bool) {
+	if raw == "" || storageKey == "" {
+		return "", false
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return "", false
+	}
+	matchesStorageKey := func(entry map[string]any) bool {
+		return stringValueOf(entry, "storageKey") == storageKey || stringValueOf(entry, "resourceId") == resource.ID
+	}
+	apply := func(entry map[string]any) {
+		entry["bytes"] = resource.Size
+		entry["width"] = resource.Width
+		entry["height"] = resource.Height
+		entry["transferPending"] = false
+	}
+	changed := false
+	if items, ok := payload["images"].([]any); ok {
+		for _, item := range items {
+			entry, ok := item.(map[string]any)
+			if !ok || !matchesStorageKey(entry) {
+				continue
+			}
+			apply(entry)
+			changed = true
+		}
+	}
+	for _, key := range []string{"audios", "video", "audio"} {
+		switch value := payload[key].(type) {
+		case []any:
+			for _, item := range value {
+				entry, ok := item.(map[string]any)
+				if !ok || !matchesStorageKey(entry) {
+					continue
+				}
+				apply(entry)
+				changed = true
+			}
+		case map[string]any:
+			if matchesStorageKey(value) {
+				apply(value)
+				changed = true
+			}
+		}
+	}
+	if data, ok := payload["data"].(map[string]any); ok && matchesStorageKey(data) {
+		apply(data)
+		changed = true
+	}
+	if !changed {
+		return "", false
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return "", false
+	}
+	return string(encoded), true
+}
+
+func stringValueOf(entry map[string]any, key string) string {
+	value, _ := entry[key].(string)
+	return value
 }
 
 func (r *Repository) TrackResourceTransferObject(resource *model.Resource, owner string, cleanupAt time.Time) error {

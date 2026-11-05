@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { i18n } from "@/i18n";
 import { AREA_CATALOGS } from "@/i18n/areas";
-import { detectBrowserLocale, matchAppLocale, SUPPORTED_LOCALES } from "@/i18n/locales";
+import { detectBrowserLocale, detectInitialLocale, matchAppLocale, readWindowLocale, SUPPORTED_LOCALES, writeWindowLocale } from "@/i18n/locales";
 import { deDE } from "@/i18n/messages/de-DE";
 import { enUS } from "@/i18n/messages/en-US";
 import { frFR } from "@/i18n/messages/fr-FR";
@@ -19,6 +19,18 @@ function flatten(value: unknown, prefix = ""): Record<string, string> {
 }
 
 const placeholders = (text: string) => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]).sort();
+
+/** Bun 测试环境没有 DOM window；语言偏好的持久化逻辑只依赖 name 和 DXOS 标记。 */
+function withFakeWindow<T>(name: string, dxos: boolean, run: () => T): T {
+    const target = globalThis as typeof globalThis & { window?: Window };
+    const previous = target.window;
+    target.window = { name, __YINGCE_DXOS__: dxos } as Window;
+    try {
+        return run();
+    } finally {
+        target.window = previous;
+    }
+}
 
 afterEach(() => useLocaleStore.getState().setLocale("zh-CN"));
 
@@ -64,6 +76,29 @@ describe("i18n catalogs", () => {
         expect(detectBrowserLocale(["es-ES", "de-AT"])).toBe("de-DE");
         expect(detectBrowserLocale(["pt-BR"])).toBe("zh-CN");
         expect(detectBrowserLocale(undefined)).toBe("zh-CN");
+    });
+
+    test("DX OS 沙箱里用 window.name 记住手动选择的语言", () => {
+        withFakeWindow("some-frame-name", true, () => {
+            writeWindowLocale("ko-KR");
+            expect((globalThis as { window: Window }).window.name).toBe("some-frame-name&yingce:locale=ko-KR");
+            expect(readWindowLocale()).toBe("ko-KR");
+            expect(detectInitialLocale(["en-US"])).toBe("ko-KR");
+            writeWindowLocale("zh-CN");
+            expect((globalThis as { window: Window }).window.name).toBe("some-frame-name&yingce:locale=zh-CN");
+            expect(readWindowLocale()).toBe("zh-CN");
+        });
+    });
+
+    test("嵌入 DX OS 时宿主 en-US 不会覆盖首次进入的简体中文", () => {
+        withFakeWindow("", true, () => {
+            expect(detectInitialLocale(["en-US", "en"])).toBe("zh-CN");
+            writeWindowLocale("en-US");
+            expect(detectInitialLocale(["en-US"])).toBe("en-US");
+        });
+        withFakeWindow("", false, () => {
+            expect(detectInitialLocale(["en-US", "en"])).toBe("en-US");
+        });
     });
 
     test("switching locale updates i18next and rejects unsupported values", () => {

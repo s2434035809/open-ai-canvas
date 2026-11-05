@@ -6,6 +6,9 @@
 (function () {
   'use strict';
   var nativeBridge = window.dx && typeof window.dx.invoke === 'function' ? window.dx : null;
+  // 供影策前端识别「运行在 DX OS 的不透明源沙箱 iframe 里」：宿主进程带 --lang=en-US，
+  // 不能直接照 navigator.languages 决定界面语言。这里只是环境标记，不改变宿主权限。
+  try { window.__YINGCE_DXOS__ = true; } catch (_) {}
   var serverId = 'yingce-local';
   var permission = 'app.yingce-main.yingce.request';
   var nativeFetch = window.fetch.bind(window);
@@ -61,6 +64,40 @@
   }
   ensureStorage('localStorage');
   ensureStorage('sessionStorage');
+  // DX OS 宿主固定带 --lang=en-US；旧版前端首次进入会照 navigator.languages 选英文。
+  // 在业务 chunk 加载前预置一次语言偏好；手动选择通过 window.name 跨沙箱 iframe 的
+  // reload 保留（localStorage 在无 allow-same-origin 时只是内存实现）。没有手动选择时
+  // 每次都用简体中文覆盖旧值：安装包曾把宿主默认的 en-US 写进持久化存储。
+  (function ensureLocale() {
+    var key = 'yingce:locale';
+    var supported = ['zh-CN', 'en-US', 'fr-FR', 'de-DE', 'ja-JP', 'ko-KR'];
+    var match = typeof window.name === 'string' ? window.name.match(/(?:^|&)yingce:locale=([^&]*)/) : null;
+    var remembered = '';
+    try { remembered = match ? decodeURIComponent(match[1]) : ''; } catch (_) { remembered = match ? match[1] : ''; }
+    if (supported.indexOf(remembered) < 0) remembered = '';
+    var preferred = remembered || 'zh-CN';
+    try {
+      window.localStorage.setItem(key, JSON.stringify({ state: { locale: preferred }, version: 0 }));
+      var setItem = window.localStorage.setItem.bind(window.localStorage);
+      window.localStorage.setItem = function (name, value) {
+        setItem(name, value);
+        if (name !== key) return;
+        try {
+          var next = JSON.parse(String(value)).state.locale;
+          if (supported.indexOf(next) < 0) return;
+          var rest = (typeof window.name === 'string' ? window.name : '').replace(/(?:^|&)yingce:locale=[^&]*/, '').replace(/^&+|&+$/g, '');
+          window.name = rest ? rest + '&yingce:locale=' + encodeURIComponent(next) : 'yingce:locale=' + encodeURIComponent(next);
+        } catch (_) {}
+      };
+    } catch (_) {}
+    try {
+      var langs = [preferred];
+      Object.defineProperty(navigator, 'languages', {
+        configurable: true,
+        get: function () { return langs; }
+      });
+    } catch (_) {}
+  })();
   // Web Locks are denied in opaque sandbox frames: LockManager exists but
   // request() throws SecurityError. The app treats a non-null navigator.locks
   // as usable, so replace it with an in-process mutex only when the native
