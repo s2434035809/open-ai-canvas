@@ -239,7 +239,7 @@ func TestGeneratedURLFallbackRefreshesStaleTaskAndAssetMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := s.repo.ResourceForUser(task.UserID, resource.ID)
-	if err != nil || stored.TransferPending || stored.Size != int64(len(picture)) {
+	if err != nil || stored.TransferPending || stored.Size != int64(len(picture)) || stored.Width != 2 || stored.Height != 3 {
 		t.Fatalf("stored: %+v %v", stored, err)
 	}
 	completed, _ := s.repo.Task(task.ID)
@@ -251,6 +251,7 @@ func TestGeneratedURLFallbackRefreshesStaleTaskAndAssetMetadata(t *testing.T) {
 		t.Fatalf("asset payload_json not refreshed: %+v", assets)
 	}
 }
+
 func TestGeneratedURLBrowserCompletionVerifiesThenMarksDirect(t *testing.T) {
 	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
 	s, db := newMediaRecoveryTestService(t)
