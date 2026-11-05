@@ -180,6 +180,29 @@ function uploadedImage(id: string, userId = scope): RemoteResource {
         updatedAt: new Date().toISOString(),
     };
 }
+function adminModelConfig(): typeof config {
+    const models = ["vision", "admin-vision", "admin-planner"];
+    const ids: Record<string, string> = { vision: "vision-direct", "admin-vision": "vision-admin-id", "admin-planner": "planner-admin-id" };
+    return {
+        ...configStore.defaultConfig,
+        channels: [
+            configStore.createModelChannel({
+                id: "test",
+                scope: "system",
+                models,
+                modelCosts: models.map((model) => ({
+                    model,
+                    capability: "text" as const,
+                    billingMode: "fixed_request" as const,
+                    unitPriceMicrocredits: 0,
+                    channelModelId: ids[model],
+                    channelId: "test",
+                    modelKey: model,
+                })),
+            }),
+        ],
+    };
+}
 async function uploadModeFile(name = "新参考图.png", selector = '[aria-label="参考方式设置"] input[type="file"]') {
     const input = host.querySelector<HTMLInputElement>(selector);
     expect(input).not.toBeNull();
@@ -1078,10 +1101,10 @@ describe("真实电商页面生命周期", () => {
     });
     test("电商 Agent 分析模型由后台固定：页面不展示选择，提交使用后台识图与策划模型", async () => {
         const choices = ["test::vision", "test::admin-vision", "test::admin-planner"];
+        config = adminModelConfig();
         spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, capability) => (capability === "text" ? choices : ["test::image"]));
-        spyOn(pricing, "modelQuoteRequest").mockImplementation((_, value) => ({ channelId: "test", modelKey: value.split("::")[1], intent: { capability: "text" } }) as ReturnType<typeof pricing.modelQuoteRequest>);
         spyOn(http, "get").mockImplementation((async (path: string) => {
-            if (path === "/ecommerce/agent-setting") return { logicalModelId: "", channelModelId: "planner", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision", channelId: "test", modelKey: "admin-vision" } };
+            if (path === "/ecommerce/agent-setting") return { logicalModelId: "", channelModelId: "planner-admin-id", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision-admin-id", channelId: "test", modelKey: "admin-vision" } };
             if (path.startsWith("/ecommerce/projects")) return { projects: [] };
             throw new Error(`unexpected GET ${path}`);
         }) as typeof http.get);
@@ -1114,10 +1137,10 @@ describe("真实电商页面生命周期", () => {
     });
     test("按已选方向重新策划时，收费策划任务使用后台策划模型而不是草稿里的旧模型", async () => {
         const choices = ["test::vision", "test::admin-vision", "test::admin-planner"];
+        config = adminModelConfig();
         spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, capability) => (capability === "text" ? choices : ["test::image"]));
-        spyOn(pricing, "modelQuoteRequest").mockImplementation((_, value) => ({ channelId: "test", modelKey: value.split("::")[1], intent: { capability: "text" } }) as ReturnType<typeof pricing.modelQuoteRequest>);
         spyOn(http, "get").mockImplementation((async (path: string) => {
-            if (path === "/ecommerce/agent-setting") return { logicalModelId: "", channelModelId: "planner", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision", channelId: "test", modelKey: "admin-vision" } };
+            if (path === "/ecommerce/agent-setting") return { logicalModelId: "", channelModelId: "planner-admin-id", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision-admin-id", channelId: "test", modelKey: "admin-vision" } };
             if (path.startsWith("/ecommerce/projects")) return { projects: [] };
             throw new Error(`unexpected GET ${path}`);
         }) as typeof http.get);

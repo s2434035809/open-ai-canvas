@@ -88,6 +88,16 @@ export function commerceImageParameters(profile: ImageCapabilityConfig, ratio: s
     return { ...base, canvasSize: base.size };
 }
 
+export type CommerceTaskParameters = Pick<CommerceImageParameters, "size" | "quality" | "imageResolution" | "count">;
+
+/** The task API only accepts generation parameters; canvasSize is prompt metadata. */
+export function commerceTaskParameters(parameters: CommerceImageParameters): CommerceTaskParameters {
+    const task: CommerceTaskParameters = { size: parameters.size, count: parameters.count };
+    if (parameters.quality) task.quality = parameters.quality;
+    if (parameters.imageResolution) task.imageResolution = parameters.imageResolution;
+    return task;
+}
+
 export function commerceImagePrompt(draft: EcommerceDraft, image: EcommercePlan["images"][number], productSummary = "", visualStrategy = "", parameters?: Pick<CommerceImageParameters, "canvasSize">) {
     if (!image.manualPrompt && commerceAllowsText(draft, image.imageType)) assertCommerceConsumerCopy(image.copy || "");
     const prompt = baseCommerceImagePrompt(draft, image, productSummary, visualStrategy);
@@ -385,7 +395,7 @@ export async function submitCommerceImages(config: Config, draft: EcommerceDraft
                               prompt: commerceImagePrompt(draft, image, plan.productSummary, plan.visualStrategy, parameters),
                               model: modelOptionName(image.imageModel),
                               ...(logicalModelIDForConfig({ ...config, model: image.imageModel }) ? { logicalModelId: logicalModelIDForConfig({ ...config, model: image.imageModel }) } : { channelId: resolveModelChannel(config, image.imageModel).id }),
-                              parameters,
+                              parameters: commerceTaskParameters(parameters),
                               references: refs.map((ref) => ({ resourceId: ref.resourceId, kind: "image" as const, role: "reference" as const })),
                           });
                     sessionStorage.setItem(receiptKey, task.id);

@@ -43,7 +43,7 @@ func TestResolveTargetFastForwardsForkMain(t *testing.T) {
 	}
 }
 
-func TestResolveTargetRefusesToOverwriteForkCommits(t *testing.T) {
+func TestResolveTargetBuildsForkCommitsWithoutFastForward(t *testing.T) {
 	fixture := newTargetFixture(t)
 	fixture.commitOnBranch(t, "fork-change", "v1.0.1-fork", "fork only")
 	fixture.push(t, "fork", "fork-change:refs/heads/main")
@@ -62,8 +62,18 @@ func TestResolveTargetRefusesToOverwriteForkCommits(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	if _, _, err := manager.resolveTarget(ctx); err == nil || !strings.Contains(err.Error(), "非上游提交") {
-		t.Fatalf("resolveTarget() error = %v, want non-upstream commit rejection", err)
+	release, commit, err := manager.resolveTarget(ctx)
+	if err != nil {
+		t.Fatalf("resolveTarget() error = %v", err)
+	}
+	if commit != forkCommit {
+		t.Fatalf("resolveTarget() commit = %q, want fork commit %q", commit, forkCommit)
+	}
+	if release.Version != "v1.0.1-fork-"+short(forkCommit) {
+		t.Fatalf("release.Version = %q, want fork build", release.Version)
+	}
+	if !strings.Contains(release.Body, "fork 自有 1 个提交") || strings.Contains(release.Body, "自动同步") {
+		t.Fatalf("release.Body should describe fork commits without auto sync: %q", release.Body)
 	}
 	if got := fixture.revParse(t, "fork", "refs/heads/main"); got != forkCommit {
 		t.Fatalf("fork main changed to %q, want %q", got, forkCommit)

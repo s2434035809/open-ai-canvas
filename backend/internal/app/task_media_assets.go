@@ -23,7 +23,8 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 		var input struct {
 			DomainProjectID string `json:"domainProjectId"`
 			Metadata        struct {
-				DomainProjectID string `json:"domainProjectId"`
+				DomainProjectID    string `json:"domainProjectId"`
+				EcommerceProjectID string `json:"ecommerceProjectId"`
 			} `json:"metadata"`
 		}
 		if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
@@ -32,6 +33,9 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 		id = strings.TrimSpace(input.DomainProjectID)
 		if id == "" {
 			id = strings.TrimSpace(input.Metadata.DomainProjectID)
+		}
+		if id == "" {
+			id = strings.TrimSpace(input.Metadata.EcommerceProjectID)
 		}
 		if id == "" {
 			return "", nil
@@ -47,6 +51,17 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return "", err
 	}
+	// Ecommerce workbench tasks store the ecommerce project ID in the shared
+	// task.ProjectID column. It is not a domain or canvas project, so generated
+	// media belongs to the owner's personal library without a project link.
+	if _, ecommerceErr := s.repo.EcommerceProject(task.UserID, id); ecommerceErr == nil {
+		return "", nil
+	} else if !errors.Is(ecommerceErr, gorm.ErrRecordNotFound) {
+		return "", ecommerceErr
+	}
+	if isEcommerceMediaTask(task) {
+		return "", NotFound("任务所属画布或项目已不存在")
+	}
 	project, err := s.repo.ProjectForUser(task.UserID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		if missingCanvas && isStandaloneCanvasMediaTask(task) {
@@ -61,6 +76,19 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 		return "", BadAuthRequest("项目已归档，无法恢复作品")
 	}
 	return project.ID, nil
+}
+
+func isEcommerceMediaTask(task *model.Task) bool {
+	var input struct {
+		EcommerceProjectID string `json:"ecommerceProjectId"`
+		Metadata           struct {
+			EcommerceProjectID string `json:"ecommerceProjectId"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal([]byte(task.InputJSON), &input) != nil {
+		return false
+	}
+	return strings.TrimSpace(input.EcommerceProjectID) != "" || strings.TrimSpace(input.Metadata.EcommerceProjectID) != ""
 }
 
 func isStandaloneCanvasMediaTask(task *model.Task) bool {

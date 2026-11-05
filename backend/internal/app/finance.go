@@ -770,7 +770,7 @@ func (s *Service) channelModelPriceTierForBilling(channelModel model.ChannelMode
 			tier := &channelModel.PriceTiers[index]
 			if tier.ID == priceTierID && tier.Enabled && tier.PriceConfigured {
 				if len(specs) > 0 && specs[0].ImageParameters != nil {
-					selector := model.DecodeSKUSelector(tier.SelectorJSON)
+					selector := normalizeImagePriceSelector(specs[0].ImageParameters, model.DecodeSKUSelector(tier.SelectorJSON))
 					if err := validateImageParameterPriceSelector(specs[0].ImageParameters, selector); err != nil {
 						return nil, err
 					}

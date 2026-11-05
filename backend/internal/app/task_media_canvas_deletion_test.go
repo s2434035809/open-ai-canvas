@@ -136,6 +136,57 @@ func TestStandaloneCanvasManualMediaRecoveryKeepsOriginalTask(t *testing.T) {
 	}
 }
 
+func TestEcommerceMediaTaskRegistersToPersonalLibrary(t *testing.T) {
+	s, db := newMediaRecoveryTestService(t)
+	project := model.EcommerceProject{ID: "ecommerce-project", UserID: "media-user", Name: "蓝牙耳机", Status: "queued", DraftJSON: `{}`, PlanJSON: `{}`, Revision: 1}
+	if err := db.Create(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	task := seedMediaTask(t, db, providerConfig{})
+	task.ProjectID = project.ID
+	task.InputJSON = `{"mode":"image","metadata":{"source":"workbench","ecommerceProjectId":"` + project.ID + `","workbenchKind":"image"}}`
+	resource := model.Resource{ID: "ecommerce-output", UserID: task.UserID, Kind: "image", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: "generated", MimeType: "image/png", UploadKey: mediaUploadKey(task.ID, 0)}
+	if err := db.Save(task).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	checkpoint := &mediaCheckpoint{Mode: "image", StartedAt: time.Now(), Items: []mediaCheckpointItem{{ResourceID: resource.ID}}}
+	if err := s.saveMediaCheckpoint(task, checkpoint, "register"); err != nil {
+		t.Fatal(err)
+	}
+	projectID, err := s.mediaTaskProject(task)
+	if err != nil || projectID != "" {
+		t.Fatalf("ecommerce task project=%q err=%v", projectID, err)
+	}
+	if err := s.registerRecoveredMediaAssets(*task); err != nil {
+		t.Fatal(err)
+	}
+	assets, err := s.repo.Assets(task.UserID)
+	if err != nil || len(assets) != 1 || assets[0].Kind != "image" {
+		t.Fatalf("personal library: %+v err=%v", assets, err)
+	}
+	var payload struct {
+		Metadata struct {
+			ProjectIDs []string `json:"projectIds"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal([]byte(assets[0].PayloadJSON), &payload); err != nil || len(payload.Metadata.ProjectIDs) != 0 {
+		t.Fatalf("ecommerce output linked a project: %+v err=%v", payload, err)
+	}
+	var links int64
+	if err := db.Model(&model.ProjectAssetLink{}).Count(&links).Error; err != nil || links != 0 {
+		t.Fatalf("unexpected project asset links: %d err=%v", links, err)
+	}
+	if err := db.Delete(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.mediaTaskProject(task); err == nil {
+		t.Fatal("deleted ecommerce project was treated as a standalone canvas")
+	}
+}
+
 func TestMediaTaskProjectKeepsDomainGuards(t *testing.T) {
 	s, db := newMediaRecoveryTestService(t)
 	for _, record := range []any{

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# 从 fork main 的纯上游提交构建 DXOS 安装包，只在业务源码上叠加本仓库的 DXOS 适配层。
+# 从 fork origin/main 构建 DXOS 安装包，允许 fork 自有提交，只在业务源码上叠加本仓库的 DXOS 适配层。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,13 +17,12 @@ COMMIT="$(git rev-parse --verify "${SOURCE_REF}^{commit}")"
 UPSTREAM_COMMIT="$(git rev-parse --verify "${UPSTREAM_REF}^{commit}")"
 AHEAD="$(git rev-list --count "${UPSTREAM_REF}..${SOURCE_REF}")"
 BEHIND="$(git rev-list --count "${SOURCE_REF}..${UPSTREAM_REF}")"
-[[ "$AHEAD" == "0" ]] || fail "$SOURCE_REF 含有 $AHEAD 个非上游提交；main 必须保持为 $UPSTREAM_REF 的纯镜像"
 
 VERSION="$(git show "$COMMIT:VERSION" | tr -d '[:space:]')"
 echo "业务源码：$SOURCE_REF $VERSION @ ${COMMIT[1,7]}"
-echo "上游对照：$UPSTREAM_REF @ ${UPSTREAM_COMMIT[1,7]}（fork 落后 $BEHIND 个提交）"
+echo "上游对照：$UPSTREAM_REF @ ${UPSTREAM_COMMIT[1,7]}（fork 自有 $AHEAD 个提交，落后 $BEHIND 个提交）"
 
-step "2/4 导出纯 main 源码并编译后端"
+step "2/4 导出 fork main 源码并编译后端"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/yingce-main-build.XXXXXX")"
 cleanup() {
   python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$WORK_DIR"

@@ -367,17 +367,17 @@ func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, s
 	if err != nil {
 		return nil, "", err
 	}
-	if ahead > 0 {
-		return nil, "", fmt.Errorf("%s 含有 %d 个非上游提交，已拒绝构建；main 必须保持为 %s 的纯镜像", m.config.SourceRef, ahead, m.config.UpstreamRef)
-	}
 	fastForwarded := false
-	if behind > 0 && m.config.AutoFastForward {
+	// fork main 可以带自己的提交；只有 fork 没有自有提交时才自动快进，
+	// 否则 push 会变成非快进，覆盖用户 fork 上的定制提交。
+	if ahead == 0 && behind > 0 && m.config.AutoFastForward {
 		if out, err := m.git(ctx, m.config.SourceDir, "push", "origin", upstream+":refs/heads/main"); err != nil {
 			return nil, "", fmt.Errorf("自动快进 fork main 失败：%s；请确认更新器运行账户对 origin 有 push 权限（SSH key 或 Git 凭据）", strings.TrimSpace(out))
 		}
 		m.logLocked(hostupdate.PhaseChecking, fmt.Sprintf("已将 fork main 自动快进：%s → %s", short(source), short(upstream)))
 		source = upstream
 		behind = 0
+		ahead = 0
 		fastForwarded = true
 	}
 	versionOut, err := m.git(ctx, m.config.SourceDir, "show", source+":VERSION")
@@ -392,8 +392,8 @@ func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, s
 	if fastForwarded {
 		syncNote = "\n自动同步：检查时已将 fork main 快进到上游提交"
 	}
-	body := fmt.Sprintf("跟随 fork main：%s\n\n提交：%s\n上游 main：%s（fork 落后 %d 个提交）%s\n构建方式：从纯上游 main 导出业务源码，叠加 DXOS 适配后打包 ZIP",
-		strings.TrimSpace(subjectOut), source, short(upstream), behind, syncNote)
+	body := fmt.Sprintf("跟随 fork main：%s\n\n提交：%s\n上游 main：%s（fork 自有 %d 个提交，落后 %d 个提交）%s\n构建方式：从 fork origin/main 导出业务源码，叠加 DXOS 适配后打包 ZIP",
+		strings.TrimSpace(subjectOut), source, short(upstream), ahead, behind, syncNote)
 	release := &hostupdate.Release{
 		Version:     "v" + version + "-" + short(source),
 		Name:        "main " + version + " · " + short(source),

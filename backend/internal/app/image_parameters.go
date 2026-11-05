@@ -34,16 +34,16 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 			case "size":
 				enabled = image.Size.Parameter != "none"
 				values, initial = image.Size.Values, image.Size.Default
+				values = legacyImageSizeValuesForDefinition(p, image.Size.Presets, values)
+				initial = legacyImageDefaultForDefinition(p, image.Size.Presets, initial)
 			case "imageResolution":
 				enabled = image.Resolution.Supported
 				values, initial = image.Resolution.Values, image.Resolution.Default
 				if !enabled && !hasQuality && image.Quality.Supported {
-					valid := len(image.Quality.Values) > 0
-					for _, value := range image.Quality.Values {
-						valid = valid && definition.Accepts(value)
-					}
-					if valid {
-						enabled, values, initial = true, image.Quality.Values, image.Quality.Default
+					values = legacyImageResolutionValuesForDefinition(p, image.Quality.Values)
+					initial = legacyImageResolutionDefaultForDefinition(p, image.Quality.Default)
+					if len(values) > 0 {
+						enabled = true
 					}
 				}
 			case "quality":
@@ -51,9 +51,14 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 			case "transparentBackground":
 				enabled, p.Default = image.TransparentBackground.Supported, image.TransparentBackground.Default
 			case "count":
-				maximum := float64(image.MaxOutputs)
-				if p.Max == nil || maximum < *p.Max {
-					p.Max = &maximum
+				// A legacy snapshot may omit maxOutputs entirely. Zero means
+				// "not configured" and must inherit the plugin ceiling instead
+				// of shrinking it to an invalid 0..0 range.
+				if image.MaxOutputs > 0 {
+					maximum := float64(image.MaxOutputs)
+					if p.Max == nil || maximum < *p.Max {
+						p.Max = &maximum
+					}
 				}
 			}
 			if len(values) > 0 {
@@ -65,11 +70,19 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 				}
 				if len(p.Values) == 0 {
 					enabled = false
-				}
-				if p.Accepts(initial) {
+				} else if p.Accepts(initial) {
 					p.Default = initial
-				} else if len(p.Values) > 0 {
+				} else {
 					p.Default = p.Values[0]
+				}
+			} else if len(definition.Values) > 0 {
+				// A legacy snapshot may have no explicit enum for this parameter
+				// (for example only size presets and quality tiers). Leave it
+				// unset so ResolveImageParameters inherits the plugin enum instead
+				// of publishing an enabled parameter with no allowed values.
+				p.Values = nil
+				if strings.TrimSpace(initial) != "" && p.Accepts(initial) {
+					p.Default = initial
 				}
 			}
 			p.Enabled = &enabled
@@ -82,6 +95,150 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 	}
 	image.Parameters = parameters
 	return projectImageParameters(image)
+}
+
+func legacyImageSizeValuesForDefinition(definition protocol.ImageParameter, presets []ImageSizePreset, values []string) []string {
+	result := make([]string, 0, len(values))
+	seen := map[string]bool{}
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		candidate := value
+		if !definition.Accepts(candidate) {
+			candidate = legacyImageRatioForSize(presets, value)
+			if candidate == "" || !definition.Accepts(candidate) {
+				continue
+			}
+		}
+		if !seen[candidate] {
+			seen[candidate] = true
+			result = append(result, candidate)
+		}
+	}
+	return result
+}
+
+func legacyImageDefaultForDefinition(definition protocol.ImageParameter, presets []ImageSizePreset, value string) string {
+	value = strings.TrimSpace(value)
+	if definition.Accepts(value) {
+		return value
+	}
+	if ratio := legacyImageRatioForSize(presets, value); ratio != "" && definition.Accepts(ratio) {
+		return ratio
+	}
+	if value == "" || strings.EqualFold(value, "auto") || strings.EqualFold(value, "any") {
+		if fallback, ok := definition.Default.(string); ok && definition.Accepts(fallback) {
+			return fallback
+		}
+	}
+	return value
+}
+
+func legacyImageRatioForSize(presets []ImageSizePreset, value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	for _, preset := range presets {
+		if strings.EqualFold(strings.TrimSpace(preset.Size), value) || strings.EqualFold(strings.TrimSpace(preset.Ratio), value) {
+			return strings.TrimSpace(preset.Ratio)
+		}
+	}
+	return ""
+}
+
+func legacyImageResolutionValuesForDefinition(definition protocol.ImageParameter, values []string) []string {
+	result := make([]string, 0, len(values))
+	seen := map[string]bool{}
+	for _, value := range values {
+		candidate, ok := legacyImageResolutionForQuality(definition, value)
+		if !ok || seen[candidate] {
+			continue
+		}
+		seen[candidate] = true
+		result = append(result, candidate)
+	}
+	return result
+}
+
+func legacyImageResolutionDefaultForDefinition(definition protocol.ImageParameter, value string) string {
+	if candidate, ok := legacyImageResolutionForQuality(definition, value); ok {
+		return candidate
+	}
+	if fallback, ok := definition.Default.(string); ok {
+		return fallback
+	}
+	return value
+}
+
+func legacyImageResolutionForQuality(definition protocol.ImageParameter, value string) (string, bool) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	switch value {
+	case "", "auto", "any":
+		if fallback, ok := definition.Default.(string); ok && definition.Accepts(fallback) {
+			return fallback, true
+		}
+		return "", false
+	case "low", "1k":
+		value = "1k"
+	case "medium", "2k":
+		value = "2k"
+	case "high", "4k":
+		value = "4k"
+	}
+	return value, definition.Accepts(value)
+}
+
+// normalizeImagePriceSelector translates legacy image price conditions to the
+// active plugin contract. Stored tiers remain untouched; every read, quote and
+// billing path uses the same selector shape.
+func normalizeImagePriceSelector(parameters []protocol.ImageParameter, selector map[string]string) map[string]string {
+	if len(selector) == 0 {
+		return selector
+	}
+	enabled := map[string]protocol.ImageParameter{}
+	for _, p := range parameters {
+		if p.IsEnabled() {
+			enabled[p.Name] = p
+		}
+	}
+	resolution, hasResolution := enabled["imageResolution"]
+	if !hasResolution || !resolution.Pricing {
+		return selector
+	}
+	result := make(map[string]string, len(selector))
+	for key, value := range selector {
+		result[key] = value
+	}
+	_, hasQuality := enabled["quality"]
+	_, hasResolutionField := enabled["resolution"]
+	for _, legacyKey := range []string{"quality", "resolution"} {
+		if legacyKey == "quality" && hasQuality || legacyKey == "resolution" && hasResolutionField {
+			continue
+		}
+		value, exists := result[legacyKey]
+		if !exists {
+			continue
+		}
+		value = strings.ToLower(strings.TrimSpace(value))
+		if value == "auto" || value == "any" {
+			value = "*"
+		}
+		if value != "*" {
+			mapped, ok := legacyImageResolutionForQuality(resolution, value)
+			if !ok {
+				continue
+			}
+			value = mapped
+		}
+		if existing, exists := result["imageResolution"]; !exists || existing == "" || existing == "*" {
+			result["imageResolution"] = value
+		}
+		delete(result, legacyKey)
+	}
+	return result
 }
 
 // Legacy structs are an execution projection, never a second editable source.
@@ -330,6 +487,7 @@ func resolveImageParameterValues(parameters []protocol.ImageParameter, values ma
 }
 
 func validateImageParameterPriceSelector(parameters []protocol.ImageParameter, selector map[string]string) error {
+	selector = normalizeImagePriceSelector(parameters, selector)
 	allowed := map[string]protocol.ImageParameter{}
 	for _, p := range parameters {
 		if p.IsEnabled() && p.Pricing {

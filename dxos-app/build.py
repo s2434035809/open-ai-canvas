@@ -269,11 +269,26 @@ def rewrite_doll_refs(root):
             replaced += 1
     return replaced
 
-def mcp_manifest(mode, backend_url):
+def detect_source_lineage():
+    """按后端迁移计划识别安装包属于上游 main 还是本地 dev 线。"""
+    migrations = SOURCE_ROOT / "backend" / "internal" / "database" / "migrations.go"
+    if not migrations.is_file():
+        raise SystemExit(f"无法识别源码线：缺少 {migrations}")
+    text = migrations.read_text(encoding="utf-8")
+    dev_markers = (
+        re.search(r"CurrentSchemaVersion\s+int64\s*=\s*81\b", text),
+        re.search(r'version:\s*60,\s*name:\s*"design_documents"', text),
+    )
+    return "dev" if all(dev_markers) else "main"
+
+def mcp_manifest(mode, backend_url, lineage):
     # 两种模式都写显式 YINGCE_BACKEND_MODE：DX OS 升级时会沿用上一版 env 里用户没改过的键，
     # 只靠「有没有 YINGCE_BACKEND_URL」判断会让历史 external 地址劫持新的 bundled 包。
     environment = ({"YINGCE_BACKEND_MODE": "bundled", "YINGCE_BACKEND_PORT": str(BACKEND_PORT)} if mode == "bundled"
                    else {"YINGCE_BACKEND_MODE": "external", "YINGCE_BACKEND_URL": backend_url})
+    # 连接器据此决定是否允许完整 dev 迁移账本；不能靠运行时猜，否则重启会把
+    # 已经成功迁移的 dev 数据库误判成未知账本。
+    environment["YINGCE_SOURCE_LINEAGE"] = lineage
     return {
         "format": "dx-mcp/v1",
         "mcpServers": {
@@ -414,7 +429,8 @@ def package_layout_summary(root):
 def main():
     global DIST, SOURCE_ROOT
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--channel", choices=("dev", "beta", "stable"), default="dev")
+    parser.add_argument("--channel", choices=("auto", "dev", "beta", "stable"), default="auto",
+                        help="发布渠道；auto 按源码线推导：main -> stable，dev -> dev")
     parser.add_argument("--dist", type=Path, default=DIST)
     parser.add_argument("--backend", choices=("bundled", "external"), default="bundled",
                         help="bundled：把后端打进包并由包内连接器拉起；external：只打包前端，连外部后端")
@@ -423,6 +439,8 @@ def main():
     parser.add_argument("--with-payment-plugins", action="store_true", help="同时打入支付插件包（约 85 MB）")
     parser.add_argument("--repo-dir", type=Path, default=None,
                         help="目标提交导出的仓库根，用于取同源的 plugin-packages 与 Agent 运行时；默认当前仓库")
+    parser.add_argument("--lineage", choices=("auto", "main", "dev"), default="auto",
+                        help="安装包源码线；auto 按后端迁移计划识别，决定连接器接受的迁移账本")
     args = parser.parse_args()
     DIST = args.dist.resolve()
     global SOURCE_ROOT
@@ -430,6 +448,8 @@ def main():
         SOURCE_ROOT = args.repo_dir.resolve()
         if not (SOURCE_ROOT / "plugin-packages").is_dir():
             raise SystemExit(f"--repo-dir 下缺少 plugin-packages：{SOURCE_ROOT}")
+    lineage = detect_source_lineage() if args.lineage == "auto" else args.lineage
+    channel = ("dev" if lineage == "dev" else "stable") if args.channel == "auto" else args.channel
 
     if not (DIST / "index.html").is_file(): raise SystemExit("web/dist 不存在，请先运行 cd web && bun run build")
     provenance = DIST / "dxos-build-source.json"
@@ -448,18 +468,19 @@ def main():
         (root / "index.html").write_text(html, encoding="utf-8")
         (root / "dxos-bootstrap.js").write_text(staged_bootstrap(), encoding="utf-8")
         shutil.copytree(APP / "mcp", root / "mcp")
+        (root / "mcp" / "lineage.json").write_text(json.dumps({"lineage": lineage}, indent=2) + "\n", encoding="utf-8")
         staged_thumbs = stage_inspiration_thumbs(root)
         rewrite_inspiration_thumbs_refs(root)
         staged_doll = stage_doll_media(root)
         rewrite_doll_refs(root)
         shutil.copy2(APP / "agent.tools.json", root / "agent.tools.json")
-        (root / "mcp" / "mcp.json").write_text(json.dumps(mcp_manifest(args.backend, args.backend_url), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        (root / "mcp" / "mcp.json").write_text(json.dumps(mcp_manifest(args.backend, args.backend_url, lineage), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         staged_plugins = staged_backend_bytes = staged_runtime = 0
         if args.backend == "bundled":
             staged_plugins, staged_backend_bytes = stage_bundled_backend(
                 root, args.backend_bin.resolve(), args.with_payment_plugins, commit)
             staged_runtime = stage_agent_runtime(root)
-        info = manifest(version, build, args.channel, args.backend)
+        info = manifest(version, build, channel, args.backend)
         (root / "dx-app.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         validate(root, info)
         OUTPUT.mkdir(parents=True, exist_ok=True); target = OUTPUT / f"yingce-main-v{version}-b{build}.zip"; temp_zip = target.with_suffix(".zip.tmp")
@@ -478,6 +499,8 @@ def main():
         finally: temp_zip.unlink(missing_ok=True)
     STATE.parent.mkdir(parents=True, exist_ok=True); STATE.write_text(json.dumps({"build": build}) + "\n", encoding="utf-8")
     print(target); print("source commit:", commit); print("backend mode:", args.backend)
+    print("source lineage:", lineage)
+    print("release channel:", channel)
     print("adapter sha256:", adapter_sha)
     if args.backend == "bundled":
         print(f"bundled backend: {staged_backend_bytes / 1048576:.1f} MB, plugins: {staged_plugins}")

@@ -253,6 +253,13 @@ func (s *Service) openResourceRange(userID string, resource *model.Resource, ran
 	if resource.Status == model.ResourceStatusDeleted {
 		return nil, assets.AccessError(http.StatusGone, "resource_expired", "媒体已清理，请重新生成或上传")
 	}
+	if resource.Status == model.ResourceStatusFailed {
+		message := resource.Error
+		if strings.TrimSpace(message) == "" {
+			message = "资源保存失败，请重新生成或上传"
+		}
+		return nil, assets.AccessError(http.StatusGone, "resource_expired", message)
+	}
 	if resource.Status != model.ResourceStatusReady {
 		return nil, BadAuthRequest("资源尚未上传完成")
 	}

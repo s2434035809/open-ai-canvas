@@ -12,6 +12,44 @@ func TestParsePluginPackageRejectsBareManifest(t *testing.T) {
 	}
 }
 
+// macOS 的 `zip -r` 与 Finder 压缩会写入 `docs/` 目录条目和 `__MACOSX` 元数据。
+// 这些条目不是插件内容，不能让正常包在路径白名单校验处失败。
+func TestParsePluginPackageAcceptsArchiveDirectoryEntries(t *testing.T) {
+	manifest := []byte(`{
+        "apiVersion":"yingce.plugin/v1",
+        "id":"archive-entry",
+        "name":"Archive Entry",
+        "version":"1.0.0",
+        "contributes":{"commands":[{"id":"archive-entry/open","label":"Open"}]}
+    }`)
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	for _, name := range []string{"docs/", "__MACOSX/", "__MACOSX/._manifest.json", "docs/.DS_Store"} {
+		if _, err := writer.Create(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, data := range map[string][]byte{"manifest.json": manifest, "docs/interface.md": []byte("interface")} {
+		file, err := writer.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := ParsePluginPackage(buffer.Bytes())
+	if err != nil {
+		t.Fatalf("package with archive directory entries was rejected: %v", err)
+	}
+	if pkg.Manifest.Metadata.ID != "archive-entry" || len(pkg.Files["docs/interface.md"]) == 0 {
+		t.Fatalf("package = %#v", pkg)
+	}
+}
+
 func TestParsePluginPackageValidatesWebEntry(t *testing.T) {
 	manifest := []byte(`{
         "apiVersion":"yingce.plugin/v1",

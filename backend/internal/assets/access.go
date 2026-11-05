@@ -2,6 +2,7 @@ package assets
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"yingce/backend/internal/kernel"
@@ -107,6 +108,13 @@ func ResolveAccess(resource *model.Resource, setting storage.Settings, options A
 	}
 	if resource.Status == model.ResourceStatusDeleted {
 		return nil, AccessError(http.StatusGone, "resource_expired", "媒体已清理，请重新生成或上传")
+	}
+	if resource.Status == model.ResourceStatusFailed {
+		message := resource.Error
+		if strings.TrimSpace(message) == "" {
+			message = "资源保存失败，请重新生成或上传"
+		}
+		return nil, AccessError(http.StatusGone, "resource_expired", message)
 	}
 	if resource.Status != model.ResourceStatusReady {
 		return nil, AccessError(http.StatusConflict, "resource_not_ready", "资源尚未上传完成")

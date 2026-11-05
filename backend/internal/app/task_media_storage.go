@@ -35,6 +35,16 @@ var (
 // errMediaDownloadStalled 包装 DeadlineExceeded，保证停滞与总超时一样按可重试的保存失败处理。
 var errMediaDownloadStalled = fmt.Errorf("结果下载长时间没有进度：%w", context.DeadlineExceeded)
 
+// mediaResultExpiredError 表示上游结果地址已失效（404/410）。下载场景下不能复用
+// providerHTTPError 的“模型接口不存在”文案，也不能当成可重试的保存失败。
+type mediaResultExpiredError struct {
+	providerHTTPError
+}
+
+func (e mediaResultExpiredError) Error() string {
+	return fmt.Sprintf("%s（HTTP %d）", generatedTransferExpiredMessage, e.StatusCode)
+}
+
 // mediaDownloadProgress 每收到一段数据就重置停滞计时。
 type mediaDownloadProgress struct {
 	reader io.Reader
@@ -154,12 +164,75 @@ func (s *Service) stageInlineMedia(data []byte) (string, error) {
 	return filepath.Base(file.Name()), nil
 }
 
-func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, url, mode string) (name, mimeType string, err error) {
+func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, url, mode string) (string, string, error) {
 	policy, err := s.RuntimePolicy()
 	if err != nil {
 		return "", "", err
 	}
 	limit := min(megabytes(policy.Resource.GeneratedFileMB), mediaStagingBudget)
+	proxyURL := s.mediaDownloadProxyURL(ctx, config)
+	attempts := mediaDownloadAttempts(config.BaseURL, url, proxyURL)
+	var lastErr error
+	for index, attemptProxy := range attempts {
+		if index > 0 && !mediaDownloadFallbackEligible(lastErr) {
+			break
+		}
+		name, mimeType, err := s.downloadTaskMediaOnce(ctx, config, url, mode, limit, attemptProxy)
+		if err == nil {
+			return name, mimeType, nil
+		}
+		lastErr = err
+	}
+	return "", "", lastErr
+}
+
+// mediaDownloadAttempts 决定下载通道顺序。结果文件可能托管在渠道同域（此时还带渠道鉴权），
+// 必须走渠道代理才能取回；跨域 CDN 直连通常更快，代理反而可能长时间没有响应，
+// 因此先直连、失败再回退代理。
+func mediaDownloadAttempts(baseURL, url, proxyURL string) []string {
+	if strings.TrimSpace(proxyURL) == "" {
+		return []string{""}
+	}
+	if sameProviderOrigin(baseURL, url) {
+		return []string{proxyURL}
+	}
+	return []string{"", proxyURL}
+}
+
+func (s *Service) mediaDownloadProxyURL(ctx context.Context, config providerConfig) string {
+	proxyURL := ""
+	if metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok {
+		proxyURL = metadata.ProxyURL
+	}
+	if strings.TrimSpace(proxyURL) == "" && strings.TrimSpace(config.ChannelID) != "" {
+		if ch, err := s.repo.SystemChannel(config.ChannelID); err == nil {
+			proxyURL = ch.ProxyURL
+		}
+	}
+	return strings.TrimSpace(proxyURL)
+}
+
+// mediaDownloadFallbackEligible 只在直连的网络/停滞失败时回退代理；结果链接已失效（404/410）
+// 或调用方主动取消时不值得换通道再试。
+func mediaDownloadFallbackEligible(err error) bool {
+	if err == nil {
+		return false
+	}
+	var expired mediaResultExpiredError
+	if errors.As(err, &expired) {
+		return false
+	}
+	var upstream providerHTTPError
+	if errors.As(err, &upstream) && upstream.StatusCode >= 400 && upstream.StatusCode < 500 {
+		return false
+	}
+	if errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	return true
+}
+
+func (s *Service) downloadTaskMediaOnce(ctx context.Context, config providerConfig, url, mode string, limit int64, proxyURL string) (name, mimeType string, err error) {
 	deadlineCtx, cancelDeadline := context.WithTimeout(withProviderRequestKind(ctx, "download"), mediaDownloadMaxDuration)
 	defer cancelDeadline()
 	downloadCtx, cancelStalled := context.WithCancelCause(deadlineCtx)
@@ -196,17 +269,6 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 		ApplyOutboundHeaders(req, config.Headers)
 	}
 	ApplyDefaultOutboundHeaders(req)
-	// 结果文件可能托管在渠道同域（sameProviderOrigin 时还带渠道鉴权），
-	// 渠道配置了出站代理时下载必须走同一代理，否则配代理渠道的结果无法取回。
-	proxyURL := ""
-	if metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok {
-		proxyURL = metadata.ProxyURL
-	}
-	if strings.TrimSpace(proxyURL) == "" && strings.TrimSpace(config.ChannelID) != "" {
-		if ch, err := s.repo.SystemChannel(config.ChannelID); err == nil {
-			proxyURL = ch.ProxyURL
-		}
-	}
 	// 客户端总时限与上下文一致；真正决定何时放弃的是停滞看门狗。
 	response, err := OutboundHTTPClientWithProxy(mediaDownloadMaxDuration, proxyURL).Do(req)
 	if err != nil {
@@ -215,7 +277,11 @@ func (s *Service) downloadTaskMedia(ctx context.Context, config providerConfig, 
 	defer response.Body.Close()
 	statusCode = response.StatusCode
 	if statusCode < 200 || statusCode >= 300 {
-		return "", "", providerHTTPError{StatusCode: statusCode, Status: response.Status, RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"), time.Now())}
+		upstream := providerHTTPError{StatusCode: statusCode, Status: response.Status, RetryAfter: parseRetryAfter(response.Header.Get("Retry-After"), time.Now())}
+		if statusCode == http.StatusNotFound || statusCode == http.StatusGone {
+			return "", "", mediaResultExpiredError{providerHTTPError: upstream}
+		}
+		return "", "", upstream
 	}
 	if response.ContentLength > limit {
 		return "", "", errors.New("生成文件超过大小限制")

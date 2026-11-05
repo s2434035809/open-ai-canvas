@@ -21,6 +21,22 @@ func (r *Repository) SaveTaskMediaCheckpoint(task *model.Task, encrypted, stage 
 	return nil
 }
 
+// ClearTaskMediaCheckpoint 结束不可恢复的作品保存：上游结果地址已过期时，
+// 检查点里的地址永远下载不到，必须清空才能让任务不再对外提供“重新保存”。
+func (r *Repository) ClearTaskMediaCheckpoint(task *model.Task, stage string) error {
+	result := taskLeaseWriter(r.db.Model(&model.Task{}), task.LeaseOwner).
+		Where("id = ? AND user_id = ? AND status = ? AND route_run = ?", task.ID, task.UserID, model.TaskStatusRunning, task.RouteRun).
+		Updates(map[string]any{"media_recovery_json": "", "media_stage": stage, "updated_at": time.Now()})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrTaskStateConflict
+	}
+	task.MediaRecoveryJSON, task.MediaStage = "", stage
+	return nil
+}
+
 // Manual recovery requeues the same task and order, never a new generation.
 func (r *Repository) RequeueTaskMediaRecovery(task *model.Task, encrypted string) error {
 	now := time.Now()

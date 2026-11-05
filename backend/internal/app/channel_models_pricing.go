@@ -20,7 +20,8 @@ func validateChannelModelTierCapabilities(tiers []model.ChannelModelPriceTier, r
 		image := config.Image
 		if image.Parameters != nil {
 			for _, tier := range tiers {
-				if err := validateImageParameterPriceSelector(image.Parameters, tier.Selector); err != nil {
+				selector := normalizeImagePriceSelector(image.Parameters, tier.Selector)
+				if err := validateImageParameterPriceSelector(image.Parameters, selector); err != nil {
 					return err
 				}
 			}
@@ -175,6 +176,7 @@ func normalizeChannelModelTierSelector(capability string, input ChannelModelPric
 			}
 			selector[name] = value
 		}
+		selector = normalizeImagePriceSelector(parameters[0], selector)
 		if err := validateImageParameterPriceSelector(parameters[0], selector); err != nil {
 			return nil, "", 0, err
 		}

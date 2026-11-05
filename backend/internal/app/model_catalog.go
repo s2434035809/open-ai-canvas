@@ -214,14 +214,16 @@ func (s *Service) sanitizeChannelModel(cm *model.ChannelModel) (PublicChannelMod
 		if !tier.Enabled || !tier.PriceConfigured || !ValidatePriceTierPrice(&tier, cm.Capability, cm.Protocol) {
 			continue
 		}
+		selector := model.DecodeSKUSelector(tier.SelectorJSON)
 		if normalized != nil && normalized.Image != nil && normalized.Image.Parameters != nil {
-			if validateImageParameterPriceSelector(normalized.Image.Parameters, model.DecodeSKUSelector(tier.SelectorJSON)) != nil {
+			selector = normalizeImagePriceSelector(normalized.Image.Parameters, selector)
+			if validateImageParameterPriceSelector(normalized.Image.Parameters, selector) != nil {
 				continue
 			}
 		}
 		publicTiers = append(publicTiers, PublicChannelModelPriceTier{
 			ID:                           tier.ID,
-			Selector:                     model.DecodeSKUSelector(tier.SelectorJSON),
+			Selector:                     selector,
 			Resolution:                   tier.Resolution,
 			VideoSeconds:                 tier.VideoSeconds,
 			BillingMode:                  tier.BillingMode,

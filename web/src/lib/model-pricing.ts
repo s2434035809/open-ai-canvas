@@ -1,7 +1,8 @@
 import { modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
-import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { modelCapabilityConfigFor, normalizeImageValue } from "@/lib/model-capabilities";
+import { imageParameterAccepts, imageParameterRequest, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
 import type { LogicalModelQuote, ModelQuoteRequest, ModelRequestIntent } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
@@ -21,7 +22,7 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
     if (!cost) return null;
     if (cost.pricePolicy === "channel") {
         if (!options.config) return null;
-        const tiers = priceTiersForCurrentSelection(cost.logicalPriceTiers || [], options.capability, options.config, options.requirements);
+        const tiers = priceTiersForCurrentSelection(cost.logicalPriceTiers || [], options.capability, options.config, options.requirements, options.model);
         if (!tiers.length) return null;
         const first = tiers[0];
         if (!first || first.billingMode === "token") return null;
@@ -34,12 +35,13 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
     return creditAmount(cost.billingMode, cost.unitPriceMicrocredits, options.count, options.seconds);
 }
 
-export function priceTiersForCurrentSelection(tiers: ModelPriceTier[], capability: ModelCapability | undefined, config: AiConfig, requirements?: ModelRequirements) {
-    const requested = priceSelectorForRequest(capability, config, requirements);
+export function priceTiersForCurrentSelection(tiers: ModelPriceTier[], capability: ModelCapability | undefined, config: AiConfig, requirements?: ModelRequirements, model?: string) {
+    const requested = priceSelectorForRequest(capability, config, requirements, model);
+    const imageModel = model || config.model || config.imageModel;
     let bestScore = -1;
     let matched: ModelPriceTier[] = [];
     for (const tier of tiers) {
-        const selector = priceSelectorForTier(tier, Boolean(modelCapabilityConfigFor(config, config.model || config.imageModel).image?.parameters));
+        const selector = priceSelectorForTier(tier, Boolean(modelCapabilityConfigFor(config, imageModel).image?.parameters));
         const conditions = Object.entries(selector).filter(([, value]) => value && value !== "*");
         if (conditions.some(([key, value]) => requested[key] !== value)) continue;
         const score = conditions.length;
@@ -95,8 +97,21 @@ export function modelQuoteRequest(config: AiConfig, value: string, capability?: 
     const channel = resolveModelChannel(config, value);
     if (channel.scope !== "system") return undefined;
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
-    if (!cost || (!cost.logicalModelId && capability !== "video")) return undefined;
+    // 后台允许把系统渠道模型直接指定给 Agent，此时没有逻辑模型 ID；
+    // 报价接口本身支持 channelId + modelKey，不能仅凭缺少逻辑模型就判定不可用。
+    // 但仍要确认该模型确实声明了对应能力，避免用视频模型伪造图片报价。
+    if (!cost || cost.capability !== capability) return undefined;
     const input = requirements?.input;
+    // 图片报价必须按被报价的目标模型归一化：全局创作参数可能属于另一个模型，
+    // 直接透传会把大写分辨率或不适用的质量枚举送给后端并触发 400。
+    const options =
+        capability === "image"
+            ? imageOptionsForModel(config, value, requirements, sameModel(config, value, config.model || config.imageModel))
+            : {
+                  ...modelRequestOptions(config, capability),
+                  ...(requirements?.options || {}),
+                  ...(requirements?.videoSeconds ? { videoSeconds: Number(requirements.videoSeconds) } : {}),
+              };
     const intent: ModelRequestIntent = {
         capability,
         operation: capability === "image" ? imagePriceOperation(requirements) : capability === "video" && input ? resolveVideoOperation(input, requirements?.videoOperation) : requirements?.videoOperation,
@@ -105,14 +120,121 @@ export function modelQuoteRequest(config: AiConfig, value: string, capability?: 
             video: input?.videoCount || 0,
             audio: input?.audioCount || 0,
         },
-        options: {
-            ...modelRequestOptions(config, capability),
-            ...(requirements?.options || {}),
-            ...(requirements?.videoSeconds ? { videoSeconds: Number(requirements.videoSeconds) } : {}),
-            ...(requirements?.imageSize ? { size: requirements.imageSize } : {}),
-        },
+        options,
     };
     return cost.logicalModelId ? { logicalModelID: cost.logicalModelId, intent } : { channelId: channel.id, modelKey: modelOptionName(value), intent };
+}
+
+/**
+ * 按目标模型归一化图片报价参数。
+ *
+ * 报价和生成走的是同一套能力声明，但报价入口历史上直接展开全局创作参数，
+ * 当 Agent 的全局模型与目标图片模型不同时会串模型。这里只读取调用方显式
+ * 传入的参数，并按目标模型的枚举做大小写归一；非法值回退到目标模型默认值。
+ */
+export function imageOptionsForModel(config: AiConfig, model: string, requirements?: ModelRequirements, includeGlobal = false): Record<string, unknown> {
+    const profile = modelCapabilityConfigFor(config, model).image;
+    if (!profile) return {};
+    const raw: Record<string, unknown> = { ...(includeGlobal ? globalImageValues(config) : {}), ...(requirements?.options || {}) };
+    if (requirements?.imageSize) raw.size = requirements.imageSize;
+    if (profile.parameters) {
+        const values = canonicalImageParameterValues(profile.parameters, raw, profile);
+        const normalized = imageParameterRequest(profile, {
+            imageParameters: JSON.stringify(values),
+            size: stringValue(values.size),
+            imageResolution: stringValue(values.imageResolution),
+            quality: stringValue(values.quality),
+            count: stringValue(values.count),
+            transparentBackground: stringValue(values.transparentBackground),
+        });
+        return normalized ? { ...normalized } : {};
+    }
+    // 未声明参数表的存量模型沿用旧语义：质量档位可能存的是 1K/2K/4K 分辨率，
+    // 不能按 auto/low/medium/high 归一，否则价格档位匹配会失效。
+    if (includeGlobal) {
+        const options: Record<string, unknown> = {};
+        for (const key of ["size", "quality", "imageResolution", "count", "transparentBackground"]) {
+            if (raw[key] !== undefined && raw[key] !== "") options[key] = raw[key];
+        }
+        if (options.count !== undefined) options.count = Number(options.count) || 1;
+        if (options.transparentBackground !== undefined) options.transparentBackground = options.transparentBackground === true || options.transparentBackground === "true";
+        return options;
+    }
+    const normalized = normalizeImageValue(profile, {
+        size: stringValue(raw.size),
+        quality: stringValue(raw.quality),
+        imageResolution: stringValue(raw.imageResolution),
+        count: stringValue(raw.count),
+        transparentBackground: stringValue(raw.transparentBackground),
+    });
+    const options: Record<string, unknown> = { size: normalized.size, quality: normalized.quality, count: Number(normalized.count) || 1 };
+    if (profile.resolution.supported) options.imageResolution = normalized.imageResolution;
+    if (profile.transparentBackground.supported) options.transparentBackground = normalized.transparentBackground === "true";
+    return options;
+}
+
+function globalImageValues(config: AiConfig) {
+    return {
+        size: config.size,
+        imageResolution: config.imageResolution,
+        quality: config.quality,
+        count: config.count,
+        transparentBackground: config.transparentBackground,
+    };
+}
+
+/** 报价目标是否就是当前激活的创作模型；只有同一模型时才允许带全局参数。 */
+function sameModel(config: AiConfig, left: string, right: string) {
+    if (!left || !right) return false;
+    if (left === right) return true;
+    const leftChannel = resolveModelChannel(config, left);
+    const rightChannel = resolveModelChannel(config, right);
+    return leftChannel.id === rightChannel.id && modelOptionName(left) === modelOptionName(right);
+}
+
+function canonicalImageParameterValues(parameters: ImageParameter[], raw: Record<string, unknown>, profile: { size: { presets?: { size: string; ratio: string; tier: string }[] } }) {
+    const values: Record<string, ImageParameterValue> = {};
+    for (const field of parameters) {
+        if (field.enabled === false) continue;
+        const value = raw[field.name];
+        if (value === undefined || value === null || value === "") continue;
+        if (typeof value === "boolean") {
+            if (imageParameterAccepts(field, value)) values[field.name] = value;
+            continue;
+        }
+        if (typeof value === "number") {
+            if (imageParameterAccepts(field, value)) values[field.name] = value;
+            continue;
+        }
+        if (typeof value !== "string") continue;
+        const trimmed = value.trim();
+        if (!trimmed) continue;
+        if (field.type === "number" || field.type === "integer") {
+            const numeric = Number(trimmed);
+            if (Number.isFinite(numeric) && imageParameterAccepts(field, numeric)) values[field.name] = numeric;
+            continue;
+        }
+        const canonical = field.values?.find((item) => typeof item === "string" && item.trim().toLowerCase() === trimmed.toLowerCase());
+        if (canonical !== undefined) {
+            values[field.name] = canonical;
+            continue;
+        }
+        if (field.name === "size") {
+            // 报价可能带像素尺寸；先按目标模型预设还原成比例，避免退化成默认比例。
+            const tier = stringValue(raw.imageResolution).trim().toLowerCase();
+            const preset = profile.size.presets?.find((item) => item.size.toLowerCase() === trimmed.toLowerCase() && (!tier || item.tier.toLowerCase() === tier));
+            if (preset && imageParameterAccepts(field, preset.ratio)) {
+                values.size = preset.ratio;
+                continue;
+            }
+        }
+        if (imageParameterAccepts(field, trimmed)) values[field.name] = trimmed;
+    }
+    return values;
+}
+
+function stringValue(value: unknown) {
+    return value === undefined || value === null ? "" : String(value);
 }
 
 function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicrocredits: number, count?: string | number, seconds?: string | number) {
@@ -120,7 +242,7 @@ function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicr
     return (unitPriceMicrocredits / 1_000_000) * quantity;
 }
 
-function priceSelectorForRequest(capability: ModelCapability | undefined, config: AiConfig, requirements?: ModelRequirements) {
+function priceSelectorForRequest(capability: ModelCapability | undefined, config: AiConfig, requirements?: ModelRequirements, model?: string) {
     const requested: Record<string, string> = {};
     if (capability === "video") {
         const input = requirements?.input;
@@ -139,8 +261,9 @@ function priceSelectorForRequest(capability: ModelCapability | undefined, config
     }
     if (capability === "image") {
         requested.operation = imagePriceOperation(requirements);
-        const options: Record<string, unknown> = { ...modelRequestOptions(config, "image"), ...requirements?.options, ...(requirements?.imageSize ? { size: requirements.imageSize } : {}) };
-        const profile = modelCapabilityConfigFor(config, config.model || config.imageModel)?.image;
+        const imageModel = model || config.model || config.imageModel;
+        const options: Record<string, unknown> = imageOptionsForModel(config, imageModel, requirements, sameModel(config, imageModel, config.model || config.imageModel));
+        const profile = modelCapabilityConfigFor(config, imageModel)?.image;
         if (profile?.parameters) {
             for (const field of profile.parameters) {
                 if (field.enabled !== false && field.pricing && options[field.name] !== undefined) requested[field.name] = String(options[field.name]);
@@ -149,7 +272,7 @@ function priceSelectorForRequest(capability: ModelCapability | undefined, config
         }
         const imageQuality = String(options.quality ?? "").trim().toLowerCase();
         const imageSize = String(options.size ?? "").trim();
-        Object.assign(requested, imagePriceSelector(imageQuality, imageSize, modelCapabilityConfigFor(config, config.model || config.imageModel)?.image));
+        Object.assign(requested, imagePriceSelector(imageQuality, imageSize, profile, String(options.imageResolution ?? "")));
     }
     return requested;
 }

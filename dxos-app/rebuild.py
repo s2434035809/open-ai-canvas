@@ -158,6 +158,8 @@ def main():
                         help='存放 web/node_modules 的 Docker 卷名')
     parser.add_argument('--refresh-deps', action='store_true',
                         help='强制按当前 web/bun.lock 重装依赖卷（上游升级依赖后用）')
+    parser.add_argument('--lineage', choices=('auto', 'main', 'dev'), default='auto',
+                        help='安装包源码线，透传给 build.py；auto 按后端迁移计划识别')
     args = parser.parse_args()
     builds = REPO / '.local/dxos-builds'
     builds.mkdir(parents=True, exist_ok=True)
@@ -227,8 +229,8 @@ def main():
     if not args.no_package:
         package_script = Path(args.package_script) if args.package_script else REPO / 'dxos-app/build.py'
         command = ['python3', str(package_script), '--dist', str(stage / 'web/dist'),
-                   '--channel', 'dev', '--backend', args.backend,
-                   '--repo-dir', str(stage)]
+                   '--channel', 'auto', '--backend', args.backend,
+                   '--repo-dir', str(stage), '--lineage', args.lineage]
         if args.backend_bin:
             command += ['--backend-bin', args.backend_bin]
         subprocess.run(command, check=True)

@@ -287,10 +287,12 @@ func TestMediaRecoveryTerminalStagesLimitsAndPublicList(t *testing.T) {
 		attempts int
 		age      time.Duration
 		failure  *mediaRecoveryError
+		recover  bool
 	}{
-		{"permanent", 0, 0, &mediaRecoveryError{stage: "upload", cause: providerHTTPError{StatusCode: 403}}},
-		{"budget", 4, 0, &mediaRecoveryError{stage: "download", retryable: true, cause: errors.New("reset")}},
-		{"expired", 0, time.Hour, &mediaRecoveryError{stage: "register", retryable: true, cause: errors.New("database unavailable")}},
+		{"permanent", 0, 0, &mediaRecoveryError{stage: "upload", cause: providerHTTPError{StatusCode: 403}}, true},
+		{"budget", 4, 0, &mediaRecoveryError{stage: "download", retryable: true, cause: errors.New("reset")}, true},
+		{"stale", 0, time.Hour, &mediaRecoveryError{stage: "register", retryable: true, cause: errors.New("database unavailable")}, true},
+		{"result-expired", 0, 0, &mediaRecoveryError{stage: "download", cause: mediaResultExpiredError{providerHTTPError: providerHTTPError{StatusCode: http.StatusNotFound}}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			task := seedMediaTask(t, db, providerConfig{})
@@ -305,21 +307,25 @@ func TestMediaRecoveryTerminalStagesLimitsAndPublicList(t *testing.T) {
 			if err != nil || saved.Status != model.TaskStatusFailed || saved.MediaStage != tc.failure.stage {
 				t.Fatalf("terminal stage: %+v %v", saved, err)
 			}
-			if !strings.Contains(saved.Error, "作品已生成") {
+			if tc.recover && !strings.Contains(saved.Error, "作品已生成") {
 				t.Fatalf("wrong user message: %s", saved.Error)
+			}
+			if !tc.recover && !strings.Contains(saved.Error, "临时链接已过期") {
+				t.Fatalf("expired result message: %s", saved.Error)
 			}
 			listed, err := s.repo.Tasks(task.UserID, 100, "", false)
 			if err != nil {
 				t.Fatal(err)
 			}
-			found := false
+			found, matched := false, false
 			for _, item := range taskSummariesForOutput(listed) {
 				if item.ID == task.ID {
-					found = item.CanRecoverMedia && item.MediaStage == tc.failure.stage
+					matched = true
+					found = item.CanRecoverMedia == tc.recover && item.MediaStage == tc.failure.stage
 				}
 			}
-			if !found {
-				t.Fatal("list lost recovery capability")
+			if !matched || !found {
+				t.Fatalf("list recovery capability = %v, want %v", found, tc.recover)
 			}
 		})
 	}

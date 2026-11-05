@@ -84,15 +84,18 @@ func readPluginPackage(data []byte, keep func(name string) bool) (PluginPackage,
 	files := make(map[string][]byte, len(reader.File))
 	var manifestRaw []byte
 	for _, file := range reader.File {
+		// 目录条目与 macOS 打包元数据不参与插件内容：`zip -r` 和 Finder 压缩都会
+		// 写入 `docs/` 这类以斜杠结尾的目录条目，path.Clean 会去掉末尾斜杠从而
+		// 判为非法路径，导致正常包被拒。这两类条目必须在路径校验之前跳过。
+		if file.FileInfo().IsDir() || isPackageMetadataEntry(file.Name) {
+			continue
+		}
 		name, err := validatePluginPackagePath(file.Name)
 		if err != nil {
 			return PluginPackage{}, err
 		}
 		if _, exists := files[name]; exists {
 			return PluginPackage{}, fmt.Errorf("duplicate plugin package file %q", name)
-		}
-		if file.FileInfo().IsDir() {
-			continue
 		}
 		if file.Mode()&os.ModeSymlink != 0 {
 			return PluginPackage{}, fmt.Errorf("plugin package cannot contain symlink %q", name)
@@ -152,6 +155,17 @@ func validatePluginPackagePath(name string) (string, error) {
 		return name, nil
 	}
 	return "", fmt.Errorf("plugin package path %q is outside the allowed package roots", name)
+}
+
+// isPackageMetadataEntry 识别 macOS 压缩工具写入的元数据条目。它们不属于插件
+// 内容，也不应因为路径白名单而让整个包安装失败。
+func isPackageMetadataEntry(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "__MACOSX" || strings.HasPrefix(name, "__MACOSX/") {
+		return true
+	}
+	base := path.Base(name)
+	return base == ".DS_Store" || strings.HasPrefix(base, "._")
 }
 
 func validatePluginPackageRuntime(manifest Manifest, files map[string][]byte) error {

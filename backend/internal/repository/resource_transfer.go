@@ -84,6 +84,23 @@ func (r *Repository) RemoveResourceTransfer(id, owner string) error {
 	return r.db.Where("resource_id = ? AND lease_owner = ?", id, owner).Delete(&model.ResourceTransfer{}).Error
 }
 
+// FailResourceTransfer 结束一个无法再成功的保存任务：删除转存记录并标记资源失败，
+// 避免临时直链过期后仍按指数退避无限重试。
+func (r *Repository) FailResourceTransfer(userID, id, owner, message string) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		claim := tx.Where("resource_id = ? AND user_id = ? AND lease_owner = ?", id, userID, owner).Delete(&model.ResourceTransfer{})
+		if claim.Error != nil {
+			return claim.Error
+		}
+		if claim.RowsAffected != 1 {
+			return ErrTaskStateConflict
+		}
+		return tx.Model(&model.Resource{}).
+			Where("id = ? AND user_id = ?", id, userID).
+			Updates(map[string]any{"status": model.ResourceStatusFailed, "error": message, "transfer_pending": false, "updated_at": time.Now()}).Error
+	})
+}
+
 func (r *Repository) PublishBrowserThumbnail(userID, id, uploadID, mimeType string, size int64, width, height int, storedLimit, dailyLimit int64) (*model.Resource, error) {
 	var resource model.Resource
 	err := r.db.Transaction(func(tx *gorm.DB) error {

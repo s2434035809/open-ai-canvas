@@ -67,6 +67,13 @@ func (s *Service) resolveResourceAccess(resource *model.Resource, options Resour
 	if resource.Status == model.ResourceStatusDeleted {
 		return nil, assets.AccessError(410, "resource_expired", "媒体已清理，请重新生成或上传")
 	}
+	if resource.Status == model.ResourceStatusFailed {
+		message := resource.Error
+		if strings.TrimSpace(message) == "" {
+			message = "资源保存失败，请重新生成或上传"
+		}
+		return nil, assets.AccessError(410, "resource_expired", message)
+	}
 	if resource.TransferPending {
 		return s.generatedResourceAccess(resource, options)
 	}

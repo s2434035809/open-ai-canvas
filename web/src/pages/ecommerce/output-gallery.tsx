@@ -109,6 +109,7 @@ export function EcommerceOutputGallery({
             onPreview={(value) => setPreview(value)}
             onDownload={onDownload}
             onRetry={() => onRetry(image)}
+            onRegenerate={() => void onRegenerate(image)}
             onEdit={() => setEditing(image.id)}
             onRemove={() => void onRemove(image)}
         />
@@ -246,6 +247,7 @@ function OutputCard({
     onPreview,
     onDownload,
     onRetry,
+    onRegenerate,
     onEdit,
     onRemove,
 }: {
@@ -262,12 +264,17 @@ function OutputCard({
     onPreview: (image: OutputImage) => void;
     onDownload: (item: EcommerceExportItem) => void;
     onRetry: () => void;
+    onRegenerate: () => void;
     onEdit: () => void;
     onRemove: () => void;
 }) {
+    const [failedSrc, setFailedSrc] = useState<string>();
+    const imageFailed = Boolean(src && failedSrc === src);
     const failed = Boolean(task && ["failed", "cancelled"].includes(task.status));
     const status =
-        task?.status === "succeeded"
+        imageFailed && src
+            ? "结果已过期"
+            : task?.status === "succeeded"
             ? "已完成"
             : task?.status === "failed"
               ? "生成失败"
@@ -286,7 +293,14 @@ function OutputCard({
             <div className="commerce-output-card-frame">
                 <button type="button" className="commerce-output-card-media" disabled={!src} onClick={() => src && onPreview({ image, index, src, assetId, resourceId })} aria-label={`预览第 ${index + 1} 张图片`}>
                     {src ? (
-                        <CommerceResultImage ratio={commerceCanvasAspect(image.ratio)} src={src} alt={`${labelOf(imageTypes, image.imageType)}生成结果`} loading="lazy" />
+                        <CommerceResultImage
+                            key={src}
+                            ratio={commerceCanvasAspect(image.ratio)}
+                            src={src}
+                            alt={`${labelOf(imageTypes, image.imageType)}生成结果`}
+                            loading="lazy"
+                            onLoadStateChange={(state) => setFailedSrc(state === "failed" ? src : undefined)}
+                        />
                     ) : working ? (
                         <CommerceGeneratingArtwork queued={!image.taskId || task?.status === "queued"} label={String(index + 1).padStart(2, "0")} />
                     ) : (
@@ -310,6 +324,10 @@ function OutputCard({
                 {failed ? (
                     <Button size="small" onClick={onRetry}>
                         {task!.canRecoverMedia ? "重新保存" : "重试"}
+                    </Button>
+                ) : imageFailed && src ? (
+                    <Button size="small" icon={<RotateCcw size={14} />} onClick={onRegenerate}>
+                        重新生成这张图
                     </Button>
                 ) : null}
                 <Button size="small" type="text" icon={<RotateCcw size={14} />} onClick={onEdit}>

@@ -281,4 +281,134 @@ describe("model request pricing", () => {
         expect(modelQuoteRequest(config, config.model, "video", requirements)?.logicalModelID).toBeUndefined();
         expect(modelQuoteRequest(config, config.model, "image", requirements)).toBeUndefined();
     });
+
+    test("quotes a system channel text model that has no logical model route", () => {
+        const channel = createModelChannel({
+            id: "system-text-channel",
+            name: "系统文本渠道",
+            scope: "system",
+            baseUrl: "/api/system-channel",
+            apiKey: "system",
+            apiFormat: "openai",
+            models: ["gemini-4-argon-high"],
+            modelCosts: [
+                {
+                    model: "gemini-4-argon-high",
+                    capability: "text",
+                    pricePolicy: "channel",
+                    billingMode: "token",
+                    unitPriceMicrocredits: 0,
+                    inputTokenPriceMicrocredits: 0,
+                    outputTokenPriceMicrocredits: 0,
+                    cachedTokenPriceMicrocredits: 0,
+                    capabilityConfig: {
+                        text: {
+                            streaming: true,
+                            contextWindowTokens: 128_000,
+                            maxOutputTokens: 16_384,
+                            references: { promptMaxChars: 32000, maxImages: 8, maxImageBytes: 0, maxVideos: 0, maxVideoBytes: 0 },
+                        },
+                    },
+                },
+            ],
+        });
+        const config = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                channels: [channel],
+                model: `${channel.id}::gemini-4-argon-high`,
+                textModel: `${channel.id}::gemini-4-argon-high`,
+            },
+        }).config;
+
+        const quote = modelQuoteRequest(config, config.model, "text", {
+            capability: "text",
+            input: { textCount: 1, imageCount: 1, videoCount: 0, audioCount: 0, characterCount: 0 },
+        });
+
+        expect(quote?.logicalModelID).toBeUndefined();
+        expect(quote).toMatchObject({
+            channelId: "system-text-channel",
+            modelKey: "gemini-4-argon-high",
+            intent: { capability: "text", inputs: { image: 1 } },
+        });
+    });
+
+    test("normalizes image quote options to the target model instead of the global creation model", () => {
+        const target = "gpt-image-2.5-1k";
+        const other = "agent-image-model";
+        const parameters = (resolutionValues: string[]) => [
+            { name: "size", label: "画幅比例", type: "string" as const, values: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "21:9", "9:16"], default: "1:1", pricing: true },
+            { name: "imageResolution", label: "分辨率", type: "string" as const, values: resolutionValues, default: "1k", pricing: true },
+            { name: "quality", label: "图片质量", type: "string" as const, values: ["auto", "low", "medium", "high"], default: "auto", pricing: true },
+            { name: "count", label: "数量", type: "integer" as const, min: 1, max: 4, default: 1 },
+            { name: "transparentBackground", label: "透明背景", type: "boolean" as const, default: true },
+        ];
+        const channel = createModelChannel({
+            id: "system-channel",
+            name: "系统渠道",
+            scope: "system",
+            baseUrl: "/api/system-channel",
+            apiKey: "system",
+            apiFormat: "openai",
+            models: [target, other],
+            modelCosts: [
+                {
+                    model: target,
+                    capability: "image",
+                    pricePolicy: "channel",
+                    billingMode: "fixed_request",
+                    unitPriceMicrocredits: 3_500_000,
+                    logicalPriceTiers: [{ selector: {}, billingMode: "fixed_request" as const, unitPriceMicrocredits: 3_500_000, resolution: "*", videoSeconds: 0, inputTokenPriceMicrocredits: 0, outputTokenPriceMicrocredits: 0, cachedTokenPriceMicrocredits: 0 }],
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            parameters: parameters(["1k", "2k", "4k"]),
+                            references: { promptMaxChars: 32000, maxImages: 16, maxImageBytes: 30 * 1024 * 1024, maskSupported: true },
+                            size: { parameter: "aspect_ratio", values: ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "21:9", "9:16"], default: "1:1", allowCustom: false },
+                            resolution: { supported: true, values: ["1k", "2k", "4k"], default: "1k" },
+                            quality: { supported: true, values: ["auto", "low", "medium", "high"], default: "auto" },
+                            transparentBackground: { supported: true, default: true },
+                            responseFormat: { supported: true, default: "auto" },
+                            outputFormat: { supported: true },
+                            maxOutputs: 4,
+                        },
+                    },
+                },
+                {
+                    model: other,
+                    capability: "image",
+                    pricePolicy: "channel",
+                    billingMode: "fixed_request",
+                    unitPriceMicrocredits: 1_000_000,
+                    capabilityConfig: { version: 1, image: { parameters: parameters(["1k", "2k"]), references: { promptMaxChars: 32000, maxImages: 16, maxImageBytes: 30 * 1024 * 1024, maskSupported: true }, size: { parameter: "aspect_ratio", values: ["1:1", "16:9"], default: "1:1", allowCustom: false }, resolution: { supported: true, values: ["1k", "2k"], default: "1k" }, quality: { supported: true, values: ["auto", "low", "medium", "high"], default: "auto" }, transparentBackground: { supported: true, default: true }, responseFormat: { supported: true, default: "auto" }, outputFormat: { supported: true }, maxOutputs: 4 } },
+                },
+            ],
+        });
+        const config = normalizeConfigSnapshot({
+            config: {
+                ...defaultConfig,
+                channels: [channel],
+                // 全局创作模型是另一个模型，且带着目标模型不支持的质量枚举与大写分辨率。
+                model: `${channel.id}::${other}`,
+                imageModel: `${channel.id}::${target}`,
+                quality: "4k",
+                imageResolution: "4K",
+                size: "1024x1024",
+            },
+        }).config;
+
+        const quote = modelQuoteRequest(config, `${channel.id}::${target}`, "image", {
+            capability: "image",
+            options: { size: "16:9", imageResolution: "4K", quality: "4k", count: 1 },
+        });
+        const options = quote?.intent.options as Record<string, unknown>;
+
+        expect(options.size).toBe("16:9");
+        expect(options.imageResolution).toBe("4k");
+        // 目标模型没有 4k 质量档，非法枚举回退到模型默认值而不是透传给后端。
+        expect(options.quality).toBe("auto");
+        expect(Object.keys(options).sort()).toEqual(["count", "imageResolution", "quality", "size", "transparentBackground"]);
+        expect(requestCreditCost({ channelMode: "remote", modelCosts: channel.modelCosts, model: target, capability: "image", config, requirements: { capability: "image", options: { size: "16:9", imageResolution: "4K" } }, count: 1 })).toBe(3.5);
+    });
 });

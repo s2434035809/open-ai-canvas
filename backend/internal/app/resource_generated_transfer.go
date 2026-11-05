@@ -20,6 +20,8 @@ import (
 
 const generatedBrowserGrace = 45 * time.Second
 
+const generatedTransferExpiredMessage = "生成结果的临时链接已过期，请重新生成这张图片"
+
 var generatedTransferSlots = make(chan struct{}, 2)
 
 func (s *Service) prepareGeneratedImageResult(ctx context.Context, task *model.Task, result map[string]any) (map[string]any, error) {
@@ -181,6 +183,11 @@ func (s *Service) drainResourceTransfers(ctx context.Context, limit int) {
 				_ = s.ReleaseChunkUploadSession(transfer.UserID, abandoned.UploadID)
 			}
 			if err := s.saveGeneratedResourceFallback(ctx, transfer.UserID, transfer.ResourceID, owner); err != nil {
+				if generatedTransferPermanent(err) {
+					// 上游临时直链已失效：继续退避重试永远不会成功，只会让资源永久卡在待保存。
+					_ = s.repo.FailResourceTransfer(transfer.UserID, transfer.ResourceID, owner, generatedTransferExpiredMessage)
+					return
+				}
 				// Do not persist network errors containing temporary URL credentials.
 				delay := min(time.Minute*time.Duration(1<<min(transfer.Attempts, 6)), time.Hour)
 				_ = s.repo.RetryResourceTransfer(transfer.ResourceID, owner, "后台保存未完成，等待重试", time.Now().Add(delay))
@@ -192,6 +199,16 @@ func (s *Service) drainResourceTransfers(ctx context.Context, limit int) {
 			return
 		}
 	}
+}
+
+// 404/410 表示上游结果地址已过期或不存在，重试没有意义；其他错误仍按可恢复处理。
+func generatedTransferPermanent(err error) bool {
+	var expired mediaResultExpiredError
+	if errors.As(err, &expired) {
+		return true
+	}
+	var upstream providerHTTPError
+	return errors.As(err, &upstream) && (upstream.StatusCode == http.StatusNotFound || upstream.StatusCode == http.StatusGone)
 }
 
 func (s *Service) saveGeneratedResourceFallback(ctx context.Context, userID, id, owner string) error {

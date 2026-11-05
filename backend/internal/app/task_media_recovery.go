@@ -50,6 +50,10 @@ type mediaRecoveryError struct {
 type mediaExecutionTaskKey struct{}
 
 func (e *mediaRecoveryError) Error() string {
+	var expired mediaResultExpiredError
+	if errors.As(e.cause, &expired) {
+		return expired.Error()
+	}
 	return "作品已生成，但保存未完成：" + mediaStageLabel(e.stage)
 }
 func (e *mediaRecoveryError) Unwrap() error { return e.cause }
@@ -331,6 +335,18 @@ func (s *Service) handleMediaRecoveryFailure(task *model.Task, cause error) erro
 	var failure *mediaRecoveryError
 	if !errors.As(cause, &failure) {
 		failure = &mediaRecoveryError{stage: task.MediaStage, retryable: true, cause: cause}
+	}
+	var expired mediaResultExpiredError
+	if errors.As(cause, &expired) {
+		// 上游结果链接已失效，检查点中的地址不可能再下载成功。清空检查点后再落终态，
+		// 让“重新保存”入口消失，只保留重新生成。
+		s.cleanupMediaCheckpointFiles(task)
+		if task.MediaRecoveryJSON != "" {
+			if err := s.repo.ClearTaskMediaCheckpoint(task, task.MediaStage); err != nil {
+				return err
+			}
+		}
+		return s.terminalCoordinator().handleResultPersistenceFailureError(task, failure)
 	}
 	if task.MediaRecoveryJSON != "" {
 		checkpoint, decodeErr := s.decodeMediaCheckpoint(task)

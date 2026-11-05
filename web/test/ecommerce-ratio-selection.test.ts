@@ -3,7 +3,7 @@ import { commerceAutoRatio, displayImageSizeChoices, imageSizeLabel, resolveAuto
 import { automaticMarketingSelections, parseMarketingSelections } from "../src/pages/ecommerce/marketing-materials";
 import { emptyEcommerceDraft } from "../src/services/api/ecommerce";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
-import { commerceImageParameters } from "../src/pages/ecommerce/workflow";
+import { commerceImageParameters, commerceTaskParameters } from "../src/pages/ecommerce/workflow";
 
 describe("ecommerce ratio selection", () => {
     test("selected ratios reach generation unchanged, including 9:16 alongside 2:3", () => {
@@ -14,6 +14,7 @@ describe("ecommerce ratio selection", () => {
             const request = commerceImageParameters(profile, size, "1k");
             expect(request.size).toBe(size);
             expect(request.canvasSize).toBe(size);
+            expect(commerceTaskParameters(request)).not.toHaveProperty("canvasSize");
         }
         profile.size.values = ["9:16", "2:3", "16:9", "1:1"];
         for (const size of profile.size.values) expect(commerceImageParameters(profile, size, "1k").size).toBe(size);

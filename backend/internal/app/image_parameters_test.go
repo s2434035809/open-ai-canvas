@@ -66,6 +66,138 @@ func TestImageParameterRatioUsesDeclaredPixelPreset(t *testing.T) {
 	}
 }
 
+// MODEL_000356 的旧快照：尺寸字段保存像素值，质量字段保存 auto/low/medium/high。
+// 新版 Gemini 插件改为 ratio + imageResolution，读时必须归一化，不能把模型隔离出目录。
+const legacyGeminiNanoBananaCapabilityJSON = `{"version":1,"image":{"references":{"promptMaxChars":32000,"maxImages":16,"maxImageBytes":31457280,"maskSupported":false},"size":{"parameter":"size","values":["auto","2048x2048","1664x2496","2496x1664","1728x2304","2304x1728","1536x2752","2752x1536","3136x1344","2880x2880","2336x3504","3504x2336","2448x3264","3264x2448","2160x3840","3840x2160","3808x1632","1024x1024","1824x1024","1024x1824","1360x1024","1024x1360","1536x1024","1024x1536","1024x1280","1280x1024","2048x878"],"default":"auto","allowCustom":false,"presets":[{"tier":"2k","ratio":"1:1","size":"2048x2048","width":2048,"height":2048},{"tier":"2k","ratio":"2:3","size":"1664x2496","width":1664,"height":2496},{"tier":"2k","ratio":"3:2","size":"2496x1664","width":2496,"height":1664},{"tier":"2k","ratio":"3:4","size":"1728x2304","width":1728,"height":2304},{"tier":"2k","ratio":"4:3","size":"2304x1728","width":2304,"height":1728},{"tier":"2k","ratio":"9:16","size":"1536x2752","width":1536,"height":2752},{"tier":"2k","ratio":"16:9","size":"2752x1536","width":2752,"height":1536},{"tier":"2k","ratio":"21:9","size":"3136x1344","width":3136,"height":1344},{"tier":"4k","ratio":"1:1","size":"2880x2880","width":2880,"height":2880},{"tier":"4k","ratio":"2:3","size":"2336x3504","width":2336,"height":3504},{"tier":"4k","ratio":"3:2","size":"3504x2336","width":3504,"height":2336},{"tier":"4k","ratio":"3:4","size":"2448x3264","width":2448,"height":3264},{"tier":"4k","ratio":"4:3","size":"3264x2448","width":3264,"height":2448},{"tier":"4k","ratio":"9:16","size":"2160x3840","width":2160,"height":3840},{"tier":"4k","ratio":"16:9","size":"3840x2160","width":3840,"height":2160},{"tier":"4k","ratio":"21:9","size":"3808x1632","width":3808,"height":1632},{"tier":"1k","ratio":"1:1","size":"1024x1024","width":1024,"height":1024},{"tier":"1k","ratio":"16:9","size":"1824x1024","width":1824,"height":1024},{"tier":"1k","ratio":"9:16","size":"1024x1824","width":1024,"height":1824},{"tier":"1k","ratio":"4:3","size":"1360x1024","width":1360,"height":1024},{"tier":"1k","ratio":"3:4","size":"1024x1360","width":1024,"height":1360},{"tier":"1k","ratio":"3:2","size":"1536x1024","width":1536,"height":1024},{"tier":"1k","ratio":"2:3","size":"1024x1536","width":1024,"height":1536},{"tier":"1k","ratio":"4:5","size":"1024x1280","width":1024,"height":1280},{"tier":"1k","ratio":"5:4","size":"1280x1024","width":1280,"height":1024},{"tier":"1k","ratio":"21:9","size":"2048x878","width":2048,"height":878}]},"quality":{"supported":true,"values":["auto","low","medium","high"],"default":"auto"},"transparentBackground":{"supported":false,"default":false},"responseFormat":{"supported":false},"outputFormat":{"supported":false,"maxOutputs":4}}}`
+
+func TestLegacyPixelImageConfigMigratesToRatioAndResolution(t *testing.T) {
+	a := imageParameterTestAdapter(t, "google-gemini-image", "gemini-image")
+	registry, err := protocol.NewRegistry(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := DecodeModelCapabilityConfig(legacyGeminiNanoBananaCapabilityJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := NormalizeModelCapabilityConfigForModel("image", "gemini-image", "gemini-nano-banana-2.1", legacy, registry)
+	if err != nil {
+		t.Fatalf("legacy Gemini capability was rejected: %v", err)
+	}
+	if resolved.Image.Size.Default != "1:1" {
+		t.Fatalf("size default = %q, want 1:1", resolved.Image.Size.Default)
+	}
+	for _, value := range resolved.Image.Size.Values {
+		if strings.Contains(value, "x") {
+			t.Fatalf("pixel size leaked into ratio contract: %q", value)
+		}
+	}
+	if !resolved.Image.Resolution.Supported || resolved.Image.Resolution.Default != "1k" || len(resolved.Image.Resolution.Values) != 3 {
+		t.Fatalf("resolution contract = %#v", resolved.Image.Resolution)
+	}
+	if len(resolved.Image.Size.Presets) != 26 {
+		t.Fatalf("size presets were lost: %d", len(resolved.Image.Size.Presets))
+	}
+	for _, p := range resolved.Image.Parameters {
+		if p.Name == "size" && p.Default != "1:1" {
+			t.Fatalf("parameter size default = %#v", p.Default)
+		}
+	}
+}
+
+func TestLegacyImageQualityPriceTierMatchesImageResolution(t *testing.T) {
+	parameters := []protocol.ImageParameter{
+		{Name: "size", Label: "画幅比例", Type: "string", Values: []any{"1:1", "16:9"}, Default: "1:1", Binding: "aspectRatio", Encoding: "ratio"},
+		{Name: "imageResolution", Label: "分辨率", Type: "string", Values: []any{"1k", "2k", "4k"}, Default: "1k", Pricing: true, Binding: "resolution"},
+	}
+	for _, tc := range []struct{ legacy, want string }{{"1k", "1k"}, {"2k", "2k"}, {"4k", "4k"}, {"low", "1k"}, {"medium", "2k"}, {"high", "4k"}} {
+		selector := normalizeImagePriceSelector(parameters, map[string]string{"operation": "text_to_image", "quality": tc.legacy})
+		if selector["imageResolution"] != tc.want || selector["quality"] != "" {
+			t.Fatalf("legacy %s selector = %#v", tc.legacy, selector)
+		}
+		if err := validateImageParameterPriceSelector(parameters, map[string]string{"quality": tc.legacy}); err != nil {
+			t.Fatalf("legacy %s selector rejected: %v", tc.legacy, err)
+		}
+	}
+	tier := newSelectionPriceTier("tier-1k", `{"quality":"1k"}`, "gemini-nano-banana-2.1", "fixed_request")
+	cm := model.ChannelModel{Capability: "image", Protocol: model.ChannelInterfaceGeminiImage, PriceTiers: []model.ChannelModelPriceTier{tier}}
+	intent := ModelRequestIntent{Capability: "image", Options: map[string]any{"imageResolution": "1k", "size": "1:1"}}
+	spec := CapabilitySpec{Capability: "image", ImageParameters: parameters, Options: map[string]OptionConstraint{
+		"size": {Values: []any{"1:1", "16:9"}}, "imageResolution": {Values: []any{"1k", "2k", "4k"}},
+	}}
+	if matched := channelModelPriceTierForIntent(cm, intent, spec); matched == nil || matched.ID != "tier-1k" {
+		t.Fatalf("legacy quality tier did not match imageResolution intent: %#v", matched)
+	}
+}
+
+// 真实故障形态：MODEL_000356 保存旧像素尺寸与 quality 价格档，升级后插件改为
+// ratio + imageResolution。目录发布必须保留可用性，默认参数与旧档位也必须能结算。
+func TestLegacyNanoBananaChannelStaysAvailableAndQuotable(t *testing.T) {
+	tiers := []model.ChannelModelPriceTier{
+		newSelectionPriceTier("PTIER_000273", `{"quality":"1k"}`, "gemini-nano-banana-2.1", "fixed_request"),
+		newSelectionPriceTier("PTIER_000274", `{"quality":"2k"}`, "gemini-nano-banana-2.1", "fixed_request"),
+		newSelectionPriceTier("PTIER_000275", `{"quality":"4k"}`, "gemini-nano-banana-2.1", "fixed_request"),
+	}
+	tiers[0].UnitPriceMicrocredits = 70000
+	tiers[1].UnitPriceMicrocredits = 70000
+	tiers[2].UnitPriceMicrocredits = 80000
+	cm := model.ChannelModel{
+		ID:                   "MODEL_000356",
+		ModelKey:             "gemini-nano-banana-2.1",
+		ProviderModelKey:     "gemini-nano-banana-2.1",
+		DisplayName:          "Nano Banana",
+		Capability:           "image",
+		Protocol:             model.ChannelInterfaceGeminiImage,
+		Enabled:              true,
+		PriceConfigured:      true,
+		CapabilityConfigJSON: legacyGeminiNanoBananaCapabilityJSON,
+		PriceTiers:           tiers,
+	}
+
+	publicModel, err := (&Service{}).sanitizeChannelModel(&cm)
+	if err != nil {
+		t.Fatalf("旧 Nano Banana 配置被目录拒绝：%v", err)
+	}
+	if !publicModel.Available {
+		t.Fatalf("存在可结算价格档时模型应可用，公开档位=%#v", publicModel.PriceTiers)
+	}
+	if len(publicModel.PriceTiers) != 3 {
+		t.Fatalf("公开价格档数量 = %d，期望 3", len(publicModel.PriceTiers))
+	}
+	for _, tier := range publicModel.PriceTiers {
+		if tier.Selector["quality"] != "" {
+			t.Fatalf("旧 quality 选择器泄漏到公开契约：%#v", tier.Selector)
+		}
+		if tier.Selector["imageResolution"] == "" {
+			t.Fatalf("价格档未投影为 imageResolution：%#v", tier.Selector)
+		}
+		if tier.ID == "PTIER_000273" && (tier.Selector["imageResolution"] != "1k" || tier.UnitPriceMicrocredits != 70000) {
+			t.Fatalf("1k 档投影错误：%#v", tier)
+		}
+	}
+	if publicModel.DefaultOptions["imageResolution"] != "1k" || publicModel.DefaultOptions["size"] != "1:1" {
+		t.Fatalf("默认参数 = %#v，期望 imageResolution=1k、size=1:1", publicModel.DefaultOptions)
+	}
+
+	adapter := imageParameterTestAdapter(t, "google-gemini-image", "gemini-image")
+	registry, err := protocol.NewRegistry(adapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := channelModelCapabilitySpec(cm, registry)
+	if err != nil {
+		t.Fatalf("解析渠道能力失败：%v", err)
+	}
+	intent := ModelRequestIntent{Capability: "image", Options: map[string]any{"imageResolution": "1k", "size": "1:1"}}
+	if match := MatchCapability(spec, intent); !match.Matched {
+		t.Fatalf("页面实际提交参数未命中能力合同：%v", match.Reasons)
+	}
+	matched := channelModelPriceTierForIntent(cm, intent, spec)
+	if matched == nil || matched.ID != "PTIER_000273" || matched.UnitPriceMicrocredits != 70000 {
+		t.Fatalf("页面实际提交参数未命中 1k 价格档：%#v", matched)
+	}
+}
+
 func TestImageParametersResolutionOnlyAndLogicalReconciliation(t *testing.T) {
 	a := imageParameterTestAdapter(t, "google-gemini-image", "gemini-image")
 	registry, err := protocol.NewRegistry(a)

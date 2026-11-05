@@ -47,9 +47,19 @@ export function CommerceGeneratingArtwork({ queued, label }: { queued: boolean; 
 
 /** Keyed by source in the gallery, so refresh and newly completed images have
  * their own load lifecycle without restarting generation or using fake progress. */
-export function CommerceResultImage({ ratio, rotation = 0, frameRatio, ...props }: ImgHTMLAttributes<HTMLImageElement> & { ratio: number; rotation?: number; frameRatio?: number }) {
+export function CommerceResultImage({
+    ratio,
+    rotation = 0,
+    frameRatio,
+    onLoadStateChange,
+    ...props
+}: ImgHTMLAttributes<HTMLImageElement> & { ratio: number; rotation?: number; frameRatio?: number; onLoadStateChange?: (state: "loading" | "loaded" | "failed") => void }) {
     const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
     const [naturalRatio, setNaturalRatio] = useState<number>();
+    const updateState = (next: "loading" | "loaded" | "failed") => {
+        setState(next);
+        onLoadStateChange?.(next);
+    };
     const quarterTurn = Math.abs(rotation % 180) === 90;
     const imageRatio = naturalRatio || ratio;
     const displayRatio = frameRatio || (quarterTurn ? 1 / imageRatio : imageRatio);
@@ -62,11 +72,11 @@ export function CommerceResultImage({ ratio, rotation = 0, frameRatio, ...props 
                 onLoad={(event) => {
                     const { naturalWidth, naturalHeight } = event.currentTarget;
                     if (naturalWidth > 0 && naturalHeight > 0) setNaturalRatio(naturalWidth / naturalHeight);
-                    setState("loaded");
+                    updateState("loaded");
                     props.onLoad?.(event);
                 }}
                 onError={(event) => {
-                    setState("failed");
+                    updateState("failed");
                     props.onError?.(event);
                 }}
             />
@@ -74,9 +84,9 @@ export function CommerceResultImage({ ratio, rotation = 0, frameRatio, ...props 
                 <span className="commerce-image-loading" role="status">
                     {state === "failed" ? (
                         <span>
-                            图片加载失败，请刷新重试
+                            图片无法加载
                             <br />
-                            <small>已生成的作品仍然保留</small>
+                            <small>结果链接可能已过期，请重新生成这张图</small>
                         </span>
                     ) : (
                         <CommerceProgressArtwork title="正在载入作品" detail="高清图片加载后自动呈现" />

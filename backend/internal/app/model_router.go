@@ -278,7 +278,7 @@ func channelModelPriceTierForIntent(channelModel model.ChannelModel, intent Mode
 		}
 		tierSelector := skuSelectorForTier(*tier)
 		if parameters != nil {
-			tierSelector = model.DecodeSKUSelector(tier.SelectorJSON)
+			tierSelector = normalizeImagePriceSelector(parameters, model.DecodeSKUSelector(tier.SelectorJSON))
 			if validateImageParameterPriceSelector(parameters, tierSelector) != nil {
 				continue
 			}
@@ -310,7 +310,7 @@ func channelModelHasCompatiblePriceTier(channelModel model.ChannelModel, intent 
 		compatible := true
 		tierSelector := skuSelectorForTier(tier)
 		if parameters != nil {
-			tierSelector = model.DecodeSKUSelector(tier.SelectorJSON)
+			tierSelector = normalizeImagePriceSelector(parameters, model.DecodeSKUSelector(tier.SelectorJSON))
 			if validateImageParameterPriceSelector(parameters, tierSelector) != nil {
 				continue
 			}
