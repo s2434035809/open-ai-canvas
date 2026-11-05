@@ -141,7 +141,6 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         incomplete: "L'historique n'est pas encore entièrement chargé. Veuillez réessayer.",
         copyLink: "Copier le lien de la conversation",
         new: "Nouvelle création",
-        newHint: "Démarrer une nouvelle conversation créative",
         listLabel: "Historique des conversations, de la plus récente à la plus ancienne",
         renameLabel: "Renommer la conversation",
         notStarted: "Rien de créé pour l'instant",
@@ -204,6 +203,9 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         regenerateContent: "La page n'a peut-être simplement pas reçu le résultat. Essayez d'abord « Récupérer le résultat ». Régénérer soumet une nouvelle tâche et facture à nouveau.",
         regenerateConfirm: "Régénérer quand même",
         regenerateCancel: "Pas maintenant",
+        regenerateUncertainTitle: "La facturation de la dernière requête est encore incertaine",
+        regenerateUncertainContent:
+            "La passerelle amont a expiré : la requête d'origine est peut-être toujours en cours et déjà facturée. Vérifiez d'abord si elle a été facturée ou a produit une image. Régénérer soumet une nouvelle tâche et facture à nouveau.",
         quickEditLabel: "Modifier rapidement le prompt",
         quickEditPlaceholder: "Continuez à décrire votre idée…",
         expandComposer: "Ouvrir l'éditeur complet",

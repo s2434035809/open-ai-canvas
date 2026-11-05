@@ -4,7 +4,7 @@ import { conversationTimeFormatter, type CreationConversation, type CreationHist
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { useUserStore } from "@/stores/use-user-store";
-import { App, Dropdown } from "antd";
+import { App, Button, Dropdown, Input } from "antd";
 import { displayCreationPrompt } from "./creation-references";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { Clapperboard, Download, Image as ImageIcon, Link as LinkIcon, MessageSquareText, MoreHorizontal, Orbit, Pencil, Plus, RefreshCw, Search, Sparkles, Trash2, X } from "lucide-react";
@@ -134,7 +134,7 @@ export function CreationHistoryDrawer({
             onClose={onClose}
             placement="right"
             size="min(440px, 100vw)"
-            closeIcon={<X className="size-4" />}
+            closable={{ placement: "end", closeIcon: <X className="size-4" /> }}
             className="creation-history-drawer"
             rootClassName="creation-history-drawer-root"
             title={

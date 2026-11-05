@@ -141,7 +141,6 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         incomplete: "Der Verlauf wurde noch nicht vollständig geladen. Bitte erneut versuchen.",
         copyLink: "Link zur Unterhaltung kopieren",
         new: "Neue Kreation",
-        newHint: "Neue kreative Unterhaltung beginnen",
         listLabel: "Unterhaltungsverlauf, zuletzt aktualisierte zuerst",
         renameLabel: "Unterhaltung umbenennen",
         notStarted: "Noch nichts erstellt",
@@ -204,6 +203,9 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         regenerateContent: "Die Seite hat das Ergebnis vielleicht nur nicht rechtzeitig erhalten. Versuche zuerst „Ergebnis erneut abrufen“. Neu generieren startet eine neue Aufgabe und wird erneut berechnet.",
         regenerateConfirm: "Trotzdem neu generieren",
         regenerateCancel: "Jetzt nicht",
+        regenerateUncertainTitle: "Die Abrechnung der letzten Anfrage ist noch unklar",
+        regenerateUncertainContent:
+            "Das Upstream-Gateway hat das Zeitlimit überschritten. Die ursprüngliche Anfrage läuft möglicherweise noch und wurde eventuell schon berechnet. Prüfe zuerst, ob sie berechnet wurde oder ein Bild erzeugt hat. Neu generieren startet eine neue Aufgabe und wird erneut berechnet.",
         quickEditLabel: "Prompt schnell bearbeiten",
         quickEditPlaceholder: "Beschreibe deine Idee weiter…",
         expandComposer: "Vollständigen Editor öffnen",

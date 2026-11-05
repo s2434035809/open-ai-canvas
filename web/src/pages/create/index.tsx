@@ -10,8 +10,8 @@ import { useCreationConversationRoute } from "./use-creation-conversation-route"
 import { createCreationHistoryWriter, creationConversationPath, creationHistoryInput, restoreCreationConversation } from "./creation-conversation-history";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
-import { generationErrorMessage } from "@/lib/generation-error";
-import { isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
+import { generationErrorCode, generationErrorMessage } from "@/lib/generation-error";
+import { isGenerationCostUncertainError, isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
 import { creationResultAssetIds } from "@/lib/canvas/canvas-asset-handoff";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { createClientId } from "@/lib/client-id";
@@ -136,7 +136,8 @@ import {
     selectCreationConversationMode,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
+import { creationLibraryDisabledReason, creationLibrarySelectionToAttachments } from "./creation-library";
+import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
 import { CreationRecentCanvases } from "./creation-recent-canvases";
@@ -2652,16 +2653,18 @@ export default function CreatePage() {
         }
     };
 
-    // 作品可能已经生成（页面只是没拿到结果，或仍在重连）时，重新生成会提交新任务并再次扣费，先确认。
+    // 作品可能已经生成（页面只是没拿到结果，或仍在重连），或上游超时后费用不确定时，重新生成会提交新任务并再次扣费，先确认。
     const regenerateMessage = (item: CreationMessage, index: number) => {
-        if (!creationMessageNeedsResultSync(item) && !(item.syncInterrupted && (item.status === "pending" || item.status === "streaming"))) {
+        const resultMayExist = creationMessageNeedsResultSync(item) || Boolean(item.syncInterrupted && (item.status === "pending" || item.status === "streaming"));
+        const costUncertain = item.status === "error" && isGenerationCostUncertainError(item.error);
+        if (!resultMayExist && !costUncertain) {
             void retryFailedMessage(item, index);
             return;
         }
         modal.confirm({
             className: "workspace-modal workspace-modal-compact",
-            title: t("create.page.regenerateTitle"),
-            content: t("create.page.regenerateContent"),
+            title: t(resultMayExist ? "create.page.regenerateTitle" : "create.page.regenerateUncertainTitle"),
+            content: t(resultMayExist ? "create.page.regenerateContent" : "create.page.regenerateUncertainContent"),
             okText: t("create.page.regenerateConfirm"),
             cancelText: t("create.page.regenerateCancel"),
             onOk: () => retryFailedMessage(item, index),
@@ -2859,8 +2862,6 @@ export default function CreatePage() {
                         >
                             重试同步
                         </button>
-                    </div>
-                ) : null}
                 {conversationStorageError ? (
                     <p role="status" className="mx-auto mb-3 max-w-3xl px-4 text-xs text-foreground/55">
                         本地历史读取失败，当前会话仍保留。 {conversationStorageError}{" "}
@@ -2934,10 +2935,10 @@ export default function CreatePage() {
                                         <span>{t("create.history.title")}</span>
                                     </button>
                                 </header>
-                                <div className="creation-composer-stage is-home-mode">
-                                    <div className="creation-empty-composer">
-                                        <CreationComposer {...composerProps} variant="empty" />
-                                    </div>
+                                <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
+                                    <CreationModeCard mode={mode} agentActive={agentMode} onAgentSelect={() => setAgentMode(true)} onModeChange={(next) => { setAgentMode(false); selectMode(next); }}>
+                                        {agentMode ? <CreationAgentEntry /> : <div className="creation-empty-composer"><CreationComposer {...composerProps} variant="empty" /></div>}
+                                    </CreationModeCard>
                                 </div>
                                 <CreationEmptySuggest
                                     onStartPrompt={startPrompt}

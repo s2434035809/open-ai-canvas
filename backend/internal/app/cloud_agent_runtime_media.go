@@ -618,6 +618,19 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 		}
 		return nil
 	}
+	if settings != nil && state.MediaBatch != nil && state.MediaBatch.ID == approvalID {
+		return BadAuthRequest("批量生成的模型与规格在申请时统一确定，不能在审批卡里逐条修改；需要调整请暂不执行，让 Agent 重新申请")
+	}
+	// 批准后的收尾由本请求负责，先登记再落库：决定一落库运行就是 running，Pi 会话据登记
+	// 让出执行权，不会抢在收尾前用原始提示词另起一轮。同一审批的并发请求只有一个能登记，
+	// 其余只记录决定。见 cloud_agent_approval_followup.go。
+	followUp := false
+	if decision == "approve" {
+		key := cloudAgentApprovalFollowUpKey(id, approvalID)
+		if followUp = s.claimCloudAgentApprovalFollowUp(key); followUp {
+			defer s.releaseCloudAgentApprovalFollowUp(key)
+		}
+	}
 	// 只在记录审批决定的这次写入期间持锁：随后的工具执行（advanceCloudAgentTool）
 	// 会自己获取 storageMu，持锁到函数返回会造成自锁。旧 Pi 会话退出前仍可能
 	// 写入最后一个事件，因此审批决定采用重读后 CAS 重试。
@@ -634,7 +647,9 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 			}
 			if previous, ok := state.Decisions[approvalID]; ok {
 				if previous == decision && (settings == nil || state.DecisionSettings[approvalID] == creationHash(settings)) {
-					return nil
+					// 并发的同一决定已经先落库：决定不再重写，收尾仍由登记方完成。
+					err = nil
+					break
 				}
 				return cloudAgentDecisionConflict(previous)
 			}
@@ -697,6 +712,10 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 				current.Status = "rejected"
 				current.FailureMessage = ""
 				state.Approval = nil
+				if state.MediaBatch != nil && state.MediaBatch.ID == approvalID {
+					// 被拒绝的批次从未提交任务；草稿节点保留在画布上，批次状态直接丢弃。
+					state.MediaBatch = nil
+				}
 				cloudAgentDropInterjections(id, rejectionEndText, &state)
 				message := rejectionText
 				if state.Request.Surface == "creation" {
@@ -731,7 +750,7 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 			break
 		}
 	}
-	if err != nil || decision != "approve" {
+	if err != nil || decision != "approve" || !followUp {
 		return err
 	}
 	if len(state.RetryReplay) > 0 {

@@ -44,8 +44,12 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.CommercePlanSubmit:    {Preview: cloudAgentRejectCommercePreview},
 		agenttool.CommercePlanWait:      {Read: cloudAgentRejectDirectCommerceRead},
 		agenttool.GenerateImageBatch:    {Pipeline: cloudAgentToolMedia},
-		agenttool.DramaGetContext:       {Read: cloudAgentHandleDramaGetContext},
-		agenttool.DramaAdoptCanvasMedia: {Write: applyCloudAgentDramaAdopt, Preview: cloudAgentPreviewDramaAdopt},
+		agenttool.GenerateMediaBatch:     {Pipeline: cloudAgentToolMedia},
+		agenttool.MediaBatchControl:      {Read: cloudAgentHandleMediaBatchControlFallback},
+		agenttool.CanvasBuildBoard:       {Write: applyCloudAgentBuildBoard, Preview: cloudAgentPreviewBuildBoard},
+		agenttool.CanvasPreflight:        {Read: cloudAgentHandleCanvasPreflight},
+		agenttool.DramaGetContext:        {Read: cloudAgentHandleDramaGetContext},
+		agenttool.DramaAdoptCanvasMedia:  {Write: applyCloudAgentDramaAdopt, Preview: cloudAgentPreviewDramaAdopt},
 	}
 }
 

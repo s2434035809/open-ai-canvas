@@ -558,7 +558,14 @@ func (s *Service) executeCloudAgentRuntimeTool(ctx context.Context, userID, runI
 		if cloudAgentRunTerminal(run.Status) && run.Status != "completed" {
 			return nil, fmt.Errorf("%s", firstNonEmpty(run.FailureMessage, "Agent 工具执行失败"))
 		}
-		if !cloudAgentMediaPending(&state) {
+		if content, ok := cloudAgentToolMessage(&state, call.ID); ok {
+			return cloudAgentPiToolResult(call, content), nil
+		}
+		if batch := state.MediaBatch; batch.active() && batch.CallID == call.ID {
+			// 批次在后台执行：像审批一样暂停 Pi 会话，结束后由执行器写入回执并续跑。
+			return map[string]any{"pause": true, "approvalId": batch.ID, "content": cloudAgentPiMediaBatchPauseText}, nil
+		}
+		if !cloudAgentMediaPending(&state) && state.MediaTaskID == "" {
 			return nil, fmt.Errorf("tool %s produced no result", call.Function.Name)
 		}
 		if _, err := s.waitCloudAgentMediaTask(ctx, userID, runID, state.MediaTaskID); err != nil {
