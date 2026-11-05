@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ImgHTMLAttributes, type ReactNode } from "react";
 
-import { getResourceAccess, resolveResourceAccessURL, resourceIdFromStorageKey, subscribeResourceAccessUpdates, type ResourceAccessVariant } from "@/services/api/resources";
+import { getResourceAccess, getResourceBlob, resolveResourceAccessURL, resourceIdFromStorageKey, subscribeResourceAccessUpdates, type ResourceAccessVariant } from "@/services/api/resources";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { ApiError } from "@/services/api/request";
 import { resolveImageUrl } from "@/services/image-storage";
@@ -16,9 +16,8 @@ type CachedResourceImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src">
 };
 
 /**
- * 远程资源图片统一使用 OSS/CDN 授权地址。
- * Blob 缓存仍可用于导出、抽帧等字节处理，但不作为媒体展示 src，避免把
- * `blob:http(s)://...` 泄露到节点、素材库和浏览器媒体链路中。
+ * 远程资源优先使用 OSS/CDN 授权地址；浏览器无法读取时才临时使用
+ * 鉴权 Blob URL 展示，且不写回节点或素材数据。
  */
 export function CachedResourceImage({ storageKey, src = "", fallback = null, loadingFallback = fallback, eager = false, variant = "original", onError, ...props }: CachedResourceImageProps) {
     const resourceId = resourceIdFromStorageKey(storageKey);
@@ -34,7 +33,13 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
     const [failedIdentity, setFailedIdentity] = useState("");
     const [expiredIdentity, setExpiredIdentity] = useState("");
     const [accessRevision, setAccessRevision] = useState(0);
+    const ownedBlobURLs = useRef(new Set<string>());
     const cachedSrc = displayed?.identity === identity ? displayed.src : "";
+
+    useEffect(() => () => {
+        for (const url of ownedBlobURLs.current) URL.revokeObjectURL(url);
+        ownedBlobURLs.current.clear();
+    }, []);
 
     useEffect(() => subscribeResourceAccessUpdates((id) => {
         if (id === resourceId && scope === getActiveUserScope()) setAccessRevision((value) => value + 1);
@@ -70,36 +75,49 @@ export function CachedResourceImage({ storageKey, src = "", fallback = null, loa
         const isCurrent = () => !cancelled && !controller.signal.aborted && getActiveUserScope() === scope;
         const load = async () => {
             let candidate = src;
-            if (remoteResource && resourceId) {
-                try {
+            let fallbackBlobURL = "";
+            try {
+                if (remoteResource && resourceId) {
                     const access = await getResourceAccess(storageKey, "display", variant);
                     candidate = resolveResourceAccessURL(access.url);
-                } catch (error) {
-                    if (variant !== "thumbnail" || (error instanceof ApiError && error.reason === "resource_expired")) throw error;
-                    const access = await getResourceAccess(storageKey, "display", "original");
-                    candidate = resolveResourceAccessURL(access.url);
+                } else if (localImageResource && storageKey) {
+                    candidate = (await resolveImageUrl(storageKey, src)) || src;
                 }
-            } else if (localImageResource && storageKey) {
-                candidate = (await resolveImageUrl(storageKey, src)) || src;
-            }
-            if (!candidate) throw new Error("图片地址为空");
-            try {
+                if (!candidate) throw new Error("图片地址为空");
                 await prepareCanvasImage(candidate, controller.signal);
             } catch (error) {
-                if (!remoteResource || variant !== "thumbnail") {
-                    if (candidate !== src && src) await prepareCanvasImage(src, controller.signal);
-                    else throw error;
-                } else {
+                if (remoteResource && storageKey && !(error instanceof ApiError && error.reason === "resource_expired")) {
+                    try {
+                        const blob = await getResourceBlob(storageKey, { signal: controller.signal, variant: "original", purpose: "browser-process" });
+                        if (!blob) throw error;
+                        fallbackBlobURL = URL.createObjectURL(blob);
+                        await prepareCanvasImage(fallbackBlobURL, controller.signal);
+                        candidate = fallbackBlobURL;
+                    } catch (fallbackError) {
+                        if (fallbackBlobURL) URL.revokeObjectURL(fallbackBlobURL);
+                        throw fallbackError;
+                    }
+                } else if (variant === "thumbnail" && remoteResource && storageKey && !(error instanceof ApiError && error.reason === "resource_expired")) {
                     const access = await getResourceAccess(storageKey, "display", "original");
-                    const originalURL = resolveResourceAccessURL(access.url);
-                    if (!originalURL || originalURL === candidate) throw error;
-                    await prepareCanvasImage(originalURL, controller.signal);
-                    candidate = originalURL;
+                    candidate = resolveResourceAccessURL(access.url);
+                    await prepareCanvasImage(candidate, controller.signal);
+                } else if (candidate !== src && src) {
+                    await prepareCanvasImage(src, controller.signal);
+                    candidate = src;
+                } else {
+                    throw error;
                 }
             }
             if (isCurrent()) {
+                if (displayedRef.current?.src.startsWith("blob:")) {
+                    URL.revokeObjectURL(displayedRef.current.src);
+                    ownedBlobURLs.current.delete(displayedRef.current.src);
+                }
+                if (fallbackBlobURL) ownedBlobURLs.current.add(fallbackBlobURL);
                 setDisplayed({ identity, src: candidate });
                 setFailedIdentity("");
+            } else if (fallbackBlobURL) {
+                URL.revokeObjectURL(fallbackBlobURL);
             }
         };
         void load().catch((error) => {
