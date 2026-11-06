@@ -21,8 +21,8 @@ import (
 // v79（电商 Agent 与知识库）顺延为 v81；上游 1.7.3.6/1.7.3.7 的 v80-v82
 // （支付实收与汇率、方舟真人素材、文本缓存写入价）整体顺延为 v82-v84。
 // 启动时会把上游库的账本记录归一化到本仓库的版本号。
-// 上游 v1.8.0 的 v83-v87 整体顺延为 v85-v89。
-const CurrentSchemaVersion int64 = 89
+// 上游 v1.8.0 的 v83-v87 整体顺延为 v85-v89；v1.8.1 的 v88-v89 顺延为 v90-v91。
+const CurrentSchemaVersion int64 = 91
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -330,6 +330,98 @@ var schemaMigrations = []migration{
 		// 灵感上新：定时同步的上游灵感条目，只建新表；开关与同步记录存 system_settings。
 		return tx.AutoMigrate(&model.InspirationFeedEntry{})
 	}},
+	{version: 90, name: "reference_video_billing", checksum: "sha256:reference-video-billing-v88-20261106", apply: migrateReferenceVideoBilling},
+	{version: 91, name: "reference_video_cost_price", checksum: "sha256:reference-video-cost-price-v89-20261106", apply: migrateReferenceVideoCostPrice},
+}
+
+// migrateReferenceVideoCostPrice 为价格档成本和账单成本快照增加带参考视频的成本价。
+// 新列 NOT NULL DEFAULT 0，旧订单的成本口径不变。版本 88 自动开启参考视频计费的全 Token 视频模型，
+// 挂参考视频的订单从此按带参考视频成本价记成本：这些 Token 档把带参考视频成本价回填为现有成本价，
+// 否则升级后这类订单的成本会记成 0，直到管理员重新保存模型。
+func migrateReferenceVideoCostPrice(tx *gorm.DB) error {
+	columns := []string{"cost_reference_video_unit_price_microcredits", "cost_reference_video_output_token_price_microcredits"}
+	for _, entity := range []any{&model.ChannelModelPriceTier{}, &model.BillingOrder{}} {
+		if !tx.Migrator().HasTable(entity) {
+			continue
+		}
+		for _, column := range columns {
+			if tx.Migrator().HasColumn(entity, column) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(entity, column); err != nil {
+				return err
+			}
+		}
+	}
+	if !tx.Migrator().HasTable(&model.ChannelModel{}) || !tx.Migrator().HasTable(&model.ChannelModelPriceTier{}) {
+		return nil
+	}
+	enabled := tx.Model(&model.ChannelModel{}).Select("id").Where("capability = ? AND reference_video_billing = ?", "video", true)
+	return tx.Model(&model.ChannelModelPriceTier{}).
+		Where("billing_mode = ? AND channel_model_id IN (?) AND cost_reference_video_output_token_price_microcredits = ?", "token", enabled, 0).
+		Update("cost_reference_video_output_token_price_microcredits", gorm.Expr("cost_output_token_price_microcredits")).Error
+}
+
+// migrateReferenceVideoBilling 增加视频模型的“参考视频计费”开关、价格档的带参考视频价格和账单的参考视频快照。
+// 开关默认关闭；只有已经全部按 Token 计费的视频模型开启开关，并把带参考视频的 Token 价格填成现价，
+// 这些模型原本就把参考视频计入公式用量，迁移后扣费结果不变。含按秒价格档的模型保持关闭，
+// 避免按秒订单因计入参考视频秒数而悄悄涨价。
+func migrateReferenceVideoBilling(tx *gorm.DB) error {
+	for _, target := range []struct {
+		entity  any
+		columns []string
+	}{
+		{&model.ChannelModel{}, []string{"reference_video_billing"}},
+		{&model.ChannelModelPriceTier{}, []string{"reference_video_unit_price_microcredits", "reference_video_output_token_price_microcredits"}},
+		{&model.BillingOrder{}, []string{"reference_video_count", "reference_video_millis", "reference_video_billed"}},
+	} {
+		if !tx.Migrator().HasTable(target.entity) {
+			continue
+		}
+		for _, column := range target.columns {
+			if tx.Migrator().HasColumn(target.entity, column) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(target.entity, column); err != nil {
+				return err
+			}
+		}
+	}
+	if !tx.Migrator().HasTable(&model.ChannelModel{}) || !tx.Migrator().HasTable(&model.ChannelModelPriceTier{}) {
+		return nil
+	}
+	var tokenModelIDs, perSecondModelIDs []string
+	if err := tx.Model(&model.ChannelModelPriceTier{}).Where("billing_mode = ?", "token").Distinct().Pluck("channel_model_id", &tokenModelIDs).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&model.ChannelModelPriceTier{}).Where("billing_mode = ?", "per_second").Distinct().Pluck("channel_model_id", &perSecondModelIDs).Error; err != nil {
+		return err
+	}
+	excluded := make(map[string]bool, len(perSecondModelIDs))
+	for _, id := range perSecondModelIDs {
+		excluded[id] = true
+	}
+	candidates := make([]string, 0, len(tokenModelIDs))
+	for _, id := range tokenModelIDs {
+		if !excluded[id] {
+			candidates = append(candidates, id)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	var videoModelIDs []string
+	if err := tx.Model(&model.ChannelModel{}).Where("capability = ? AND id IN ?", "video", candidates).Pluck("id", &videoModelIDs).Error; err != nil {
+		return err
+	}
+	if len(videoModelIDs) == 0 {
+		return nil
+	}
+	if err := tx.Model(&model.ChannelModel{}).Where("id IN ?", videoModelIDs).Update("reference_video_billing", true).Error; err != nil {
+		return err
+	}
+	return tx.Model(&model.ChannelModelPriceTier{}).Where("billing_mode = ? AND channel_model_id IN ?", "token", videoModelIDs).
+		Update("reference_video_output_token_price_microcredits", gorm.Expr("output_token_price_microcredits")).Error
 }
 
 // migrateArkAssetGroups 把方舟真人素材库扩展为真人 / 虚拟 / 版权 IP 三类素材组：
@@ -1088,16 +1180,16 @@ const userFeedbacksMigrationVersion int64 = 62
 // 上游 v61-v71 的短剧/存储空间/资源卸载任务在 dev 线整体顺延为 v63-v73。
 const upstreamDramaMigrationOffset int64 = 2
 
-// upstreamV173MigrationOffset 是上游 1.7.3/1.7.3.4/1.7.3.5/1.7.3.6/1.7.3.7/1.8.0 新迁移
-// v72-v87 与本仓库 v74-v89 的差值。
+// upstreamV173MigrationOffset 是上游 1.7.3/1.7.3.4/1.7.3.5/1.7.3.6/1.7.3.7/1.8.0/1.8.1 新迁移
+// v72-v89 与本仓库 v74-v91 的差值。
 // 本仓库的 v72/v73 已被资源卸载任务与剧情段模式占用，必须整体后移。
 const upstreamV173MigrationOffset int64 = 2
 
-// normalizeUpstreamV173MigrationLedger 把上游 1.7.3/1.7.3.4/1.7.3.5/1.7.3.6/1.7.3.7/1.8.0 数据库里的
-// v72-v87 账本记录顺延到 v74-v89。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
+// normalizeUpstreamV173MigrationLedger 把上游 1.7.3/1.7.3.4/1.7.3.5/1.7.3.6/1.7.3.7/1.8.0/1.8.1 数据库里的
+// v72-v89 账本记录顺延到 v74-v91。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
 // dev 的 v73/drama_segment_mode。只搬运身份完全匹配的记录，其他占用保持原样。
 func normalizeUpstreamV173MigrationLedger(tx *gorm.DB) error {
-	for version := int64(87); version >= 72; version-- {
+	for version := int64(89); version >= 72; version-- {
 		target := version + upstreamV173MigrationOffset
 		item, ok := migrationPlanItem(target)
 		if !ok {
