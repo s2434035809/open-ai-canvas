@@ -5,7 +5,8 @@ import (
 )
 
 func TestCreationDiscoversOnlyInstalledCompatibleSkillsWithoutExplicitSelection(t *testing.T) {
-	s, _, _, _ := creationTestService(t)
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	available := surfaceSkillForTest(t, s, "agentSurfaces: [\"creation\"]\n")
 	canvasOnly := surfaceSkillForTest(t, s, "agentSurfaces: [\"canvas\"]\n")
 	req := creationAgentRequest()

@@ -25,6 +25,7 @@ const cloudAgentOperation = "cloud_agent"
 // turns reference the previous run, not a mutable in-memory conversation. This
 // reuses transactional billing, worker leases, cancellation and text replay.
 type CloudAgentRequest struct {
+	PageContext         *CloudAgentPageContext           `json:"pageContext,omitempty"`
 	CreationContext     []CloudAgentCreationContextEntry `json:"creationContext,omitempty"`
 	LatestVisibleResult *CloudAgentCreationVisibleResult `json:"latestVisibleResult,omitempty"`
 
@@ -114,6 +115,15 @@ type CloudAgentContextSelection struct {
 	ProjectID string   `json:"projectId,omitempty"`
 }
 
+// CloudAgentPageContext 是页面提供给 Agent 的最小资源身份，不携带镜头正文。
+// 正文和版本必须由短剧服务从服务端最新快照读取，避免客户端把过期内容当作事实。
+type CloudAgentPageContext struct {
+	Kind      string `json:"kind"`
+	ProjectID string `json:"projectId"`
+	EpisodeID string `json:"episodeId,omitempty"`
+	ShotID    string `json:"shotId,omitempty"`
+}
+
 const cloudAgentMaxStepsLimit = 9999
 const cloudAgentMaxConfirmationRounds = 2
 
@@ -148,6 +158,7 @@ type cloudAgentState struct {
 }
 
 type CloudAgentRun struct {
+	PageContext               *CloudAgentPageContext     `json:"pageContext,omitempty"`
 	CreationContextMessageIDs []string                   `json:"creationContextMessageIds,omitempty"`
 	Retry                     *CloudAgentCreationRetry   `json:"retry,omitempty"`
 	ID                        string                     `json:"id"`
@@ -215,6 +226,14 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 		}
 		req.SessionID = strings.TrimSpace(req.SessionID)
 	}
+	if req.PageContext != nil {
+		if req.CanvasID != "" {
+			return BadAuthRequest("当前页面上下文不能同时绑定画布")
+		}
+		if err := validateCloudAgentPageContextShape(*req.PageContext); err != nil {
+			return err
+		}
+	}
 	if err := normalizeCloudAgentContextSelection(req); err != nil {
 		return err
 	}
@@ -262,7 +281,7 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 			return err
 		}
 	}
-	if req.ReasoningMode != "" && req.ReasoningMode != "off" && req.ReasoningMode != "auto" && req.ReasoningMode != "deep" {
+	if req.ReasoningMode != "" && !validCloudAgentReasoningMode(req.ReasoningMode) {
 		return BadAuthRequest("无效的 Agent 推理模式")
 	}
 	if req.ProfileRevision != "" {
@@ -485,7 +504,7 @@ func agentRunOutput(task *model.Task, state cloudAgentState) *CloudAgentRun {
 	if task.Status == model.TaskStatusSucceeded {
 		status = "completed"
 	}
-	return &CloudAgentRun{Retry: state.Request.Retry, ID: task.ID, IdempotencyKey: state.Request.IdempotencyKey, UserPrompt: state.Request.Prompt, SessionID: state.Request.SessionID, CanvasID: task.ProjectID, ParentID: state.ParentID, Surface: state.Request.Surface, ContextSelection: state.Request.ContextSelection, Attachments: append([]CloudAgentAttachment(nil), state.Request.Attachments...), Status: status, PermissionMode: state.Request.PermissionMode, Model: task.Model, CreatedAt: task.CreatedAt, UpdatedAt: task.UpdatedAt, Skills: state.Skills}
+	return &CloudAgentRun{PageContext: state.Request.PageContext, Retry: state.Request.Retry, ID: task.ID, IdempotencyKey: state.Request.IdempotencyKey, UserPrompt: state.Request.Prompt, SessionID: state.Request.SessionID, CanvasID: task.ProjectID, ParentID: state.ParentID, Surface: state.Request.Surface, ContextSelection: state.Request.ContextSelection, Attachments: append([]CloudAgentAttachment(nil), state.Request.Attachments...), Status: status, PermissionMode: state.Request.PermissionMode, Model: task.Model, CreatedAt: task.CreatedAt, UpdatedAt: task.UpdatedAt, Skills: state.Skills}
 }
 
 func (s *Service) cloudAgentTask(userID, id string) (*model.Task, cloudAgentState, error) {
@@ -558,6 +577,11 @@ func (s *Service) CloudAgentRun(userID, id string, options ...CloudAgentRunViewO
 	// legacy root task whose execution row has not been created yet.
 	if _, lookupErr := s.repo.CloudAgent(userID, id); errors.Is(lookupErr, gorm.ErrRecordNotFound) {
 		if err := s.ensureCloudAgentExecution(task, state); err != nil {
+			if agentStorageCapacityError(err) {
+				if cleanupErr := s.repo.FailCloudAgentReservation(userID, id, err.Error()); cleanupErr != nil {
+					return nil, errors.Join(err, cleanupErr)
+				}
+			}
 			return nil, err
 		}
 	} else if lookupErr != nil {
@@ -587,21 +611,47 @@ func (s *Service) CloudAgentRunIfChanged(userID, id string, revision int64, opti
 // is deterministic per user/key. Competing requests may race, but task creation
 // and credit reservation share a transaction: only one can commit.
 func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, parentID string) (*CloudAgentRun, error) {
-	if err := validateCloudAgentRequest(&req); err != nil {
-		return nil, err
-	}
 	if userID == "" {
 		return nil, kernel.Unauthorized("请先登录")
 	}
+	if err := validateCloudAgentRequest(&req); err != nil {
+		return nil, err
+	}
+	skillAdmin, err := s.skillDomain().IsAdministrator(userID)
+	if err != nil {
+		return nil, err
+	}
+	if !skillAdmin && (len(req.PinnedSkillIDs) > 0 || len(cloudAgentPromptSkillMentions(req.Prompt)) > 0) {
+		return nil, kernel.Forbidden("只有管理员可以使用技能")
+	}
+	// 调用方仍可复用其请求对象；复制页面身份后，本轮后续检查只使用冻结值。
+	if req.PageContext != nil {
+		page := *req.PageContext
+		req.PageContext = &page
+	}
+	// Explicit snapshots make an accepted request independently replayable after
+	// profile edits or canvas deletion. Compare the entire frozen request before
+	// bypassing mutable admission checks; a changed model/body still conflicts.
+	req.VisionEnabled, req.DramaLinked, req.SkillsEnabled, req.MemoryMode = false, false, false, ""
+	explicitProfile := req.ProfileRevision != ""
+	if explicitProfile {
+		if replay, found, err := s.replayCloudAgentRequest(userID, req, parentID); found || err != nil {
+			return replay, err
+		}
+	}
 	// 画布是可选绑定：有画布时必须属于当前用户且已保存；无画布时是平台级对话。
 	var canvas *model.CanvasProject
-	var err error
 	if req.CanvasID != "" {
 		canvas, err = s.repo.CanvasProjectForUser(userID, req.CanvasID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, kernel.NotFound("画布不存在或尚未保存到服务端，请先完成画布同步")
 			}
+			return nil, err
+		}
+	}
+	if req.PageContext != nil {
+		if _, err := cloudAgentDramaPageTarget(s.repo, userID, req.PageContext, "", ""); err != nil {
 			return nil, err
 		}
 	}
@@ -659,43 +709,10 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 		return nil, creationConflict("Agent 偏好已变化，请重新读取后提交")
 	}
 	req.ProfileRevision = profile.Revision
-	// 下面这些字段由服务端推导，客户端传入值不参与幂等指纹。
-	req.VisionEnabled, req.DramaLinked, req.SkillsEnabled, req.MemoryMode = false, false, false, ""
-	cloudAgentMergeLegacySkillIDs(&req)
 	id := cloudAgentID(userID, req.IdempotencyKey)
-	if existing, state, lookupErr := s.cloudAgentTask(userID, id); lookupErr == nil {
-		if state.Request.SessionID != "" {
-			if _, err := s.CloudAgentSession(userID, state.Request.SessionID); err != nil {
-				return nil, err
-			}
-		}
-		// Retries may omit sessionId because it was assigned by the server on
-		// the first request. Compare against the persisted canonical request.
-		if req.SessionID == "" {
-			req.SessionID = state.Request.SessionID
-		}
-		if req.SessionID != "" && req.Surface == cloudAgentDefaultSurface && state.Request.Surface != "" {
-			req.Surface = state.Request.Surface
-		}
-		if len(req.ContextSelection.Scopes) == 0 && len(req.ContextScope) == 0 {
-			req.ContextSelection = state.Request.ContextSelection
-			// Preserve the stored empty-array representation in the fingerprint.
-			// append(nil, empty...) changes [] to null and rejects identical retries.
-			req.ContextScope = state.Request.ContextScope
-		}
-		fingerprint := cloudAgentFingerprint(req, parentID)
-		if state.Fingerprint == "" || state.Fingerprint != fingerprint {
-			return nil, kernel.NewAppError(409, "幂等键已用于不同请求，请使用新的幂等键")
-		}
-		run, runErr := s.CloudAgentRun(userID, existing.ID)
-		if runErr == nil && !cloudAgentRunTerminal(run.Status) {
-			s.startCloudAgentPi(userID, existing.ID)
-		}
-		return run, runErr
-	} else {
-		var appErr *AppError
-		if !errors.As(lookupErr, &appErr) || appErr.Status != 404 {
-			return nil, lookupErr
+	if !explicitProfile {
+		if replay, found, err := s.replayCloudAgentRequest(userID, req, parentID); found || err != nil {
+			return replay, err
 		}
 	}
 	if _, err := s.ensureCloudAgentSession(userID, &req, parentID); err != nil {
@@ -711,16 +728,16 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	var inheritedConfirmationFingerprints []string
 	parentStatus := ""
 	if parentID != "" {
-		parent, parentTaskState, parentErr := s.cloudAgentTask(userID, parentID)
+		parent, parentRequest, parentErr := s.cloudAgentTask(userID, parentID)
 		if parentErr != nil {
 			return nil, parentErr
 		}
 		// 同一段对话可以跟随页面切换画布绑定（首页 → 画布 → 离开画布）。
 		// 归属已由 cloudAgentTask 按 userID 校验；换绑后旧画布的节点事实不再可用。
-		scopeChanged := parent.ProjectID != req.CanvasID
-		// 场景（首页创作 / 画布 Agent）不能在同一段会话里混用：工具授权、提示词契约和
-		// 产出形态都按 surface 定格，串用会让父轮事实与新轮契约对不上。
-		if firstNonEmpty(parentTaskState.Request.Surface, cloudAgentDefaultSurface) != req.Surface {
+		pageChanged := !sameCloudAgentPageContext(parentRequest.Request.PageContext, req.PageContext)
+		scopeChanged := parent.ProjectID != req.CanvasID || pageChanged
+		// 场景决定工具授权和提示词契约，同一会话不能跨场景续轮。
+		if firstNonEmpty(parentRequest.Request.Surface, cloudAgentDefaultSurface) != req.Surface {
 			return nil, kernel.Forbidden("不能跨场景追加 Agent 消息")
 		}
 		superseded := s.cloudAgentParentCanBeSuperseded(userID, parentID)
@@ -754,8 +771,18 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 				return nil, err
 			}
 		}
+		if err := s.cloudAgentCheckSkillExecution(userID, &parentState, nil, ""); err != nil {
+			return nil, err
+		}
 		parentStatus = parentExecution.Status
-		if session, sessionErr := s.repo.CloudAgentPiSession(userID, parentID); sessionErr == nil {
+		session, sessionErr := s.repo.CloudAgentPiSession(userID, parentID)
+		if sessionErr != nil && !errors.Is(sessionErr, gorm.ErrRecordNotFound) {
+			return nil, sessionErr
+		}
+		if sessionErr == nil && session != nil {
+			if err := s.cloudAgentCheckSkillExecution(userID, nil, nil, session.SessionJSONL); err != nil {
+				return nil, err
+			}
 			nativeSessionJSONL = session.SessionJSONL
 		}
 		if req.Surface == "creation" {
@@ -801,7 +828,12 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 			history = append(history, providerTextMessage{Role: "user", Content: context, AgentContextSource: "continuation"})
 		}
 		if scopeChanged {
-			history = append(history, providerTextMessage{Role: "user", Content: cloudAgentScopeChangeNotice(parent.ProjectID, req.CanvasID), AgentContextSource: "continuation"})
+			if parent.ProjectID != req.CanvasID {
+				history = append(history, providerTextMessage{Role: "user", Content: cloudAgentScopeChangeNotice(parent.ProjectID, req.CanvasID), AgentContextSource: "continuation"})
+			}
+			if pageChanged {
+				history = append(history, providerTextMessage{Role: "user", Content: cloudAgentPageScopeNotice(parentRequest.Request.PageContext, req.PageContext), AgentContextSource: "continuation"})
+			}
 		}
 	} else if req.Retry == nil {
 		if err := s.resolveCloudAgentCreationAttachments(userID, &req, nil); err != nil {
@@ -867,7 +899,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	if err != nil {
 		return nil, err
 	}
-	memory, err := s.cloudAgentMemorySnapshotForRun(userID, req.Prompt)
+	memory, err := s.cloudAgentMemorySnapshotForRun(userID, req.Prompt, parentID)
 	if err != nil {
 		return nil, err
 	}
@@ -897,6 +929,14 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	state := cloudAgentState{Version: 1, Request: req, ParentID: parentID, Fingerprint: fingerprint, CreativeAnchor: creativeAnchor, Plan: inheritedPlan, CommercePlan: inheritedCommercePlan, ConfirmationRounds: inheritedConfirmationRounds, ConfirmationFingerprints: inheritedConfirmationFingerprints, Skills: skillPool.Pinned, SkillVersions: skillPool.Versions, SkillHints: skillPool.Hints, Memory: memory, Profile: profile, Policy: policy}
 	state.RetryReplay = retryReplay
 	canonical := cloudAgentCanonicalFor(system, history, req.Prompt, req, len(profile.Layers) > 0)
+	if !skillAdmin {
+		canonical.Tools = cloudAgentToolsWithoutSkills(canonical.Tools)
+	}
+	if req.PageContext != nil {
+		catalog := map[string]any{"role": "user", "content": cloudAgentPageScopeNotice(nil, req.PageContext), cloudAgentContextSourceKey: "page_context"}
+		last := canonical.Messages[len(canonical.Messages)-1]
+		canonical.Messages = append(append([]map[string]any{}, canonical.Messages[:len(canonical.Messages)-1]...), catalog, last)
+	}
 	// Keep the catalog out of TextHistory (which defines conversation turns),
 	// while exposing it as a fresh data message for this run immediately before
 	// the current user request.
@@ -911,7 +951,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	}
 	canonical.PromptCacheKey = cloudAgentPromptCacheKeyForRequest(req.CanvasID, cloudAgentPromptCacheIdentity(req, policy), canonical.SystemPrompt, canonical.Tools)
 	attachCloudAgentPlan(&canonical, inheritedPlan)
-	input := map[string]any{"mode": "text", "prompt": req.Prompt, "textHistory": history, "textOptions": map[string]any{"stream": true, "thinking": cloudAgentReasoningEnabled(policy.ReasoningMode)}, "cloudAgent": state,
+	input := map[string]any{"mode": "text", "prompt": req.Prompt, "textHistory": history, "textOptions": map[string]any{"stream": true, "thinkingLevel": cloudAgentThinkingLevel(policy.ReasoningMode, false)}, "cloudAgent": state,
 		"agentRequests": map[string]any{"canonical": canonical},
 		"config":        map[string]any{"channelId": req.ChannelID, "channelModelKey": req.ChannelModelKey, "model": firstNonEmpty(req.ChannelModelKey, req.Model), "systemPrompt": system}}
 	// 上游会按父轮状态决定 Pi 会话能否继承；dev 侧提前取到的会话同样要走这道判定。
@@ -962,6 +1002,46 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	}
 	s.startCloudAgentPi(userID, task.ID)
 	return run, nil
+}
+
+func (s *Service) replayCloudAgentRequest(userID string, req CloudAgentRequest, parentID string) (*CloudAgentRun, bool, error) {
+	existing, state, err := s.cloudAgentTask(userID, cloudAgentID(userID, req.IdempotencyKey))
+	if err != nil {
+		var appErr *AppError
+		if errors.As(err, &appErr) && appErr.Status == 404 {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	if err := s.cloudAgentCheckSkillExecution(userID, &cloudAgentRuntime{Request: state.Request, Skills: state.Skills, SkillVersions: state.SkillVersions, SkillHints: state.SkillHints}, nil, ""); err != nil {
+		return nil, true, err
+	}
+	if state.Request.SessionID != "" {
+		if _, err := s.CloudAgentSession(userID, state.Request.SessionID); err != nil {
+			return nil, true, err
+		}
+	}
+	// Server-assigned session and context defaults are part of the persisted
+	// request; identical retries may omit them, including explicit-profile retries.
+	if req.SessionID == "" {
+		req.SessionID = state.Request.SessionID
+	}
+	if req.SessionID != "" && req.Surface == cloudAgentDefaultSurface && state.Request.Surface != "" {
+		req.Surface = state.Request.Surface
+	}
+	if len(req.ContextSelection.Scopes) == 0 && len(req.ContextScope) == 0 {
+		req.ContextSelection = state.Request.ContextSelection
+		// Preserve [] versus null in the original request fingerprint.
+		req.ContextScope = state.Request.ContextScope
+	}
+	if state.Fingerprint == "" || state.Fingerprint != cloudAgentFingerprint(req, parentID) {
+		return nil, true, kernel.NewAppError(409, "幂等键已用于不同请求，请使用新的幂等键")
+	}
+	run, err := s.CloudAgentRun(userID, existing.ID)
+	if err == nil && !cloudAgentRunTerminal(run.Status) {
+		s.startCloudAgentPi(userID, existing.ID)
+	}
+	return run, true, err
 }
 
 // 旧运行记录没有单独保存历史；只从模型请求中当前用户消息之前的严格交替前缀恢复。

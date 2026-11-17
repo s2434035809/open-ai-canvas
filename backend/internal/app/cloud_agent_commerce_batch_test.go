@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,49 @@ import (
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
+
+// The OpenAI image edit contract uses multipart; text and image generations use
+// JSON. Normalize only the mock's captured representation so its assertions keep
+// checking the exact submitted prompt and ordered reference bytes.
+func decodeAgentMockUpstreamRequest(r *http.Request) (map[string]any, error) {
+	body := map[string]any{}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data;") {
+		err := json.NewDecoder(r.Body).Decode(&body)
+		return body, err
+	}
+	if err := r.ParseMultipartForm(2 << 20); err != nil {
+		return nil, err
+	}
+	defer r.MultipartForm.RemoveAll()
+	for key, values := range r.MultipartForm.Value {
+		if len(values) != 1 {
+			return nil, fmt.Errorf("unexpected repeated field %s", key)
+		}
+		body[key] = values[0]
+	}
+	files := r.MultipartForm.File["image"]
+	if len(files) == 0 {
+		files = r.MultipartForm.File["image[]"]
+	}
+	images := make([]any, 0, len(files))
+	for _, header := range files {
+		file, err := header.Open()
+		if err != nil {
+			return nil, err
+		}
+		pixels, readErr := io.ReadAll(file)
+		closeErr := file.Close()
+		if readErr != nil {
+			return nil, readErr
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		images = append(images, map[string]any{"image_url": "data:" + header.Header.Get("Content-Type") + ";base64," + base64.StdEncoding.EncodeToString(pixels)})
+	}
+	body["images"] = images
+	return body, nil
+}
 
 func TestCommerceNewBatchCannotReusePreviousTaskIdentity(t *testing.T) {
 	s, db, run, state := pausedCommerceApprovalFixture(t)
@@ -248,8 +292,8 @@ func TestCommerceApprovedImagesReachMockUpstreamWithReviewedCopyAndRealPixels(t 
 			w.WriteHeader(400)
 			return
 		}
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		body, err := decodeAgentMockUpstreamRequest(r)
+		if err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
 			return

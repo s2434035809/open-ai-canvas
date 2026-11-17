@@ -44,7 +44,11 @@ for (const parentStatus of ["cancelled", "failed"]) test(`${parentStatus} parent
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   let child;
   try {
-    child = spawn(process.execPath, [fileURLToPath(new URL("./agent-runtime.mjs", import.meta.url))], { cwd: directory, stdio: ["pipe", "pipe", "pipe"] });
+    const runDirectory = await mkdtemp(join(directory, "run-"));
+    child = spawn(process.execPath, [fileURLToPath(new URL("./agent-runtime.mjs", import.meta.url))], {
+      cwd: directory, stdio: ["pipe", "pipe", "pipe"],
+      env: { PATH: process.env.PATH, NODE_ENV: "production", PI_OFFLINE: "1", YINGCE_AGENT_RUN_DIR: runDirectory, HOME: runDirectory, TMPDIR: runDirectory },
+    });
     let output = "";
     child.stdout.on("data", chunk => { output += chunk; });
     child.stderr.on("data", chunk => { output += chunk; });

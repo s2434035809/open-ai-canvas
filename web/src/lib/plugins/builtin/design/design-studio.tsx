@@ -1,5 +1,5 @@
 import { registerPlugin } from "@/lib/plugins/plugin-registry";
-import type { PluginManifestV2, RegisteredPlugin } from "@/lib/plugins/plugin-types";
+import type { PluginManifest, RegisteredPlugin } from "@/lib/plugins/plugin-types";
 
 /**
  * 设计工作台是受信任的内置应用插件：宿主在 /plugins/design 路由直接挂载它的全屏界面，
@@ -10,8 +10,8 @@ import type { PluginManifestV2, RegisteredPlugin } from "@/lib/plugins/plugin-ty
  */
 export const DESIGN_STUDIO_PLUGIN_ID = "design-studio";
 
-const manifest: PluginManifestV2 = {
-    apiVersion: "yingce.plugin/v2",
+const manifest: PluginManifest = {
+    apiVersion: "yingce.plugin/v1",
     id: DESIGN_STUDIO_PLUGIN_ID,
     name: "设计工作台",
     version: "0.1.0",

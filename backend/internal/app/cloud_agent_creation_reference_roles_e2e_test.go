@@ -49,8 +49,8 @@ func TestCreationCompetitorThenProductReachesOrderedImageUpstream(t *testing.T) 
 	var imageBody map[string]any
 	var parentRunID string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		body, err := decodeAgentMockUpstreamRequest(r)
+		if err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
 			return

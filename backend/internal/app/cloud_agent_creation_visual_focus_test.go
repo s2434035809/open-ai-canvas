@@ -391,7 +391,7 @@ func TestCreationVisualDeliverySurvivesFailedStepsAndCompaction(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.finishCloudAgentPiModelStep("user", root.ID, step.id, "", ""); err != nil {
+		if err := s.finishCloudAgentPiModelStep("user", root.ID, step.id, "", cloudAgentStepReasoning{}); err != nil {
 			t.Fatal(err)
 		}
 		_, state = agentInterjectionState(t, s, root.ID)

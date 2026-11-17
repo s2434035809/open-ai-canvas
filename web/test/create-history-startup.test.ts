@@ -2,12 +2,19 @@ import { expect, test } from "bun:test";
 import { mergeCreationConversationHistory, projectCreationAgentConversation, retryCreationHistoryRead } from "../src/pages/create/creation-agent-conversation";
 import { creationConversationMode } from "../src/pages/create/creation-conversations";
 import type { CreationConversation, CreationHistoryEntry } from "../src/pages/create/creation-types";
+import { usesCreationAgentHistory } from "../src/services/creation-conversation-store";
+import { mergeCreationConversationSnapshot } from "../src/services/creation-conversation-snapshot";
+import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY } from "../src/services/creation-history-sync";
 
 const source = await Bun.file(new URL("../src/pages/create/index.tsx", import.meta.url)).text();
-const end = source.indexOf("    }, [smartCreationUserId, composerPreferencesHydrated, historyRefreshEpoch, toast]);");
-const start = source.lastIndexOf("    useEffect(() => {", end);
-if (start < 0 || end < 0) throw new Error("history hydration effect missing");
-const code = new Bun.Transpiler({ loader: "tsx" }).transformSync(source.slice(start, end) + "    }, []);");
+function historyEffect(dependencies: string) {
+    const end = source.indexOf(`    }, [${dependencies}]);`);
+    const start = source.lastIndexOf("    useEffect(() => {", end);
+    if (start < 0 || end < 0) throw new Error(`history effect missing: ${dependencies}`);
+    return new Bun.Transpiler({ loader: "tsx" }).transformSync(source.slice(start, end) + "    }, []);");
+}
+const hydrationCode = historyEffect("smartCreationUserId, userId, composerPreferencesHydrated, userSessionHydrated, conversationLoadAttempt");
+const catalogCode = historyEffect("smartCreationUserId, userSessionHydrated, hydrated, historyRefreshEpoch");
 const newStart = source.indexOf("    const startNewConversation = () => {");
 const newEnd = source.indexOf("    const continueOnCanvas =", newStart);
 if (newStart < 0 || newEnd < 0) throw new Error("new conversation handler missing");
@@ -30,6 +37,10 @@ function deferred<T>() {
 async function startHistory(local: CreationConversation[] = [conversation("active")], failures = new Set<string>()) {
     let hydrated = false;
     let cleanup = () => {};
+    let hydrationCleanup = () => {};
+    let storageReady = false;
+    let snapshot: CreationConversation[] | null = null;
+    const storage = new Map<string, string>();
     let selected = "";
     let pending: CreationHistoryEntry[] = [];
     let syncError = "";
@@ -49,6 +60,13 @@ async function startHistory(local: CreationConversation[] = [conversation("activ
         AbortController,
         conversationUserRef: { current: "alice" },
         smartCreationUserId: "alice",
+        userId: "alice",
+        userSessionHydrated: true,
+        hydrated: false,
+        busy: false,
+        openingCanvas: false,
+        conversationStorageReady: false,
+        activeId: "",
         composerPreferencesHydrated: true,
         conversationsRef: current,
         activeIdRef: active,
@@ -56,6 +74,47 @@ async function startHistory(local: CreationConversation[] = [conversation("activ
         historySelectionRef: selection,
         getActiveUserScope: () => scope,
         loadCreationConversations: async () => local,
+        useUserStore: { getState: () => ({ user: { id: scope } }) },
+        loadLegacyCreationConversations: async () => local,
+        readCreationConversationSnapshot: () => snapshot,
+        writeCreationConversationSnapshot: (_scope: string, value: CreationConversation[]) => {
+            snapshot = value;
+        },
+        mergeCreationConversationSnapshot,
+        usesCreationAgentHistory,
+        CreationHistorySync,
+        CREATION_HISTORY_SYNC_KEY,
+        localForageStorageForScope: () => ({
+            getItem: async (key: string) => storage.get(key) || null,
+            setItem: async (key: string, value: string) => {
+                storage.set(key, value);
+            },
+        }),
+        creationHistoryAPI: () => ({
+            list: async () => ({ items: [], next: "" }),
+            get: async () => {
+                throw new Error("Unexpected ordinary history read");
+            },
+            sync: async () => {
+                throw new Error("Unexpected ordinary history write");
+            },
+        }),
+        creationHistoryMedia: () => async (message: unknown) => message,
+        restoreHistoryMedia: (message: unknown) => message,
+        conversationTimestamp: (value: string) => Date.parse(value),
+        remoteHistorySnapshots: { current: new WeakSet() },
+        historySessionRef: { current: null },
+        historyTimerRef: { current: null },
+        setHistorySync: () => {},
+        setConversationStorageReady: (value: boolean) => {
+            storageReady = value;
+        },
+        setConversationScope: () => {},
+        setConversationStorageError: (value: string) => {
+            if (value) throw new Error(value);
+        },
+        window: { addEventListener: () => {}, removeEventListener: () => {}, setInterval: () => 1, clearInterval: () => {}, clearTimeout: () => {} },
+        document: { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} },
         useCreationPreferencesStore: { getState: () => ({ preferences: { activeConversationId: "active" } }) },
         listAgentSessions: async () => ({ sessions: ["slow", "active", "other"].map((id) => ({ id, title: id, surface: "creation", status: "active", revision: 1, createdAt: at, updatedAt: at })) }),
         restoreCreationConversation: async (id: string) => {
@@ -104,10 +163,15 @@ async function startHistory(local: CreationConversation[] = [conversation("activ
         defaultCreationMode: "agent",
         toast: { warning: () => {}, error: () => {} },
     };
-    const runEffect = () => new Function(...Object.keys(deps), code)(...Object.values(deps));
-    runEffect();
-    const handlers = new Function(...Object.keys(deps), `${selectCode}\n${newCode}\nreturn { select: selectConversation, startNew: startNewConversation, cancel: cancelHistorySelection };`)(...Object.values(deps));
+    const runEffect = (code: string) => new Function(...Object.keys(deps), code)(...Object.values(deps));
+    runEffect(hydrationCode);
+    hydrationCleanup = cleanup;
     await flush();
+    deps.hydrated = hydrated;
+    deps.conversationStorageReady = storageReady;
+    runEffect(catalogCode);
+    await flush();
+    const handlers = new Function(...Object.keys(deps), `${selectCode}\n${newCode}\nreturn { select: selectConversation, startNew: startNewConversation, cancel: cancelHistorySelection };`)(...Object.values(deps));
     return {
         current,
         active,
@@ -121,13 +185,14 @@ async function startHistory(local: CreationConversation[] = [conversation("activ
         },
         refresh: () => {
             cleanup();
-            runEffect();
+            runEffect(catalogCode);
         },
         pending: () => pending,
         syncError: () => syncError,
         loading: () => loading,
         cleanup: () => {
             cleanup();
+            hydrationCleanup();
             selection.current?.abort();
         },
         hydrated: () => hydrated,

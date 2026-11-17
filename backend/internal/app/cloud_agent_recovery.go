@@ -20,14 +20,22 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 	// Their workers retain billing and delivery; only dialogue work is cancelled.
 	keepSubmittedMedia := run.Surface == "creation" && run.Status == "cancelled"
 	activeID, mediaID, canvasID := run.ActiveTaskID, run.MediaTaskID, run.CanvasID
+	batchMediaIDs := map[string]bool{}
 	if decodeErr == nil {
 		activeID, mediaID, canvasID = state.ActiveTaskID, state.MediaTaskID, state.Request.CanvasID
+		if state.MediaBatch != nil {
+			for _, item := range state.MediaBatch.Items {
+				if item.Status == cloudAgentMediaBatchItemSubmitted && item.taskID() != "" {
+					batchMediaIDs[item.taskID()] = true
+				}
+			}
+		}
 	}
 	// 本轮若正停在压缩上（被取消/失败收尾），要在取消子任务之前把保底检查点落盘并清掉压缩态：
 	// 终态轮次不会再被调度器推进，否则 ContextCompaction 会永远挂在"正在压缩"、检查点永久丢失。
 	// keepTerminal=true：收尾只落检查点与事件，绝不把 failed/cancelled 复活成 completed。
 	if decodeErr == nil && state.ContextCompaction != nil {
-		if err := s.finalizeCloudAgentInterruptedCompaction(run, &state, "本轮在压缩期间结束，已使用服务端保底检查点"); err != nil && !errors.Is(err, errCloudAgentCheckpoint) {
+		if err := s.finalizeCloudAgentInterruptedCompaction(run, &state, "本轮在压缩期间结束，已使用服务端保底检查点"); err != nil && !errors.Is(err, errCloudAgentCheckpoint) && !agentStorageCapacityError(err) {
 			return err
 		}
 		// 收尾那一步要再写一次控制面，必须先重新读：上面的检查点写入推进了 revision。
@@ -62,7 +70,7 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 		if keepSubmittedMedia && (task.Type == "canvas_image" || task.Type == "canvas_video") {
 			continue
 		}
-		if id == mediaID && s.cloudAgentMediaContinuesAfterStop(run, task) {
+		if (id == mediaID || batchMediaIDs[id]) && s.cloudAgentMediaContinuesAfterStop(run, task) {
 			// 用户停止本轮只停止 Agent 后续步骤。已提交上游的媒体任务可能已经计费，
 			// 取消也拿不回费用，所以保留它并等结果回写画布；调度器会重入这里完成收尾。
 			awaitingMedia = true
@@ -123,7 +131,7 @@ func (s *Service) finishCloudAgentCleanup(ctx context.Context, run *model.CloudA
 	}
 	if !keepSubmittedMedia && mediaID != "" && decodeErr == nil && state.CallIndex < len(state.Calls) {
 		err := s.advanceCloudAgentMedia(run, &state, state.Calls[state.CallIndex])
-		if err != nil && !errors.Is(err, errCloudAgentCheckpoint) {
+		if err != nil && !errors.Is(err, errCloudAgentCheckpoint) && !agentStorageCapacityError(err) {
 			return err
 		}
 		if err == nil {

@@ -152,7 +152,10 @@ func TestEcommerceWorkbenchAnalysisModelsAreFixedByAdministrator(t *testing.T) {
 	svc, db, _, _ := ecommerceCreationTestService(t)
 	t.Setenv("AI_MODE", "live")
 	t.Setenv("TEXT_API_KEY", "")
-	if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Updates(map[string]any{"base_url": "https://example.com/v1", "api_key": "server-owned"}).Error; err != nil {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	upstream := httptest.NewTLSServer(http.NotFoundHandler())
+	defer upstream.Close()
+	if err := db.Model(&model.ModelChannel{}).Where("id = ?", "channel").Updates(map[string]any{"base_url": upstream.URL + "/v1", "api_key": "server-owned"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"planner-test", "vision-test"} {
@@ -240,7 +243,9 @@ func TestEcommerceWorkbenchLiveDirectionsUseProductImagesAndCache(t *testing.T) 
 	if err := db.Create(&channel).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.repo.SaveChannelModel(&model.ChannelModel{ID: "bridge-model", ChannelID: channel.ID, ModelKey: "fixture", Capability: "text", Protocol: model.ChannelInterfaceChatCompletion, Enabled: true, PriceConfigured: true}); err != nil {
+	profile := DefaultModelCapabilityConfigForModel(string(model.ChannelInterfaceChatCompletion), "fixture")
+	profile.Text.References.MaxImages = 1
+	if err := svc.repo.SaveChannelModel(&model.ChannelModel{ID: "bridge-model", ChannelID: channel.ID, ModelKey: "fixture", Capability: "text", Protocol: model.ChannelInterfaceChatCompletion, CapabilityConfigJSON: mustEncodeModelCapabilityConfig(t, profile), Enabled: true, PriceConfigured: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.repo.SaveSystemSetting(&model.SystemSetting{Key: ecommerceAgentSettingKey, ValueJSON: `{"channelModelId":"bridge-model","channelId":"bridge-channel","modelKey":"fixture"}`}); err != nil {

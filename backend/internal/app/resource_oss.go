@@ -43,8 +43,8 @@ func (s *Service) ossSettingForResource(userID string, resource *model.Resource)
 	var setting ossSettingValue
 	var err error
 	if resource.StorageSettingID != "" {
-		location, historical, locationErr := s.storageLocationValue(resource.StorageSettingID)
-		setting, err = historical, locationErr
+		var location *model.StorageLocation
+		location, setting, err = s.storageLocationValue(resource.StorageSettingID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			_, setting, err = s.readUserOSSSettingByID(userID, resource.StorageSettingID)
 		}

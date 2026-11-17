@@ -22,7 +22,8 @@ func surfaceSkillForTest(t *testing.T, s *Service, declaration string) string {
 }
 
 func TestCreationBuiltinDesignSkillIsDiscoveredWithoutInliningAndReadsCompletePackage(t *testing.T) {
-	s, _, _, _ := creationTestService(t)
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	if err := s.EnsureBuiltinSkills(); err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +52,7 @@ func TestCreationBuiltinDesignSkillIsDiscoveredWithoutInliningAndReadsCompletePa
 
 func TestCreationAdmissionRejectsLegacyCanvasSkill(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	req := creationAgentRequest()
 	req.SkillIDs = []string{surfaceSkillForTest(t, s, "")}
 	_, err := s.CreateCloudAgentRun("user", req, "")
@@ -67,7 +69,8 @@ func TestCreationAdmissionRejectsLegacyCanvasSkill(t *testing.T) {
 }
 
 func TestCreationSkillDeclarationDoesNotAuthorizeCanvasReads(t *testing.T) {
-	s, _, _, _ := creationTestService(t)
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	req := creationAgentRequest()
 	req.SkillIDs = []string{surfaceSkillForTest(t, s, "agentSurfaces: [\"creation\"]\n")}
 	run, err := s.CreateCloudAgentRun("user", req, "")
@@ -97,7 +100,8 @@ func TestCreationSkillDeclarationDoesNotAuthorizeCanvasReads(t *testing.T) {
 }
 
 func TestCreationSkillRequiresExplicitSharedDeclaration(t *testing.T) {
-	s, _, _, _ := creationTestService(t)
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	req := creationAgentRequest()
 	req.SkillIDs = []string{surfaceSkillForTest(t, s, "agentSurfaces: [\"creation\", \"canvas\"]\n")}
 	run, err := s.CreateCloudAgentRun("user", req, "")
@@ -125,7 +129,8 @@ func TestCreationAdmissionRejectsInvalidSkillSurfaceDeclaration(t *testing.T) {
 		"agentSurfaces: \"creation\"\n",
 	} {
 		t.Run(declaration, func(t *testing.T) {
-			s, _, _, _ := creationTestService(t)
+			s, db, _, _ := creationTestService(t)
+			skillAdministratorFixture(t, db, "user")
 			req := creationAgentRequest()
 			req.SkillIDs = []string{surfaceSkillForTest(t, s, declaration)}
 			if _, err := s.CreateCloudAgentRun("user", req, ""); err == nil {
@@ -136,7 +141,8 @@ func TestCreationAdmissionRejectsInvalidSkillSurfaceDeclaration(t *testing.T) {
 }
 
 func TestCreationCompilerRejectsUnscopedSkillSnapshots(t *testing.T) {
-	s, _, _, _ := creationTestService(t)
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	id := surfaceSkillForTest(t, s, "")
 	creation, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, s.cloudAgentContextBudgetForRequest(creationAgentRequest()), "creation")
 	if err == nil || creation.Catalog.Installed != 0 || len(creation.Versions) != 0 {
@@ -150,6 +156,7 @@ func TestCreationCompilerRejectsUnscopedSkillSnapshots(t *testing.T) {
 
 func TestCreationAcceptsUnmodifiedLegacyCommerceBuiltinWithoutRewritingPackage(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	content, err := os.ReadFile("testdata/legacy-commerce-skill.md")
 	if err != nil {
 		t.Fatal(err)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 
@@ -45,18 +46,15 @@ func runCloudAgentPi(ctx context.Context, request cloudAgentPiProcessRequest, br
 	if err := validatePiRequestBudget(request); err != nil {
 		return err
 	}
-	runtimeRequest := agentruntime.ProcessRequest{
-		ResumeFromCheckpoint: request.ResumeFromCheckpoint,
-		TurnID:               request.TurnID,
-		BridgeURL:            request.BridgeURL, BridgeToken: request.BridgeToken,
-		SessionJSONL: request.SessionJSONL, BootstrapMessages: request.BootstrapMessages, TurnContext: request.TurnContext,
-		RejectedParentRunID: request.RejectedParentRunID, CancelledParentRunID: request.CancelledParentRunID, FailedParentRunID: request.FailedParentRunID,
-		SessionID: request.SessionId, UserID: request.UserId, CanvasID: request.CanvasId, RunID: request.RunId,
-		Prompt: request.Prompt, SystemPrompt: request.SystemPrompt,
-		EnabledSkills: request.EnabledSkills, Profile: request.Profile,
-		Memory: request.Memory, Canvas: request.Canvas,
-		Features: request.Features, Tools: request.Tools,
-		Compaction: request.Compaction, Permissions: request.Permissions, Model: request.Model,
+	// Serialize domain context at the process boundary. The process transport
+	// carries those documents verbatim and does not own their business schema.
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	var runtimeRequest agentruntime.ProcessRequest
+	if err := json.Unmarshal(encoded, &runtimeRequest); err != nil {
+		return err
 	}
 	if endpoint := strings.TrimSpace(os.Getenv("YINGCE_AGENT_URL")); endpoint != "" {
 		return yingceagent.Run(ctx, endpoint, os.Getenv("YINGCE_AGENT_TOKEN"), os.Getenv("YINGCE_AGENT_BRIDGE_HOST"), runtimeRequest, agentruntime.Bridge(bridge))

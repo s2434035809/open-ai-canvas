@@ -45,8 +45,8 @@ const (
 
 // repairRuntimeUnansweredCalls 修复运行时（Pi）消息里的配对问题；serverHistory 是服务端
 // 规范历史，用来找回已提交但运行时没收到的回执。
-func repairRuntimeUnansweredCalls(messages, serverHistory []map[string]any) []map[string]any {
-	return repairToolHistory(messages, runtimeToolHistory, cloudAgentServerToolReceipts(serverHistory))
+func repairRuntimeUnansweredCalls(messages, serverHistory []map[string]any, trackedUserIndex ...*int) []map[string]any {
+	return repairToolHistory(messages, runtimeToolHistory, cloudAgentServerToolReceipts(serverHistory), trackedUserIndex...)
 }
 
 // repairCanonicalUnansweredCalls 是同一修复在服务端规范历史上的版本。
@@ -88,8 +88,12 @@ type toolHistoryFormat struct {
 	receipt     func(call toolHistoryCall, text string) map[string]any
 }
 
-func repairToolHistory(messages []map[string]any, format toolHistoryFormat, receipts map[string]toolHistoryReceipt) []map[string]any {
+func repairToolHistory(messages []map[string]any, format toolHistoryFormat, receipts map[string]toolHistoryReceipt, trackedUserIndex ...*int) []map[string]any {
 	out := make([]map[string]any, 0, len(messages)+1)
+	originalIndex, repairedIndex := -1, -1
+	if len(trackedUserIndex) == 1 && trackedUserIndex[0] != nil {
+		originalIndex = *trackedUserIndex[0]
+	}
 	changed := false
 	var batch []toolHistoryCall
 	open := map[string]toolHistoryCall{}
@@ -115,7 +119,7 @@ func repairToolHistory(messages []map[string]any, format toolHistoryFormat, rece
 			orphans = nil
 		}
 	}
-	for _, message := range messages {
+	for index, message := range messages {
 		if id, isResult, valid := format.result(message); isResult {
 			text := runtimeContentText(message["content"])
 			if !valid {
@@ -157,9 +161,15 @@ func repairToolHistory(messages []map[string]any, format toolHistoryFormat, rece
 			open[call.ID] = call
 		}
 		batch = calls
+		if index == originalIndex && stringField(message, "role") == "user" {
+			repairedIndex = len(out)
+		}
 		out = append(out, message)
 	}
 	closeBatch()
+	if len(trackedUserIndex) == 1 && trackedUserIndex[0] != nil {
+		*trackedUserIndex[0] = repairedIndex
+	}
 	if !changed {
 		return messages
 	}

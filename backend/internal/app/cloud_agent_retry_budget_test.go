@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,12 +89,18 @@ func testCloudAgentConcurrentRetryAdmission(t *testing.T, s *Service, db *gorm.D
 		}
 	}
 	// Both replicas quote against the same remaining allowance before either
-	// takes its execution write lock. Only transaction-time accounting can win.
+	// takes the storage write lock that now precedes the execution CAS. Waiting
+	// at the later execution update would deadlock behind that storage lock.
 	ready := make(chan struct{})
 	var arrivals atomic.Int32
 	const callback = "test:shared-retry-budget"
-	if err := db.Callback().Update().Before("gorm:update").Register(callback, func(tx *gorm.DB) {
-		if tx.Statement.Table != "cloud_agent_executions" {
+	if err := db.Callback().Raw().Before("gorm:raw").Register(callback, func(tx *gorm.DB) {
+		query := tx.Statement.SQL.String()
+		storageLock := strings.HasPrefix(query, "UPDATE agent_storage_usages SET stored_bytes = stored_bytes WHERE 1 = 0")
+		if strings.Contains(query, "pg_advisory_xact_lock") && len(tx.Statement.Vars) == 1 {
+			storageLock = tx.Statement.Vars[0] == "agent-storage:user"
+		}
+		if !storageLock {
 			return
 		}
 		n := arrivals.Add(1)
@@ -110,7 +117,7 @@ func testCloudAgentConcurrentRetryAdmission(t *testing.T, s *Service, db *gorm.D
 	}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Callback().Update().Remove(callback) })
+	t.Cleanup(func() { _ = db.Callback().Raw().Remove(callback) })
 	results := make(chan error, 2)
 	for _, submit := range submissions {
 		go func(entry submission) {

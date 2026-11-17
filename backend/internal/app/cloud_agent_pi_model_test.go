@@ -101,6 +101,13 @@ func TestCloudAgentPiCompactionSummaryUsesDedicatedStepWithoutAssistantEvent(t *
 		t.Fatalf("Pi summary system prompt was not preserved: %#v", firstMessage)
 	}
 
+	if err := db.Create(&model.ApiCallLog{
+		ID: "pi-summary-usage", UserID: "user", TaskID: taskID, Capability: "text",
+		Status: model.ApiCallStatusSucceeded, UsageAvailable: true,
+		InputTokens: 12000, OutputTokens: 300, CachedTokens: 8000, CacheWriteTokens: 1000,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Model(&model.Task{}).Where("id = ?", taskID).Updates(map[string]any{
 		"status":      model.TaskStatusSucceeded,
 		"result_json": `{"text":"internal compaction summary","toolCalls":[]}`,
@@ -115,6 +122,9 @@ func TestCloudAgentPiCompactionSummaryUsesDedicatedStepWithoutAssistantEvent(t *
 		result, _ := got.result.(map[string]any)
 		if result["text"] != "internal compaction summary" {
 			t.Fatalf("Pi did not receive summary: %#v", got.result)
+		}
+		if want := (map[string]int64{"input": 3000, "output": 300, "cacheRead": 8000, "cacheWrite": 1000, "totalTokens": 12300}); !reflect.DeepEqual(result["usage"], want) {
+			t.Fatalf("Pi usage must preserve upstream counts without counting cached input twice: got %#v, want %#v", result["usage"], want)
 		}
 	case <-ctx.Done():
 		t.Fatal("summary model bridge did not return")
@@ -193,6 +203,69 @@ func TestCloudAgentPiCompactionRequiresExplicitPurpose(t *testing.T) {
 	}
 	if got := cloudAgentPiModelOperation(context.Background()); got != cloudAgentStepOperation {
 		t.Fatalf("ordinary user text changed model operation: %s", got)
+	}
+}
+
+func TestCloudAgentPiCanonicalKeepsFrozenPrefixAcrossRuntimeRestarts(t *testing.T) {
+	existing := canonicalAgentRequest{
+		SystemPrompt: "Frozen platform policy", PromptCacheKey: "stable-user-model-policy",
+		Tools: []map[string]any{{"type": "function", "function": map[string]any{"name": "read_feedback"}}},
+		Messages: []map[string]any{
+			{"role": "system", "content": "Frozen platform policy"},
+			{"role": "user", "content": "Earlier request"},
+		},
+	}
+	var before canonicalAgentRequest
+	for _, cwd := range []string{"/tmp/agent-runtime-first/work", "/tmp/agent-runtime-resumed/work"} {
+		canonical, err := cloudAgentPiCanonicalForModelRequest([]map[string]any{
+			{"role": "system", "content": "Frozen platform policy\n<cwd>" + cwd + "</cwd>"},
+			{"role": "user", "content": "Earlier request"},
+			{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": "Earlier answer"}}},
+			{"role": "system", "content": "Pi runtime metadata changed: " + cwd},
+			{"role": "user", "content": "Continue"},
+		}, existing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(canonical.Messages) != 4 || stringField(canonical.Messages[0], "content") != existing.SystemPrompt || stringField(canonical.Messages[3], "content") != "Continue" {
+			t.Fatalf("provider context must use the server policy and retain the continued conversation: %#v", canonical)
+		}
+		if canonical.PromptCacheKey != existing.PromptCacheKey || !reflect.DeepEqual(canonical.Tools, existing.Tools) {
+			t.Fatal("runtime restart changed the provider cache contract")
+		}
+		if before.SystemPrompt != "" && !reflect.DeepEqual(before, canonical) {
+			t.Fatal("temporary runtime cwd changed the provider context")
+		}
+		before = canonical
+	}
+}
+
+func TestCloudAgentPiCurrentTurnOriginSurvivesRepairAndSystemFiltering(t *testing.T) {
+	const turnContext = "本轮素材上下文"
+	messages := []map[string]any{
+		{"role": "system", "content": "runtime cwd metadata"},
+		{"role": "assistant", "content": []any{map[string]any{
+			"type": "toolCall", "id": "pending", "name": "canvas_read", "arguments": map[string]any{},
+		}}},
+		{"role": "user", "content": turnContext},
+		{"role": "system", "content": "runtime metadata"},
+		{"role": "user", "content": turnContext},
+	}
+	canonical, err := cloudAgentPiCanonicalForModelRequest(messages, canonicalAgentRequest{SystemPrompt: "frozen policy"}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := 0
+	for index, message := range canonical.Messages {
+		if stringField(message, cloudAgentContextSourceKey) == "creation_turn_context" {
+			marked++
+			if index != 3 || stringField(message, "content") != turnContext {
+				t.Fatalf("trusted origin moved to the wrong message: %#v", canonical.Messages)
+			}
+		}
+	}
+	if marked != 1 {
+		t.Fatalf("lost or duplicated trusted image context origin: %#v", canonical.Messages)
 	}
 }
 

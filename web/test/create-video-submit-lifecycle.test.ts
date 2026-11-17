@@ -13,6 +13,9 @@ import { applyGenerationConsumerEffect } from "../src/services/generation-consum
 import { projectGenerationTaskResult } from "../src/services/project-asset-sync";
 import { runGenerationOperationOnce } from "../src/lib/canvas/canvas-project-generation";
 import { createModelChannel, defaultConfig, encodeChannelModel } from "../src/stores/use-config-store";
+import { mediaSettingIssues } from "../src/lib/media-settings";
+import { usesCreationAgentHistory } from "../src/services/creation-conversation-store";
+import { translate } from "../src/i18n";
 
 // 与草稿隔离回归一致，执行页面实际 submit 闭包；网络和素材落盘留在测试边界。
 const source = await Bun.file(new URL("../src/pages/create/index.tsx", import.meta.url)).text();
@@ -95,6 +98,12 @@ function videoSubmissionHarness() {
             retryPreparingRef: { current: new Set() },
             createCreationSubmitGateRelease,
             selectedModel: model,
+            useUserStore: { getState: () => ({ user: { id: "user-video" } }) },
+            mediaSettingIssues,
+            hasSkillLibraryAccess: () => false,
+            usesCreationAgentHistory,
+            navigate: () => undefined,
+            t: translate,
             config,
             generationConfig: config,
             attachments: [],

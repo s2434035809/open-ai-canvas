@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { App, Button, Dropdown } from "antd";
 import { ArrowLeft, Brush, CheckCheck, Clapperboard, FileDown, FileUp, Film, Inbox, Package, Pause, Pencil, Play, ScrollText, Settings2, UsersRound } from "lucide-react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { WorkspaceErrorState, WorkspaceLoadingState } from "@/components/layout/workspace-state";
 import {
     approveDramaEpisode,
+    composeDramaEpisode,
     deleteDramaShot,
     generateDramaSegments,
     insertDramaShot,
@@ -25,6 +26,7 @@ import {
     writeDramaSegmentPrompts,
     updateDramaShot,
     type DramaEpisodeRow,
+    formatDramaInboxCount,
     type DramaInboxItem,
     type DramaJob,
     type DramaModelChoice,
@@ -46,8 +48,11 @@ import { SegmentDialog } from "./studio/segment-dialog";
 import { QueueBar } from "./studio/queue-bar";
 import { ScriptView } from "./studio/script-view";
 import { Storyboard, type EpisodeEmpty } from "./studio/storyboard";
+import { ProjectAssetAudit } from "./studio/project-asset-audit";
 import { isTypingTarget, useDramaCast, useDramaEpisode, useDramaInvalidate, useDramaSummary, useOpenDramaCanvas } from "./studio/use-studio";
 import { progressFillStyle } from "@/lib/progress-fill";
+import { agentPageContextKey, type AgentPageContext } from "@/lib/agent-page-context";
+import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import "./drama.css";
 
 type Tab = "board" | "script" | "final";
@@ -68,6 +73,7 @@ export default function DramaStudioPage() {
     const shotParam = searchParams.get("shot") || "";
     const view = (["cast", "inbox", "settings"].includes(searchParams.get("view") || "") ? searchParams.get("view") : "production") as StudioView;
     const castFocus = searchParams.get("cast") || "";
+    const assetView = searchParams.get("assets") === "episodes" ? "episodes" : "library";
     const [renaming, setRenaming] = useState(false);
     const [adding, setAdding] = useState(false);
     // 有值时“添加一集”弹窗插到这一集前后，否则追加到末尾。
@@ -89,9 +95,33 @@ export default function DramaStudioPage() {
     const running = summary?.production.status === "running";
     const episodeQuery = useDramaEpisode(projectId, episodeId, Boolean(running || (summary?.jobCounts.running || 0) > 0));
     const detail = episodeQuery.data?.episode.id === episodeId ? episodeQuery.data : undefined;
-    const { cast, byId: castById } = useDramaCast(projectId, Boolean(running));
+    const castQuery = useDramaCast(projectId, Boolean(running));
+    const { cast, byId: castById } = castQuery;
     const shots = useMemo(() => detail?.shots || [], [detail]);
     const currentShot = shots.find((shot) => shot.id === shotParam);
+
+    // 短剧制作台向全局小影助手发布当前页面的资源身份。正文始终由服务端读取，
+    // 页面只冻结项目、集和镜头 ID，避免助手拿到切页前的旧脚本继续写入。
+    const pageContext = useMemo<AgentPageContext | null>(() => {
+        if (!projectId || !episodeId) return null;
+        return { kind: "drama", projectId, episodeId, ...(currentShot ? { shotId: currentShot.id } : {}) };
+    }, [currentShot, episodeId, projectId]);
+    useEffect(() => {
+        const store = useGlobalAgentStore.getState();
+        if (!pageContext) {
+            if (store.page?.context.projectId === projectId) store.setPage(null);
+            return;
+        }
+        store.setPage({
+            context: pageContext,
+            label: `短剧 · 第 ${episodeRow?.number || "—"} 集${currentShot ? ` · 镜头 ${currentShot.position + 1}` : ""}`,
+        });
+        const publishedKey = agentPageContextKey(pageContext);
+        return () => {
+            const current = useGlobalAgentStore.getState().page?.context;
+            if (agentPageContextKey(current) === publishedKey) useGlobalAgentStore.getState().setPage(null);
+        };
+    }, [currentShot, episodeRow?.number, episodeId, pageContext, projectId]);
 
     const setParams = useCallback(
         (patch: Record<string, string | null>) => {
@@ -103,6 +133,18 @@ export default function DramaStudioPage() {
             setSearchParams(next, { replace: true });
         },
         [searchParams, setSearchParams],
+    );
+    const discussShot = useCallback(
+        (shot: DramaShot) => {
+            const context: AgentPageContext = { kind: "drama", projectId, episodeId, shotId: shot.id };
+            useGlobalAgentStore.getState().setPage({ context, label: `短剧 · 第 ${episodeRow?.number || "—"} 集 · 镜头 ${shot.position + 1}` });
+            setParams({ tab: "script", shot: shot.id, segment: null });
+            useGlobalAgentStore.getState().requestPrefill({
+                text: `请优化当前短剧制作台的这个分镜。先读取最新镜头内容，再根据我的要求提出或执行修改。项目 ID：${projectId}；集 ID：${episodeId}；镜头 ID：${shot.id}。`,
+                displayText: `讨论镜头 ${shot.position + 1}`,
+            });
+        },
+        [episodeId, episodeRow?.number, projectId, setParams],
     );
     const selectEpisode = useCallback(
         (id: string) => {
@@ -173,10 +215,11 @@ export default function DramaStudioPage() {
         onError: (error) => errorMessage(error, "保存失败"),
     });
     const saveReferences = useMutation({
-        mutationFn: ({ segment, castIds }: { segment: DramaSegment; castIds: string[] | null }) => updateDramaSegmentReferences(projectId, episodeId, segment.index, castIds),
-        onSuccess: (_, { castIds }) => {
-            invalidate(episodeId);
-            message.success(castIds ? "已更新本段参考图；参考图编号变了，请重新撰写视频提示词" : "已恢复按镜头自动取参考图");
+        mutationFn: ({ segment, patch }: { segment: DramaSegment; patch: Parameters<typeof updateDramaSegmentReferences>[3] }) => updateDramaSegmentReferences(projectId, episodeId, segment.index, patch),
+        onSuccess: async () => {
+            // 二级菜单支持连续添加；等服务端选择刷新后再允许下一次修改。
+            await invalidate(episodeId);
+            message.success("已保存本段参考与音色选择，请核对提示词中的参考编号");
         },
         onError: (error) => errorMessage(error, "保存失败"),
     });
@@ -227,6 +270,17 @@ export default function DramaStudioPage() {
         onError: (error) => {
             invalidate(episodeId);
             errorMessage(error, "操作失败");
+        },
+    });
+    const composeFinal = useMutation({
+        mutationFn: () => composeDramaEpisode(projectId, episodeId),
+        onSuccess: () => {
+            invalidate(episodeId);
+            message.success(running ? "已开始合成成品" : "已继续制作，正在合成成品");
+        },
+        onError: (error) => {
+            invalidate(episodeId);
+            errorMessage(error, "合成失败");
         },
     });
     const retry = useMutation({
@@ -284,7 +338,7 @@ export default function DramaStudioPage() {
 
     const openInbox = (item: DramaInboxItem) => {
         if (item.castId) {
-            openView("cast", { cast: item.castId });
+            openView("cast", { cast: item.castId, assets: null });
             return;
         }
         if (item.kind === "paused") {
@@ -297,6 +351,8 @@ export default function DramaStudioPage() {
         if (job.episodeId) navigate({ pathname: `/projects/${projectId}/e/${job.episodeId}`, search: "" });
     };
 
+    // 直接打开草稿的制作台地址时回到创建页，草稿参数都在那里编辑。
+    if (summary?.production.hasDraftForm) return <Navigate to={`/projects/new?draft=${encodeURIComponent(summary.project.id)}`} replace />;
     if (summaryQuery.isLoading)
         return (
             <WorkspacePage>
@@ -391,11 +447,11 @@ export default function DramaStudioPage() {
                         </button>
                         <button type="button" className="drama-nav-item" aria-current={view === "cast" ? "page" : undefined} onClick={() => openView("cast")}>
                             <UsersRound className="size-4" />
-                            设定{summary.castCount ? <span className="drama-nav-count">{summary.castCount}</span> : null}
+                            项目资产
                         </button>
                         <button type="button" className="drama-nav-item" aria-current={view === "inbox" ? "page" : undefined} onClick={() => openView("inbox")}>
                             <Inbox className="size-4" />
-                            待处理{summary.inbox.length ? <span className="drama-nav-count is-alert">{summary.inbox.length > 99 ? "99+" : summary.inbox.length}</span> : null}
+                            待处理{(summary.inboxCount ?? summary.inbox.length) ? <span className="drama-nav-count is-alert">{formatDramaInboxCount(summary.inboxCount ?? summary.inbox.length)}</span> : null}
                         </button>
                         <button type="button" className="drama-nav-item" aria-current={view === "settings" ? "page" : undefined} onClick={() => openView("settings")}>
                             <Settings2 className="size-4" />
@@ -442,24 +498,54 @@ export default function DramaStudioPage() {
                 </header>
 
                 {view === "cast" ? (
-                    <CastPanel
-                        projectId={projectId}
-                        cast={cast}
-                        ratios={{ character: production.settings.assets.characterRatio }}
-                        focusId={castFocus}
-                        retrying={retry.isPending}
-                        assetsPending={production.settings.mediaMode === "manual" && !production.assetsReleased}
-                        releasing={release.isPending && release.variables?.target === "assets"}
-                        onReleaseAssets={() => release.mutate({ target: "assets" })}
-                        onFocus={(id) => setParams({ cast: id })}
-                        onRetry={() => retry.mutate()}
-                        onChanged={() => invalidate(episodeId)}
-                        onOpenCanvas={(castId) => void canvas.open({ kind: "cast", castId })}
-                        canvasOpening={canvas.opening?.startsWith("cast:") ? canvas.opening.slice("cast:".length) : undefined}
-                    />
+                    <section className="drama-assets-workspace" aria-label="项目资产">
+                        <div className="drama-assets-workspace-head">
+                            <SegmentedControl<"library" | "episodes">
+                                ariaLabel="项目资产视图"
+                                value={assetView}
+                                onChange={(value) => setParams({ assets: value === "episodes" ? "episodes" : null, cast: null })}
+                                options={[
+                                    { label: "资产库", value: "library" },
+                                    { label: "按集核查", value: "episodes" },
+                                ]}
+                            />
+                            <span>人物、环境与道具统一管理，按分镜核对参考配置</span>
+                        </div>
+                        {castQuery.isLoading ? (
+                            <WorkspaceLoadingState label="正在读取项目资产" />
+                        ) : castQuery.isError ? (
+                            <WorkspaceErrorState title="项目资产读取失败" description="当前无法核对资产配置，请重试。" onRetry={() => void castQuery.refetch()} />
+                        ) : assetView === "episodes" ? (
+                            <ProjectAssetAudit
+                                projectId={projectId}
+                                episodes={episodes}
+                                cast={cast}
+                                activeEpisodeId={episodeId}
+                                onOpenCast={(id) => setParams({ assets: null, cast: id })}
+                                onOpenSegment={(id, index) => navigate({ pathname: `/projects/${projectId}/e/${id}`, search: `?segment=${index}` })}
+                            />
+                        ) : (
+                            <CastPanel
+                                projectId={projectId}
+                                cast={cast}
+                                ratios={{ character: production.settings.assets.characterRatio }}
+                                focusId={castFocus}
+                                retrying={retry.isPending}
+                                assetsPending={production.settings.mediaMode === "manual" && !production.assetsReleased}
+                                releasing={release.isPending && release.variables?.target === "assets"}
+                                onReleaseAssets={() => release.mutate({ target: "assets" })}
+                                onFocus={(id) => setParams({ cast: id })}
+                                onRetry={() => retry.mutate()}
+                                onChanged={() => invalidate(episodeId, { assetsChanged: true })}
+                                onOpenCanvas={(castId) => void canvas.open({ kind: "cast", castId })}
+                                canvasOpening={canvas.opening?.startsWith("cast:") ? canvas.opening.slice("cast:".length) : undefined}
+                            />
+                        )}
+                    </section>
                 ) : view === "inbox" ? (
                     <InboxPanel
                         items={summary.inbox}
+                        failureCount={summary.inboxFailureCount ?? summary.inbox.filter((item) => item.severity === "error").length}
                         castById={castById}
                         retrying={retry.isPending}
                         retryingGroup={retryingGroup}
@@ -471,7 +557,7 @@ export default function DramaStudioPage() {
                         onReleaseAll={confirmReleaseAll}
                     />
                 ) : view === "settings" ? (
-                    <SettingsPanel projectId={projectId} summary={summary} cast={cast} onChanged={() => invalidate(episodeId)} />
+                    <SettingsPanel projectId={projectId} summary={summary} cast={cast} onChanged={() => invalidate(episodeId, { assetsChanged: true })} />
                 ) : !episodes.length ? (
                     <StudioGenesis summary={summary} />
                 ) : (
@@ -675,6 +761,7 @@ export default function DramaStudioPage() {
                                         onPatchShot={(shot, patch) => patchShot.mutate({ shot, patch })}
                                         onInsertShot={(shot, position) => insertShot.mutate({ shot, position })}
                                         onDeleteShot={(shot) => removeShot.mutate(shot)}
+                                        onDiscussShot={discussShot}
                                         onSourceSaved={(again) => {
                                             invalidate(episodeId);
                                             if (again) rescript.mutate();
@@ -688,8 +775,8 @@ export default function DramaStudioPage() {
                                         detail={detail}
                                         aspectRatio={aspectRatio}
                                         onOpenSegment={(index) => setParams({ tab: null, segment: String(index), shot: null })}
-                                        onOpenCut={() => void canvas.open({ kind: "cut", episodeId: detail.episode.id })}
-                                        cutOpening={canvas.opening === `cut:${detail.episode.id}`}
+                                        onCompose={() => composeFinal.mutate()}
+                                        composing={composeFinal.isPending}
                                     />
                                 )}
                             </div>
@@ -707,16 +794,19 @@ export default function DramaStudioPage() {
                             onPatchShot={(shot, patch) => patchShot.mutate({ shot, patch })}
                             onInsertShot={(shot, position) => insertShot.mutate({ shot, position })}
                             onDeleteShot={(shot) => removeShot.mutate(shot)}
+                            onDiscussShot={discussShot}
                             onSavePrompt={(segment, override) => saveSegment.mutate({ segment, override })}
-                            onSaveReferences={(segment, castIds) => saveReferences.mutate({ segment, castIds })}
+                            onSaveReferences={(segment, patch) => saveReferences.mutateAsync({ segment, patch })}
                             onWritePrompt={(segment) => writeSegment.mutate([segment.index])}
                             onGenerate={(segment, videoModel) => generateSegments.mutate({ segments: [segment.index], videoModel })}
                             reprocessing={reprocessSegment.isPending}
                             onReprocess={(segment) => reprocessSegment.mutate(segment.index)}
                             defaultVideoModel={production.settings.models.video}
+                            promptModel={production.settings.models.promptText || production.settings.models.text}
                             videoResolution={production.settings.videoResolution}
-                            onOpenCast={(id) => openView("cast", { cast: id, segment: null, shot: null })}
-                            onOpenCanvas={(segment) => void canvas.open({ kind: "segment", episodeId, segmentIndex: segment.index })}
+                            onOpenCast={(id) => openView("cast", { cast: id, assets: null, segment: null, shot: null })}
+                            onOpenAssets={() => openView("cast", { assets: "episodes", segment: null, shot: null })}
+                            onOpenCanvas={(segment, target) => void canvas.open({ kind: "segment", episodeId, segmentIndex: segment.index }, target)}
                             canvasOpening={Boolean(canvas.opening?.startsWith("segment:"))}
                         />
                     </div>

@@ -122,7 +122,7 @@ func cloudAgentHandleCanvasPreflight(repo *repository.Repository, userID string,
 					case createErr != nil:
 						fail("准入未通过：" + cloudAgentSafeToolError(createErr))
 					default:
-						if defaultsErr := applyCloudAgentResolvedMediaDefaults(&req, plan, task); defaultsErr != nil {
+						if defaultsErr := s.applyCloudAgentResolvedMediaDefaults(&req, plan, task); defaultsErr != nil {
 							fail("规格解析未通过：" + cloudAgentSafeToolError(defaultsErr))
 						} else {
 							amount := int64(0)

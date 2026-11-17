@@ -23,6 +23,7 @@ import (
 )
 
 type ChannelModelsRequest struct {
+	ProxyURL  string           `json:"-"`
 	BaseURL   string           `json:"baseUrl"`
 	APIKey    string           `json:"apiKey"`
 	APIFormat string           `json:"apiFormat"`
@@ -30,16 +31,25 @@ type ChannelModelsRequest struct {
 }
 
 type channelModelsPayload struct {
-	Data   channelModelList   `json:"data"`
-	Models []channelModelItem `json:"models"`
-	Error  *providerError     `json:"error"`
-	Code   *int               `json:"code"`
-	Msg    string             `json:"msg"`
+	Complete      *bool              `json:"complete"`
+	HasMoreCamel  bool               `json:"hasMore"`
+	NextPage      json.RawMessage    `json:"next_page"`
+	NextCursor    string             `json:"next_cursor"`
+	Pagination    json.RawMessage    `json:"pagination"`
+	HasMore       bool               `json:"has_more"`
+	NextPageToken string             `json:"nextPageToken"`
+	Next          string             `json:"next"`
+	Total         *int               `json:"total"`
+	Data          channelModelList   `json:"data"`
+	Models        []channelModelItem `json:"models"`
+	Error         *providerError     `json:"error"`
+	Code          *int               `json:"code"`
+	Msg           string             `json:"msg"`
 }
 
 // channelModelList 兼容两种 data 形态：OpenAI 兼容接口的模型数组，以及红鸟等中转站
-// 使用的 {"models":[...]} 对象。对象里既没有 models 也没有 data 时按空目录处理，
-// 但 data 是标量等无法识别的形态会直接报错，避免把不认识的响应当成「上游没有模型」。
+// 使用的 {"models":[...]} 对象。没有模型列表时保留 nil，让完整性校验拒绝该响应；
+// 合法的空数组保留为非 nil，避免把空目录与缺失目录混为一谈。
 type channelModelList []channelModelItem
 
 func (list *channelModelList) UnmarshalJSON(data []byte) error {
@@ -65,7 +75,7 @@ func (list *channelModelList) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		*list = envelope.Models
-		if len(*list) == 0 {
+		if *list == nil {
 			*list = envelope.Data
 		}
 		return nil
@@ -189,6 +199,7 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 	if _, err := ValidateOutboundURL(target); err != nil {
 		return nil, err
 	}
+	ctx = context.WithValue(ctx, providerProxyURLKey{}, input.ProxyURL)
 	items, err := fetchChannelModelCatalogItems(ctx, target, apiFormat, apiKey, headers)
 	if err != nil {
 		return nil, err
@@ -318,12 +329,19 @@ var channelModelCatalogCacheStore = struct {
 // 上游侧的多份排队请求。
 var channelModelCatalogGroup singleflight.Group
 
+// Explicit baseline refreshes must observe the current upstream catalog.
+type channelModelCatalogFreshReadKey struct{}
+
 // fetchChannelModelCatalogItems 拉取并解析上游模型目录，比其它出站请求多三层保护：
 // 同一「地址+协议+密钥+自定义头」的并发请求合并成一次上游访问；每次上游尝试单独限时，
 // 超时/断连重试一次；成功结果短时缓存。鉴权失败、HTTP 状态错误、响应格式错误都不重试，
 // 避免把配置问题当成网络抖动。
 func fetchChannelModelCatalogItems(ctx context.Context, target string, apiFormat string, apiKey string, headers []OutboundHeader) ([]channelModelItem, error) {
-	cacheKey := channelModelCatalogCacheKey(target, apiFormat, apiKey, headers)
+	if fresh, _ := ctx.Value(channelModelCatalogFreshReadKey{}).(bool); fresh {
+		return fetchChannelModelCatalogUpstream(ctx, target, apiFormat, apiKey, headers)
+	}
+	proxyURL, _ := ctx.Value(providerProxyURLKey{}).(string)
+	cacheKey := channelModelCatalogCacheKey(target, apiFormat, apiKey, headers, proxyURL)
 	if items, ok := loadChannelModelCatalogCache(cacheKey); ok {
 		return items, nil
 	}
@@ -362,20 +380,7 @@ func fetchChannelModelCatalogUpstream(ctx context.Context, target string, apiFor
 			}
 		}
 		attemptCtx, cancelAttempt := context.WithTimeout(ctx, channelModelCatalogAttemptTimeout)
-		request, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, target, nil)
-		if err != nil {
-			cancelAttempt()
-			return nil, BadAuthRequest("模型服务地址无效")
-		}
-		if apiFormat == "gemini" {
-			request.Header.Set("x-goog-api-key", apiKey)
-		} else {
-			request.Header.Set("Authorization", "Bearer "+apiKey)
-		}
-		ApplyOutboundHeaders(request, headers)
-
-		// 只代理固定的模型目录 GET；用户密钥仅用于本次请求，不写入数据库或日志。
-		data, _, err := doBinary(request)
+		items, err := fetchChannelModelCatalogPages(attemptCtx, target, apiFormat, apiKey, headers)
 		cancelAttempt()
 		if err != nil {
 			lastErr = err
@@ -384,30 +389,99 @@ func fetchChannelModelCatalogUpstream(ctx context.Context, target string, apiFor
 			}
 			return nil, channelModelsUpstreamError(err)
 		}
-		items, err := parseChannelModelCatalogItems(data, apiFormat)
-		if err != nil {
-			return nil, err
-		}
 		return items, nil
 	}
 	return nil, channelModelsUpstreamError(lastErr)
 }
 
+// A successful fetch is complete before it enters the cache. If a later page
+// fails, the retry starts over so pages from different snapshots are never mixed.
+func fetchChannelModelCatalogPages(ctx context.Context, target, apiFormat, apiKey string, headers []OutboundHeader) ([]channelModelItem, error) {
+	allItems := []channelModelItem{}
+	pageURL := target
+	seenPages := map[string]bool{}
+	for page := 0; ; page++ {
+		if page >= 20 || seenPages[pageURL] {
+			return nil, NewAppError(http.StatusBadGateway, "模型目录分页未完整结束，本次未更新读取结果")
+		}
+		seenPages[pageURL] = true
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+		if err != nil {
+			return nil, BadAuthRequest("模型服务地址无效")
+		}
+		if apiFormat == "gemini" {
+			request.Header.Set("x-goog-api-key", apiKey)
+		} else {
+			request.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		ApplyOutboundHeaders(request, headers)
+		data, _, err := doBinary(request)
+		if err != nil {
+			return nil, err
+		}
+		payload, pageItems, err := parseChannelModelCatalogPage(data, apiFormat)
+		if err != nil {
+			return nil, err
+		}
+		allItems = append(allItems, pageItems...)
+		if len(allItems) > 5000 {
+			return nil, NewAppError(http.StatusBadGateway, "模型目录超过 5000 条，本次未更新读取结果")
+		}
+		if payload.NextPageToken == "" && !payload.HasMore && payload.Next == "" {
+			if payload.Total != nil && *payload.Total > len(allItems) {
+				return nil, NewAppError(http.StatusBadGateway, "模型目录条数不完整，本次未更新读取结果")
+			}
+			return allItems, nil
+		}
+		next, err := url.Parse(target)
+		if err != nil {
+			return nil, BadAuthRequest("模型服务地址无效")
+		}
+		query := next.Query()
+		if apiFormat == "gemini" && payload.NextPageToken != "" {
+			query.Set("pageToken", payload.NextPageToken)
+		} else if apiFormat == "openai" && payload.HasMore && len(pageItems) > 0 {
+			query.Set("after", firstNonEmpty(pageItems[len(pageItems)-1].ID, pageItems[len(pageItems)-1].Name))
+		} else {
+			return nil, NewAppError(http.StatusBadGateway, "模型目录使用不支持的分页格式，本次未更新读取结果")
+		}
+		next.RawQuery = query.Encode()
+		pageURL = next.String()
+	}
+}
+
 func parseChannelModelCatalogItems(data []byte, apiFormat string) ([]channelModelItem, error) {
+	_, items, err := parseChannelModelCatalogPage(data, apiFormat)
+	return items, err
+}
+
+func parseChannelModelCatalogPage(data []byte, apiFormat string) (channelModelsPayload, []channelModelItem, error) {
 	var payload channelModelsPayload
 	if err := json.Unmarshal(data, &payload); err != nil {
-		return nil, WrapAppError(http.StatusBadGateway, "模型服务返回的模型目录无法识别", err)
+		return payload, nil, WrapAppError(http.StatusBadGateway, "模型服务返回的模型目录无法识别", err)
 	}
 	if payload.Error != nil && strings.TrimSpace(payload.Error.Message) != "" {
-		return nil, NewAppError(http.StatusBadGateway, "模型服务返回失败，请检查渠道配置")
+		return payload, nil, NewAppError(http.StatusBadGateway, "模型服务返回失败，请检查渠道配置")
 	}
 	if payload.Code != nil && !channelModelCatalogSuccessCode(*payload.Code) {
-		return nil, NewAppError(http.StatusBadGateway, "模型服务返回失败，请检查渠道配置")
+		return payload, nil, NewAppError(http.StatusBadGateway, "模型服务返回失败，请检查渠道配置")
 	}
+	if (payload.Complete != nil && !*payload.Complete) || payload.HasMoreCamel || payload.NextCursor != "" || (len(payload.NextPage) > 0 && string(payload.NextPage) != "null") || (len(payload.Pagination) > 0 && string(payload.Pagination) != "null") {
+		return payload, nil, NewAppError(http.StatusBadGateway, "模型目录未声明完整结束或使用不支持的分页格式，本次未更新读取结果")
+	}
+	items := []channelModelItem(payload.Data)
 	if apiFormat == "gemini" {
-		return payload.Models, nil
+		items = payload.Models
 	}
-	return payload.Data, nil
+	if items == nil {
+		return payload, nil, NewAppError(http.StatusBadGateway, "模型服务未返回完整目录数组，本次未更新读取结果")
+	}
+	for _, item := range items {
+		if strings.TrimSpace(firstNonEmpty(item.ID, item.Name)) == "" {
+			return payload, nil, NewAppError(http.StatusBadGateway, "模型目录存在缺少标识的条目，本次未更新读取结果")
+		}
+	}
+	return payload, items, nil
 }
 
 // channelModelCatalogRetryable 只认传输层问题：连接被断、重置、读超时、响应提前结束。
@@ -436,10 +510,13 @@ func channelModelCatalogRetryable(ctx context.Context, err error) bool {
 }
 
 // channelModelCatalogCacheKey 把「地址+协议+密钥+自定义头」压成一个哈希，缓存键里不出现明文密钥。
-func channelModelCatalogCacheKey(target string, apiFormat string, apiKey string, headers []OutboundHeader) string {
+func channelModelCatalogCacheKey(target string, apiFormat string, apiKey string, headers []OutboundHeader, proxyURLs ...string) string {
 	parts := []string{strings.ToLower(strings.TrimSpace(target)), strings.ToLower(strings.TrimSpace(apiFormat)), apiKey}
 	for _, header := range headers {
 		parts = append(parts, strings.ToLower(strings.TrimSpace(header.Name))+"="+header.Value)
+	}
+	for _, proxyURL := range proxyURLs {
+		parts = append(parts, strings.TrimSpace(proxyURL))
 	}
 	digest := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(digest[:16])

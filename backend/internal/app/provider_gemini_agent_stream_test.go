@@ -190,10 +190,7 @@ func TestGeminiAgentStreamingCacheAndUsage(t *testing.T) {
 			}
 			sqlDB, _ := db.DB()
 			defer sqlDB.Close()
-			if err := db.AutoMigrate(
-				&model.SystemSetting{}, &model.ApiCallLog{}, &model.CloudAgentGeminiCache{}, &model.ModelPricing{},
-				&model.Asset{}, &model.CanvasProject{}, &model.Task{}, &model.TaskLog{}, &model.Result{}, &model.TaskTextDelta{},
-			); err != nil {
+			if err := db.AutoMigrate(append(storageQuotaTestModels(), &model.CloudAgentGeminiCache{}, &model.ModelPricing{})...); err != nil {
 				t.Fatal(err)
 			}
 			svc := New(repository.New(db), t.TempDir())

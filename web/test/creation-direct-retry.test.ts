@@ -7,6 +7,7 @@ import type { GenerationTask } from "../src/services/api/task-center";
 import * as agentConversation from "../src/pages/create/creation-agent-conversation";
 import type { AgentRun } from "../src/services/api/agent";
 import { ApiError } from "../src/services/api/request";
+import { usesCreationAgentHistory } from "../src/services/creation-conversation-store";
 
 // Execute the page's actual retry, draft restoration and variant handlers with HTTP isolated.
 const source = await Bun.file(new URL("../src/pages/create/index.tsx", import.meta.url)).text();
@@ -85,6 +86,9 @@ function harness(
     };
     const scope = {
         creationHasInput,
+        usesCreationAgentHistory,
+        historySessionRef: { current: null },
+        t: (key: string) => key,
         activeConversation: conversation,
         busy: false,
         activeIdRef: { current: conversation.id },

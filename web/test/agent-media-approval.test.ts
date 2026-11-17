@@ -1,5 +1,15 @@
 import { describe, expect, it } from "bun:test";
-import { AGENT_APPROVAL_SUPERSEDED_BY_NODE, agentApprovalMatchesSettings, agentApprovalModel, agentApprovalModelSelection, agentApprovalTargetGenerating, agentImageApproval, agentMediaApprovalTargetNodeId, agentMediaSettings, agentVideoApproval } from "../src/lib/canvas/agent-media-approval";
+import {
+    AGENT_APPROVAL_SUPERSEDED_BY_NODE,
+    agentApprovalMatchesSettings,
+    agentApprovalModel,
+    agentApprovalModelSelection,
+    agentApprovalTargetGenerating,
+    agentImageApproval,
+    agentMediaApprovalTargetNodeId,
+    agentMediaSettings,
+    agentVideoApproval,
+} from "../src/lib/canvas/agent-media-approval";
 import type { CanvasNodeData } from "../src/types/canvas";
 import { createModelChannel, defaultConfig, encodeChannelModel } from "../src/stores/use-config-store";
 import { agentMediaSettingsEqual, normalizeAgentMediaSettings } from "../src/services/api/agent";
@@ -26,11 +36,14 @@ describe("image generation approval settings", () => {
     });
     it("switches between logical and channel models without retaining the previous selector", () => {
         const cost = { model: "gpt-image-2", capability: "image" as const, billingMode: "fixed_request" as const, unitPriceMicrocredits: 1, priceConfigured: true };
-        const config = { ...defaultConfig, channels: [
-            createModelChannel({ id: "platform", scope: "system", models: [cost.model], modelCosts: [cost] }),
-            createModelChannel({ id: "managed", scope: "system", models: [cost.model], modelCosts: [{ ...cost, logicalModelId: "logical-image" }] }),
-            createModelChannel({ id: "personal", scope: "custom", models: [cost.model], modelCosts: [cost] }),
-        ] };
+        const config = {
+            ...defaultConfig,
+            channels: [
+                createModelChannel({ id: "platform", scope: "system", models: [cost.model], modelCosts: [cost] }),
+                createModelChannel({ id: "managed", scope: "system", models: [cost.model], modelCosts: [{ ...cost, logicalModelId: "logical-image" }] }),
+                createModelChannel({ id: "personal", scope: "custom", models: [cost.model], modelCosts: [cost] }),
+            ],
+        };
         const logical = agentApprovalModelSelection(config, encodeChannelModel("managed", cost.model));
         expect(logical).toEqual({ logicalModelId: "logical-image" });
         expect(agentApprovalModel(config, { ...logical, size: args.size, quality: args.quality })).toBe(encodeChannelModel("managed", cost.model));
@@ -44,7 +57,10 @@ describe("image generation approval settings", () => {
 
 describe("video generation approval settings", () => {
     it("reads video duration and audio options", () => {
-        const approval = agentVideoApproval({ toolName: "generate_media", arguments: { mode: "video", prompt: "镜头运动", size: "9:16", quality: "720p", durationSeconds: 8, videoGenerateAudio: true, channelId: "platform", channelModelKey: "seedance-test", referenceNodeIds: ["image"] } });
+        const approval = agentVideoApproval({
+            toolName: "generate_media",
+            arguments: { mode: "video", prompt: "镜头运动", size: "9:16", quality: "720p", durationSeconds: 8, videoGenerateAudio: true, channelId: "platform", channelModelKey: "seedance-test", referenceNodeIds: ["image"] },
+        });
         expect(approval?.durationSeconds).toBe(8);
         expect(approval?.videoGenerateAudio).toBe(true);
         expect(approval?.referenceNodeIds).toEqual(["image"]);
@@ -53,7 +69,24 @@ describe("video generation approval settings", () => {
 
 describe("approval settings sent to the decision API", () => {
     it("keeps video options without sending server-owned prompt or references", () => {
-        const approval = agentVideoApproval({ toolName: "generate_media", arguments: { mode: "video", prompt: "镜头运动", size: "9:16", quality: "720p", durationSeconds: 8, videoGenerateAudio: false, videoWatermark: false, videoArkPrivateAssetUpload: true, channelId: "platform", channelModelKey: "seedance-test", referenceNodeIds: ["image"], referenceTransientIds: ["temporary-image"], sourceNodeId: "shot-1" } });
+        const approval = agentVideoApproval({
+            toolName: "generate_media",
+            arguments: {
+                mode: "video",
+                prompt: "镜头运动",
+                size: "9:16",
+                quality: "720p",
+                durationSeconds: 8,
+                videoGenerateAudio: false,
+                videoWatermark: false,
+                videoArkPrivateAssetUpload: true,
+                channelId: "platform",
+                channelModelKey: "seedance-test",
+                referenceNodeIds: ["image"],
+                referenceTransientIds: ["temporary-image"],
+                sourceNodeId: "shot-1",
+            },
+        });
         expect(approval).not.toBeNull();
         const settings = JSON.parse(JSON.stringify({ ...agentMediaSettings(approval!), durationSeconds: 12 }));
         expect(settings).toEqual({ logicalModelId: "", channelId: "platform", channelModelKey: "seedance-test", size: "9:16", quality: "720p", durationSeconds: 12, videoGenerateAudio: false, videoWatermark: false, videoArkPrivateAssetUpload: true });
@@ -63,7 +96,10 @@ describe("approval settings sent to the decision API", () => {
 
     it("keeps image resolution and parameter JSON when editing image settings", () => {
         const imageParameters = '{"seed":42}';
-        const approval = agentImageApproval({ toolName: "generate_media", arguments: { mode: "image", prompt: "产品图", size: "1024x1024", imageResolution: "2k", imageParameters, quality: "high", channelId: "platform", channelModelKey: "gpt-image-2", referenceNodeIds: ["product"] } });
+        const approval = agentImageApproval({
+            toolName: "generate_media",
+            arguments: { mode: "image", prompt: "产品图", size: "1024x1024", imageResolution: "2k", imageParameters, quality: "high", channelId: "platform", channelModelKey: "gpt-image-2", referenceNodeIds: ["product"] },
+        });
         expect(approval).not.toBeNull();
         const settings = JSON.parse(JSON.stringify({ ...agentMediaSettings(approval!), imageParameters: '{"seed":43}' }));
         expect(settings).toEqual({ logicalModelId: "", channelId: "platform", channelModelKey: "gpt-image-2", size: "1024x1024", imageResolution: "2k", imageParameters: '{"seed":43}', quality: "high" });
@@ -103,20 +139,28 @@ describe("approval decision request body", () => {
         // 组件曾用 `value || initial` 让整份初始参数（含 prompt/referenceNodeIds）
         // 随 { ...settings } 回传，后端 DisallowUnknownFields 判 400，
         // 用户看到的就是「点了同意执行没反应」。
-        const approval = agentImageApproval({ toolName: "generate_media", arguments: {
-            mode: "image", prompt: "漫画海报", size: "1024x1824", quality: "medium",
-            channelId: "CHANNEL_000023", channelModelKey: "gpt-image-2.5-1k",
-            nodeId: "image-dog-poster-1", snapshotHash: "abc", title: "漫画海报 · 金毛犬",
-            referenceNodeIds: ["image-dog-1"], referenceTransientIds: ["tmp-1"], sourceNodeId: "image-dog-1",
-        } });
+        const approval = agentImageApproval({
+            toolName: "generate_media",
+            arguments: {
+                mode: "image",
+                prompt: "漫画海报",
+                size: "1024x1824",
+                quality: "medium",
+                channelId: "CHANNEL_000023",
+                channelModelKey: "gpt-image-2.5-1k",
+                nodeId: "image-dog-poster-1",
+                snapshotHash: "abc",
+                title: "漫画海报 · 金毛犬",
+                referenceNodeIds: ["image-dog-1"],
+                referenceTransientIds: ["tmp-1"],
+                sourceNodeId: "image-dog-1",
+            },
+        });
         expect(approval?.prompt).toBe("漫画海报");
 
         // 未改设置时面板的提交值：白名单化的 initial 直接可用于提交。
         const untouched = normalizeAgentMediaSettings(approval!);
-        expect(untouched && Object.keys(untouched).sort()).toEqual([
-            "channelId", "channelModelKey", "imageResolution", "imageParameters",
-            "logicalModelId", "quality", "size",
-        ].filter((key) => untouched[key as keyof typeof untouched] !== undefined).sort());
+        expect(untouched && Object.keys(untouched).sort()).toEqual(["channelId", "channelModelKey", "imageResolution", "imageParameters", "logicalModelId", "quality", "size"].filter((key) => untouched[key as keyof typeof untouched] !== undefined).sort());
         expect(JSON.stringify(untouched)).not.toContain("prompt");
         expect(JSON.stringify(untouched)).not.toContain("referenceNodeIds");
         expect(JSON.stringify(untouched)).not.toContain("snapshotHash");
@@ -132,9 +176,15 @@ describe("approval decision request body", () => {
 
     it("keeps transient and video-only fields out of an image decision", () => {
         const settings = normalizeAgentMediaSettings({
-            size: "16:9", quality: "720p", durationSeconds: 8,
-            videoGenerateAudio: true, videoWatermark: false, videoArkPrivateAssetUpload: true,
-            prompt: "x", referenceNodeIds: ["a"], sourceNodeId: "b",
+            size: "16:9",
+            quality: "720p",
+            durationSeconds: 8,
+            videoGenerateAudio: true,
+            videoWatermark: false,
+            videoArkPrivateAssetUpload: true,
+            prompt: "x",
+            referenceNodeIds: ["a"],
+            sourceNodeId: "b",
         } as AgentMediaSettings);
         expect(settings).toEqual({ size: "16:9", quality: "720p", durationSeconds: 8, videoGenerateAudio: true, videoWatermark: false, videoArkPrivateAssetUpload: true });
     });
@@ -143,5 +193,29 @@ describe("approval decision request body", () => {
         expect(agentMediaSettingsEqual({ size: "9:16", quality: "medium", prompt: "p" } as AgentMediaSettings, { size: "9:16", quality: "medium" })).toBe(true);
         expect(agentMediaSettingsEqual({ size: "9:16", quality: "medium" }, { size: "9:16", quality: "high" })).toBe(false);
         expect(agentMediaSettingsEqual(undefined, undefined)).toBe(true);
+    });
+});
+
+describe("batch generation approval settings", () => {
+    it("shows model settings for image batches in live events and restored approvals", () => {
+        const args = { mode: "image", channelId: "platform", channelModelKey: "image-model", size: "1:1", quality: "high", items: [{ nodeId: "batch-node", prompt: "第一行" }] };
+        const live = agentImageApproval({ toolName: "generate_media_batch", arguments: args });
+        const restored = agentImageApproval({ call: { function: { name: "generate_media_batch", arguments: JSON.stringify(args) } } });
+        expect(live).not.toBeNull();
+        expect(live).toEqual(restored);
+        expect(live?.channelModelKey).toBe("image-model");
+        expect(agentMediaSettings(live!)).not.toHaveProperty("items");
+        expect(agentApprovalMatchesSettings(args, agentMediaSettings(live!))).toBe(true);
+        expect(agentApprovalMatchesSettings(args, { ...agentMediaSettings(live!), channelModelKey: "other" })).toBe(false);
+    });
+    it("reads batch video defaults without requiring a shared prompt", () => {
+        const result = agentVideoApproval({ toolName: "generate_media_batch", arguments: { mode: "video", logicalModelId: "video-model", durationSeconds: 8, items: [{ nodeId: "a" }, { nodeId: "b" }] } });
+        expect(result?.logicalModelId).toBe("video-model");
+        expect(result?.durationSeconds).toBe(8);
+        expect(result?.size).toBe("");
+    });
+    it("does not offer media settings for empty or non-image/video batches", () => {
+        expect(agentImageApproval({ toolName: "generate_media_batch", arguments: { mode: "image", items: [] } })).toBeNull();
+        expect(agentVideoApproval({ toolName: "generate_media_batch", arguments: { mode: "audio", items: [{ nodeId: "a" }] } })).toBeNull();
     });
 });

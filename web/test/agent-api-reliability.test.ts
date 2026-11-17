@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentEvent, CreateAgentRunInput } from "../src/services/api/agent";
 import { ApiError } from "../src/services/api/request";
+import { useUserStore } from "../src/stores/use-user-store";
 
 // Exercise the production protocol, isolating only transport/storage dependencies.
 // Temporary modules avoid mock.module leaking into unrelated Bun test suites.
@@ -12,27 +13,41 @@ import { ApiError } from "../src/services/api/request";
 const dir = mkdtempSync(join(fileURLToPath(new URL(".", import.meta.url)), ".agent-reliability-"));
 const root = new URL("../src/", import.meta.url);
 const requestPath = join(dir, "request.ts");
-writeFileSync(requestPath, `export { ApiError } from ${JSON.stringify(fileURLToPath(new URL("services/api/request.ts", root)))}; export const apiBaseURL = "https://agent.invalid/api"; export const compactApiParams = (params) => Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)); export const http = { post: async () => { throw new Error("unexpected POST"); } };`);
-writeFileSync(join(dir, "agent.ts"), readFileSync(new URL("services/api/agent.ts", root), "utf8")
-    .replace('"@/services/api/request"', JSON.stringify(requestPath))
-    .replace('"@/lib/user-scope"', JSON.stringify(fileURLToPath(new URL("lib/user-scope.ts", root))))
-    .replace('"@/services/api/task-text-stream"', JSON.stringify(fileURLToPath(new URL("services/api/task-text-stream.ts", root)))));
+writeFileSync(
+    requestPath,
+    `export { ApiError } from ${JSON.stringify(fileURLToPath(new URL("services/api/request.ts", root)))}; export const apiBaseURL = "https://agent.invalid/api"; export const compactApiParams = (params) => Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)); export const http = { post: async () => { throw new Error("unexpected POST"); } };`,
+);
+writeFileSync(
+    join(dir, "agent.ts"),
+    readFileSync(new URL("services/api/agent.ts", root), "utf8")
+        .replace('"@/services/api/request"', JSON.stringify(requestPath))
+        .replace('"@/lib/skill-access"', JSON.stringify(fileURLToPath(new URL("lib/skill-access.ts", root))))
+        .replace('"@/lib/user-scope"', JSON.stringify(fileURLToPath(new URL("lib/user-scope.ts", root))))
+        .replace('"@/services/api/task-text-stream"', JSON.stringify(fileURLToPath(new URL("services/api/task-text-stream.ts", root)))),
+);
 const api: typeof import("../src/services/api/agent") = await import(join(dir, "agent.ts"));
 const transport = await import(requestPath);
 const storagePath = join(dir, "storage.ts");
-writeFileSync(storagePath, 'export const data = new Map(); export const localForageStorageForScope = () => ({ getItem: async (k) => data.get(k) ?? null, setItem: async (k,v) => {data.set(k,v);}, removeItem: async (k) => {data.delete(k);} });');
+writeFileSync(storagePath, "export const data = new Map(); export const localForageStorageForScope = () => ({ getItem: async (k) => data.get(k) ?? null, setItem: async (k,v) => {data.set(k,v);}, removeItem: async (k) => {data.delete(k);} });");
 writeFileSync(join(dir, "scope.ts"), 'export const getActiveUserScope = () => "test-user";');
-writeFileSync(join(dir, "conversations.ts"), readFileSync(new URL("services/cloud-agent-conversations.ts", root), "utf8")
-    .replace('"@/lib/localforage-storage"', JSON.stringify(storagePath))
-    .replace('"@/lib/user-scope"', JSON.stringify(join(dir, "scope.ts")))
-    .replace('"@/lib/markdown-plain-text"', JSON.stringify(fileURLToPath(new URL("lib/markdown-plain-text.ts", root)))));
+writeFileSync(
+    join(dir, "conversations.ts"),
+    readFileSync(new URL("services/cloud-agent-conversations.ts", root), "utf8")
+        .replace('"@/lib/localforage-storage"', JSON.stringify(storagePath))
+        .replace('"@/lib/user-scope"', JSON.stringify(join(dir, "scope.ts")))
+        .replace('"@/lib/agent-page-context"', JSON.stringify(fileURLToPath(new URL("lib/agent-page-context.ts", root))))
+        .replace('"@/lib/markdown-plain-text"', JSON.stringify(fileURLToPath(new URL("lib/markdown-plain-text.ts", root)))),
+);
 const conversations: typeof import("../src/services/cloud-agent-conversations") = await import(pathToFileURL(join(dir, "conversations.ts")).href);
 const storage = await import(storagePath);
 const nativeFetch = globalThis.fetch;
 const nativeTimer = globalThis.setTimeout;
 let delays: number[] = [];
 let stops: Array<() => void> = [];
+let originalUser: ReturnType<typeof useUserStore.getState>;
 beforeEach(() => {
+    originalUser = useUserStore.getState();
+    useUserStore.setState({ hydrated: true, user: { id: "agent-reliability-user", username: "agent-reliability-user", displayName: "Agent 测试用户", role: "user", status: "active" } });
     delays = [];
     storage.data.clear();
     // Retain watchdog semantics; accelerate only retry waits, recording real delays.
@@ -42,6 +57,7 @@ beforeEach(() => {
     }) as typeof setTimeout;
 });
 afterEach(() => {
+    useUserStore.setState(originalUser);
     stops.forEach((stop) => stop());
     stops = [];
     globalThis.fetch = nativeFetch;
@@ -56,14 +72,19 @@ const stream = (body: string) => new Response(body, { headers: { "content-type":
 describe("Agent session deletion", () => {
     it("deletes the server session using its encoded ID without deleting runs or assets", async () => {
         const requests: unknown[][] = [];
-        transport.http.delete = async (...args: unknown[]) => { requests.push(args); return { id: "session/id", deleted: true }; };
+        transport.http.delete = async (...args: unknown[]) => {
+            requests.push(args);
+            return { id: "session/id", deleted: true };
+        };
         expect(typeof api.deleteAgentSession).toBe("function");
         expect(await api.deleteAgentSession("session/id")).toEqual({ id: "session/id", deleted: true });
         expect(requests).toEqual([["/agent/sessions/session%2Fid", { timeout: 15_000 }]]);
     });
 
     it("propagates an active-run rejection instead of reporting a successful deletion", async () => {
-        transport.http.delete = async () => { throw new Error("请先停止或等待任务结束"); };
+        transport.http.delete = async () => {
+            throw new Error("请先停止或等待任务结束");
+        };
         expect(typeof api.deleteAgentSession).toBe("function");
         await expect(api.deleteAgentSession("running-session")).rejects.toThrow("请先停止或等待任务结束");
     });
@@ -75,12 +96,19 @@ function observe(options: { timeoutMs?: number; after?: number } = {}) {
     let finish!: (error?: unknown) => void;
     const done = new Promise<unknown>((resolve, reject) => {
         const deadline = nativeTimer(() => reject(new Error("subscription did not settle")), 3000);
-        finish = (error) => { clearTimeout(deadline); resolve(error); };
+        finish = (error) => {
+            clearTimeout(deadline);
+            resolve(error);
+        };
     });
-    const stop = api.subscribeAgentEvents("run", (e) => {
-        events.push(e);
-        if (e.type === "run_status" && !e.payload.cleanupPending && ["completed", "failed", "cancelled"].includes(String(e.payload.status))) finish();
-    }, { ...options, onError: finish, onConnectionChange: (s) => statuses.push(s) });
+    const stop = api.subscribeAgentEvents(
+        "run",
+        (e) => {
+            events.push(e);
+            if (e.type === "run_status" && !e.payload.cleanupPending && ["completed", "failed", "cancelled"].includes(String(e.payload.status))) finish();
+        },
+        { ...options, onError: finish, onConnectionChange: (s) => statuses.push(s) },
+    );
     stops.push(stop);
     return { events, statuses, done, stop, finish };
 }
@@ -88,7 +116,10 @@ function observe(options: { timeoutMs?: number; after?: number } = {}) {
 describe("Agent SSE recovery", () => {
     it("sends the user's final image settings with the approval and keeps cancellation", async () => {
         const requests: unknown[][] = [];
-        transport.http.post = async (...args: unknown[]) => { requests.push(args); return { accepted: true }; };
+        transport.http.post = async (...args: unknown[]) => {
+            requests.push(args);
+            return { accepted: true };
+        };
         const signal = new AbortController().signal;
         const mediaSettings = { logicalModelId: "chosen-image", size: "1536x1024", quality: "high" };
         await api.decideAgentApproval("run/id", "approval/id", "approve", "", signal, mediaSettings);
@@ -99,11 +130,19 @@ describe("Agent SSE recovery", () => {
         // 后端 DisallowUnknownFields 会把 decision 判成 400，审批卡不关闭，
         // 用户看到的就是「点了同意执行没反应」。
         const requests: unknown[][] = [];
-        transport.http.post = async (...args: unknown[]) => { requests.push(args); return { accepted: true }; };
+        transport.http.post = async (...args: unknown[]) => {
+            requests.push(args);
+            return { accepted: true };
+        };
         await api.decideAgentApproval("run", "approval", "approve", "", undefined, {
-            channelId: "CHANNEL_000023", channelModelKey: "gpt-image-2.5-1k",
-            size: "1024x1824", quality: "medium",
-            prompt: "漫画海报", referenceNodeIds: ["image-dog-1"], nodeId: "image-dog-poster-1", snapshotHash: "abc",
+            channelId: "CHANNEL_000023",
+            channelModelKey: "gpt-image-2.5-1k",
+            size: "1024x1824",
+            quality: "medium",
+            prompt: "漫画海报",
+            referenceNodeIds: ["image-dog-1"],
+            nodeId: "image-dog-poster-1",
+            snapshotHash: "abc",
         } as never);
         const body = requests[0][1] as { mediaSettings: Record<string, unknown> };
         expect(Object.keys(body.mediaSettings).sort()).toEqual(["channelId", "channelModelKey", "quality", "size"]);
@@ -113,7 +152,10 @@ describe("Agent SSE recovery", () => {
     });
     it.each([401, 403, 404, 422])("stops immediately on definitive %s", async (status) => {
         let requests = 0;
-        globalThis.fetch = (async () => { requests++; return new Response("", { status }); }) as typeof fetch;
+        globalThis.fetch = (async () => {
+            requests++;
+            return new Response("", { status });
+        }) as typeof fetch;
         const result = observe();
         expect(await result.done).toMatchObject({ status });
         expect(requests).toBe(1);
@@ -122,7 +164,10 @@ describe("Agent SSE recovery", () => {
 
     it.each(["", snapshot("running")])("bounds clean EOF retries even with repeated snapshots", async (body) => {
         let requests = 0;
-        globalThis.fetch = (async () => { requests++; return stream(body); }) as typeof fetch;
+        globalThis.fetch = (async () => {
+            requests++;
+            return stream(body);
+        }) as typeof fetch;
         const result = observe();
         expect(await result.done).toBeInstanceOf(Error);
         expect(requests).toBe(5);
@@ -163,7 +208,7 @@ describe("Agent SSE recovery", () => {
 
     it("honors Retry-After rather than immediately retrying 429", async () => {
         let requests = 0;
-        globalThis.fetch = (async () => ++requests === 1 ? new Response("", { status: 429, headers: { "retry-after": "60" } }) : stream(snapshot("completed"))) as typeof fetch;
+        globalThis.fetch = (async () => (++requests === 1 ? new Response("", { status: 429, headers: { "retry-after": "60" } }) : stream(snapshot("completed")))) as typeof fetch;
         const result = observe();
         await result.done;
         expect(requests).toBe(2);
@@ -172,7 +217,10 @@ describe("Agent SSE recovery", () => {
 
     it("returns long Retry-After waits to the user without retrying early", async () => {
         let requests = 0;
-        globalThis.fetch = (async () => { requests++; return new Response("", { status: 429, headers: { "retry-after": "600" } }); }) as typeof fetch;
+        globalThis.fetch = (async () => {
+            requests++;
+            return new Response("", { status: 429, headers: { "retry-after": "600" } });
+        }) as typeof fetch;
         const result = observe();
         expect(await result.done).toMatchObject({ status: 429 });
         expect(requests).toBe(1);
@@ -182,15 +230,40 @@ describe("Agent SSE recovery", () => {
         let requests = 0;
         globalThis.fetch = (async (_url, init) => {
             requests++;
-            return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timeout")), { once: true }));
+            return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted", "AbortError")), { once: true }));
         }) as typeof fetch;
-        expect(await observe({ timeoutMs: 10 }).done).toBeInstanceOf(Error);
+        const result = observe({ timeoutMs: 10 });
+        expect(await result.done).toMatchObject({ name: "AbortError" });
         expect(requests).toBe(5);
+        expect(result.statuses.at(-1)).toBe("disconnected");
+    });
+
+    it("reconnects after a watchdog AbortError and receives the terminal run state", async () => {
+        let requests = 0;
+        globalThis.fetch = (async (_url, init) => {
+            requests++;
+            if (requests === 1) return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted", "AbortError")), { once: true }));
+            return stream(snapshot("completed"));
+        }) as typeof fetch;
+        const result = observe({ timeoutMs: 10 });
+        await expect(result.done).resolves.toBeUndefined();
+        expect(requests).toBe(2);
+        expect(result.statuses).toContain("reconnecting");
+        expect(result.statuses.at(-1)).toBe("connected");
+        expect(result.events.filter((item) => item.type === "run_status").map((item) => item.payload.status)).toEqual(["completed"]);
     });
 
     it("unsubscribe aborts the live reader without reporting a run failure", async () => {
         let cancelled = false;
-        globalThis.fetch = (async () => new Response(new ReadableStream({ cancel() { cancelled = true; } }), { headers: { "content-type": "text/event-stream" } })) as typeof fetch;
+        globalThis.fetch = (async () =>
+            new Response(
+                new ReadableStream({
+                    cancel() {
+                        cancelled = true;
+                    },
+                }),
+                { headers: { "content-type": "text/event-stream" } },
+            )) as typeof fetch;
         const result = observe();
         await new Promise((resolve) => nativeTimer(resolve, 5));
         result.stop();
@@ -215,35 +288,42 @@ describe("Agent admission replay and durable pending records", () => {
             return { run: { id: "accepted" } };
         };
         expect(await api.createAgentRun(mutable)).toMatchObject({ run: { id: "accepted" } });
-        expect(bodies).toEqual([input, input, input]);
+        const expectedBody = { ...input, pinnedSkillIds: [] };
+        expect(bodies).toEqual([expectedBody, expectedBody, expectedBody]);
     });
 
     it("limits transport failures to three attempts, but never retries admission rejection", async () => {
         let attempts = 0;
-        transport.http.post = async () => { attempts++; throw { retryable: true }; };
+        transport.http.post = async () => {
+            attempts++;
+            throw { retryable: true };
+        };
         await expect(api.sendAgentMessage("parent", input)).rejects.toMatchObject({ retryable: true });
         expect(attempts).toBe(3);
         attempts = 0;
-        transport.http.post = async () => { attempts++; throw { status: 400, retryable: false }; };
+        transport.http.post = async () => {
+            attempts++;
+            throw { status: 400, retryable: false };
+        };
         await expect(api.createAgentRun(input)).rejects.toMatchObject({ status: 400 });
         expect(attempts).toBe(1);
     });
 
-    it.each([
-        new ApiError("模型已停用", { status: 400 }),
-        new ApiError("上一轮 Agent 尚未结束", { status: 409, code: 409, reason: "canvas_agent_busy" }),
-    ])("a rejection after an ambiguous admission attempt cannot release the original request identity: %s", async (rejection) => {
-        let attempts = 0;
-        transport.http.post = async () => {
-            if (++attempts === 1) throw new ApiError("回执丢失", { status: 502 });
-            throw rejection;
-        };
-        const error = await api.createAgentRun(input).catch((error) => error);
-        expect(attempts).toBe(2);
-        expect(api.isAgentAdmissionRejection(error)).toBe(false);
-        expect(error.message).toContain("结果待确认");
-        expect(error.cause).toBe(rejection);
-    });
+    it.each([new ApiError("模型已停用", { status: 400 }), new ApiError("上一轮 Agent 尚未结束", { status: 409, code: 409, reason: "canvas_agent_busy" })])(
+        "a rejection after an ambiguous admission attempt cannot release the original request identity: %s",
+        async (rejection) => {
+            let attempts = 0;
+            transport.http.post = async () => {
+                if (++attempts === 1) throw new ApiError("回执丢失", { status: 502 });
+                throw rejection;
+            };
+            const error = await api.createAgentRun(input).catch((error) => error);
+            expect(attempts).toBe(2);
+            expect(api.isAgentAdmissionRejection(error)).toBe(false);
+            expect(error.message).toContain("结果待确认");
+            expect(error.cause).toBe(rejection);
+        },
+    );
 
     it("recognizes only explicit admission rejections, including business envelopes, not arbitrary conflicts", () => {
         expect(api.isAgentAdmissionRejection(new ApiError("invalid", { status: 200, code: 400 }))).toBe(true);

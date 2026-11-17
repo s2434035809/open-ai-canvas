@@ -14,7 +14,7 @@ test("Create exposes one accessible copy action beside each displayed user promp
 
 test("Create submit button does not forward the browser click event as retry context", async () => {
     const source = await Bun.file(new URL("../src/pages/create/index.tsx", import.meta.url)).text();
-    expect(source).toContain("onSubmit: () => void submit()");
+    expect(source).toMatch(/onSubmit:\s*\(\)\s*=>\s*\{[^}]*\bvoid submit\(\);\s*\}/);
     expect(source).not.toContain("onSubmit: submit,");
 });
 
@@ -365,10 +365,19 @@ test("Create forwards owned result assets through one new canvas and the project
     expect(workspace).toContain("onContinueCanvas(resultAssetIds)");
     expect(createPage).toContain("continueCreationConversationOnCanvas(source)");
     expect(createPage).toContain("if (ids.length !== Math.max(resultStorageKeys.length, resultUrls.length)) throw new Error");
-    const handoff = createPage.slice(createPage.indexOf("const continueOnCanvas = async"), createPage.indexOf("const cancelHistorySelection"));
-    expect(handoff).toContain("queueCreationConversationsSave(conversationSaveChainRef.current, next, scope)");
-    expect(handoff.indexOf("await saved")).toBeGreaterThan(handoff.indexOf("queueCreationConversationsSave("));
-    expect(createPage.indexOf("await saveCreationConversations(next, scope)")).toBeLessThan(createPage.indexOf("navigate(`/canvas/${result.id}?${params.toString()}`)"));
+    const handoffStart = createPage.indexOf("const continueOnCanvas = async");
+    const handoffEnd = createPage.indexOf("const cancelHistorySelection", handoffStart);
+    expect(handoffStart).toBeGreaterThanOrEqual(0);
+    expect(handoffEnd).toBeGreaterThan(handoffStart);
+    const handoff = createPage.slice(handoffStart, handoffEnd);
+    const queuedSave = handoff.indexOf("queueCreationConversationsSave(conversationSaveChainRef.current, next, scope)");
+    const localSave = handoff.indexOf("await saved");
+    const historySave = handoff.indexOf("await saveConversationHistory(next)");
+    const navigation = handoff.indexOf("navigate(`/canvas/${result.id}?${params.toString()}`)");
+    expect(queuedSave).toBeGreaterThanOrEqual(0);
+    expect(localSave).toBeGreaterThan(queuedSave);
+    expect(historySave).toBeGreaterThan(localSave);
+    expect(navigation).toBeGreaterThan(historySave);
     expect(canvasIndex).toContain('const handoffMode = mode === "handoff"');
     expect(canvasIndex).toContain('mode !== "new" && mode !== "recent" && mode !== "handoff"');
     expect(canvasProject).toContain('import { canvasAssetHandoffAttempt, finalizeCanvasAssetHandoff, uninsertedCanvasAssetHandoffPayloads } from "@/lib/canvas/canvas-asset-handoff"');

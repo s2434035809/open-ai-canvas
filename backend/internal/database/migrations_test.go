@@ -938,6 +938,7 @@ func TestMigrateSchemaNormalizesLegacyDesignDocumentsV58ToV60(t *testing.T) {
 	if err := db.AutoMigrate(
 		&schemaMigration{},
 		&model.DesignDocument{},
+		&model.ModelChannel{},
 		&model.ChannelModel{},
 		&model.User{},
 		&model.UserSkillState{},
@@ -1075,6 +1076,7 @@ func TestMigrateSchemaRepairsHalfAppliedDesignDocumentsV58Alias(t *testing.T) {
 	if err := db.AutoMigrate(
 		&schemaMigration{},
 		&model.DesignDocument{},
+		&model.ModelChannel{},
 		&model.ChannelModel{},
 		&model.User{},
 		&model.UserSkillState{},

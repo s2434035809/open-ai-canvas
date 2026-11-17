@@ -324,7 +324,8 @@ func TestCreationImageGroupSubmitsBeforeAnyImageCompletes(t *testing.T) {
 }
 
 func TestCreationVisualSkillReadEnablesSetSubmissionWithoutEagerSkillLoading(t *testing.T) {
-	s, _, _, _ := creationTestService(t)
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "user")
 	if err := s.EnsureBuiltinSkills(); err != nil {
 		t.Fatal(err)
 	}

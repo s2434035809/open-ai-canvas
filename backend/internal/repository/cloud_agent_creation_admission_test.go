@@ -68,7 +68,7 @@ func testCreationAgentAdmissionAcrossConnections(t *testing.T, driver string) {
 		return New(db)
 	}
 	a, b := open(), open()
-	if err := a.db.AutoMigrate(&model.User{}, &model.Task{}, &model.CloudAgentExecution{}, &model.AgentSession{}, &model.CreditAccount{}, &model.BillingOrder{}, &model.CreditLedgerEntry{}); err != nil {
+	if err := a.db.AutoMigrate(&model.User{}, &model.Task{}, &model.CloudAgentExecution{}, &model.AgentSession{}, &model.CloudAgentPiSession{}, &model.CloudAgentEventRecord{}, &model.CloudAgentMessageRecord{}, &model.CloudAgentCanvasMutation{}, &model.AgentStorageUsage{}, &model.CreditAccount{}, &model.BillingOrder{}, &model.CreditLedgerEntry{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range []any{

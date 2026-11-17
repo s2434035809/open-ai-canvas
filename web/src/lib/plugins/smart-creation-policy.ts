@@ -1,4 +1,4 @@
-import type { PluginInstallation, PluginManifest, PluginManifestV2, PluginPermission, RegisteredPlugin, SmartCreationContribution } from "./plugin-types";
+import type { PluginInstallation, PluginManifest, PluginPermission, RegisteredPlugin, SmartCreationContribution } from "./plugin-types";
 
 /** 后端返回的已生效智能创作插件策略（与 /plugins/smart-creation 响应一致）。 */
 export type SmartCreationRemotePolicy = {
@@ -13,7 +13,7 @@ export type ResolvedSmartCreationPlugin = {
     plugin: RegisteredPlugin;
     installation: PluginInstallation;
     /** 已合并远端策略的 manifest：宿主运行时按它创建规划器与执行参数。 */
-    manifest: PluginManifest | PluginManifestV2;
+    manifest: PluginManifest;
     contribution: SmartCreationContribution;
     source: "remote" | "builtin";
 };
@@ -39,7 +39,7 @@ export function resolveSmartCreationPlugin(input: {
         const enabled = input.remote ? Boolean(remote) : (input.effectiveEnabled[plugin.manifest.id] ?? installation.enabled);
         if (!enabled) continue;
         const contribution = remote?.smartCreation ?? plugin.manifest.contributes.smartCreation;
-        const manifest = { ...plugin.manifest, contributes: { ...plugin.manifest.contributes, smartCreation: contribution } } as PluginManifest | PluginManifestV2;
+        const manifest = { ...plugin.manifest, contributes: { ...plugin.manifest.contributes, smartCreation: contribution } } as PluginManifest;
         return { plugin, installation, manifest, contribution, source: remote ? "remote" : "builtin" };
     }
     return undefined;

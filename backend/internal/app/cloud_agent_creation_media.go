@@ -198,7 +198,7 @@ func (s *Service) prepareCloudAgentCreationMedia(run *model.CloudAgentExecution,
 			return CreateTaskRequest{}, nil, err
 		}
 	}
-	if err := validateCloudAgentMediaReferences(a.Mode, refs); err != nil {
+	if err := validateCloudAgentMediaReferences(a.Mode, refs, a.AudioMode, a.AudioVoiceBindings); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
 	if a.Prepared != nil && a.LogicalModelID == "" {

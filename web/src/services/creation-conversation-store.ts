@@ -40,11 +40,19 @@ type PendingCreationMessage = {
     taskStatePending?: boolean;
     errorKind?: string;
     batchFailedCount?: number;
+    agentRunId?: string;
+    agentPlan?: unknown;
+    commercePlan?: unknown;
+    batchId?: string;
 };
 
 export type StoredCreationConversation = {
     id: string;
     messages: PendingCreationMessage[];
+    agentSessionId?: string;
+    agentRunId?: string;
+    agentRuns?: unknown[];
+    agentCommercePlan?: unknown;
 };
 
 export function updateCreationConversationSnapshot<T extends { id: string }>(conversations: T[], conversationId: string, updater: (conversation: T) => T) {
@@ -89,9 +97,28 @@ export function pendingCreationTaskIds(conversations: StoredCreationConversation
     return Array.from(new Set(taskIds));
 }
 
-export async function loadCreationConversations<T extends StoredCreationConversation>(scope = getActiveUserScope()) {
-    const storage = localForageStorageForScope(scope);
-    const value = await storage.getItem(CREATION_CONVERSATIONS_KEY);
+// Agent sessions retain their richer dev recovery contract. Ordinary creation
+// messages use the versioned upstream history protocol.
+export function usesCreationAgentHistory(conversation: StoredCreationConversation) {
+    return Boolean(
+        conversation.agentSessionId ||
+        conversation.agentRunId ||
+        conversation.agentRuns?.length ||
+        conversation.agentCommercePlan ||
+        conversation.messages.some((message) => message.mode === "agent" || message.agentRunId || message.agentPlan || message.commercePlan || message.batchId),
+    );
+}
+
+export function mergeCreationHistorySources<T extends StoredCreationConversation>(legacy: T[], synced: T[], deleted: ReadonlySet<string> = new Set()) {
+    const combined = new Map(synced.filter((item) => !deleted.has(item.id)).map((item) => [item.id, item]));
+    for (const item of legacy) {
+        if (usesCreationAgentHistory(item) || (!combined.has(item.id) && !deleted.has(item.id))) combined.set(item.id, item);
+    }
+    return [...combined.values()];
+}
+
+export async function loadLegacyCreationConversations<T extends StoredCreationConversation>(scope = getActiveUserScope()) {
+    const value = await localForageStorageForScope(scope).getItem(CREATION_CONVERSATIONS_KEY);
     if (!value) return null;
     let parsed: unknown;
     try {
@@ -103,7 +130,22 @@ export async function loadCreationConversations<T extends StoredCreationConversa
     return parsed as T[];
 }
 
-function persistableCreationConversations<T extends StoredCreationConversation>(conversations: T[]) {
+export async function loadCreationConversations<T extends StoredCreationConversation>(scope = getActiveUserScope()) {
+    const legacy = await loadLegacyCreationConversations<T>(scope);
+    const synced = await localForageStorageForScope(scope).getItem("creation-history-sync-v1");
+    if (!synced) return legacy;
+    const envelope = JSON.parse(synced);
+    if (envelope.version !== 1 || !Array.isArray(envelope.conversations)) throw new Error("创作对话同步缓存无效");
+    const deleted = new Set<string>([
+        ...(envelope.deleted || []),
+        ...Object.entries(envelope.bases || {})
+            .filter(([, value]) => (value as { deleted?: boolean }).deleted)
+            .map(([id]) => id),
+    ]);
+    return mergeCreationHistorySources(legacy || [], envelope.conversations as T[], deleted);
+}
+
+export function persistableCreationConversations<T extends StoredCreationConversation>(conversations: T[]) {
     return conversations.map((conversation) => ({
         ...conversation,
         messages: conversation.messages.map((message) => {

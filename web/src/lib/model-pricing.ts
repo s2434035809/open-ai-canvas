@@ -1,8 +1,9 @@
 import { modelRequestOptions, resolveVideoOperation, type ModelRequirements } from "@/lib/model-selection";
+import { mediaSettingIssues, resolvedMediaConfig } from "@/lib/media-settings";
 import { videoResolutionComparisonKey } from "@/lib/video-generation-options";
 import { imagePriceSelector, normalizeImagePriceSelector } from "@/lib/image-pricing";
 import { modelCapabilityConfigFor, normalizeImageValue } from "@/lib/model-capabilities";
-import { imageParameterAccepts, imageParameterRequest, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
+import { imageParameterAccepts, imageParameterRequest, parseImageParameters, type ImageParameter, type ImageParameterValue } from "@/lib/image-parameters";
 import type { LogicalModelQuote, ModelQuoteRequest, ModelRequestIntent } from "@/services/api/logical-models";
 import { modelOptionName, resolveModelChannel, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 
@@ -11,7 +12,7 @@ export type ModelPriceTier = NonNullable<NonNullable<AiConfig["channels"][number
 type ModelCreditCost = {
     model: string;
     pricePolicy?: "channel" | "unified";
-    billingMode: "fixed_request" | "per_second" | "token";
+    billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
     unitPriceMicrocredits: number;
     logicalPriceTiers?: ModelPriceTier[];
 };
@@ -25,13 +26,13 @@ export function requestCreditCost(options: { channelMode: string; modelCosts?: M
         const tiers = priceTiersForCurrentSelection(cost.logicalPriceTiers || [], options.capability, options.config, options.requirements, options.model);
         if (!tiers.length) return null;
         const first = tiers[0];
-        if (!first || first.billingMode === "token") return null;
+        if (!first || first.billingMode === "token" || first.billingMode === "image_usage") return null;
         // 同一精确规格可能来自多个逻辑路由；只有价格一致时才可在客户端安全展示。
         if (tiers.some((tier) => tier.billingMode !== first.billingMode || tier.unitPriceMicrocredits !== first.unitPriceMicrocredits)) return null;
         return creditAmount(first.billingMode, first.unitPriceMicrocredits, options.count, options.seconds);
     }
     // Token 订单由服务端按请求体预授权并在 usage 返回后结算，前端不展示无依据的固定价格。
-    if (cost.billingMode === "token") return null;
+    if (cost.billingMode === "token" || cost.billingMode === "image_usage") return null;
     return creditAmount(cost.billingMode, cost.unitPriceMicrocredits, options.count, options.seconds);
 }
 
@@ -55,7 +56,8 @@ export function priceTiersForCurrentSelection(tiers: ModelPriceTier[], capabilit
     return matched;
 }
 
-export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability) {
+export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: ModelCapability, compactTokenUnit = false) {
+    if (tiers.some((tier) => tier.billingMode === "image_usage")) return "按图片输入张数及实际输出像素计费";
     const unitPrices = (billingMode: ModelPriceTier["billingMode"]) =>
         tiers
             .filter((tier) => tier.billingMode === billingMode)
@@ -74,7 +76,7 @@ export function priceTierSummaryLabel(tiers: ModelPriceTier[], capability?: Mode
         [
             fixedRequestValues.length ? formatPriceRange(fixedRequestValues, "积分") : "",
             perSecondValues.length ? formatPriceRange(perSecondValues, "积分/秒") : "",
-            tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}${timeBased ? " · 分时" : ""}` : "",
+            tokenValues.length ? `${capability === "video" ? "" : "输出 "}${formatPriceRange(tokenValues, compactTokenUnit ? "/M Token" : capability === "video" ? "积分/百万视频 Token" : "积分/百万 Token")}${timeBased ? " · 分时" : ""}` : "",
         ]
             .filter(Boolean)
             .join(" · ") || "未配置"
@@ -102,6 +104,7 @@ export function formatPriceRange(values: number[], suffix: string) {
 
 export function modelQuoteDescription(quote: LogicalModelQuote) {
     const amount = (quote.amountMicrocredits / 1_000_000).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+    if (quote.billingMode === "image_usage") return `最多冻结 ${amount} 积分；输入 ${quote.imageUsage?.inputImages ?? 0} 张，最多输出 ${quote.imageUsage?.maxOutputImages ?? quote.quantity} 张（含底图）；完成后按实际输入张数及每张输出像素结算，退回差额`;
     const descriptions = [`${quote.estimated ? "预计" : "本次"}消耗 ${amount} 积分`];
     const breakdown = referenceVideoQuoteBreakdown(quote.referenceVideo);
     if (breakdown) descriptions.push(breakdown);
@@ -124,8 +127,10 @@ export function modelQuoteRequest(config: AiConfig, value: string, capability?: 
     if (!capability || !value) return undefined;
     const channel = resolveModelChannel(config, value);
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
-    if (channel.scope === "system" && cost && !cost.logicalModelId && capability !== "video") return undefined;
-    return systemModelQuoteRequest(config, value, capability, requirements);
+    if (channel.scope === "system" && cost && !cost.logicalModelId && capability !== "video" && cost.billingMode !== "image_usage" && !cost.logicalPriceTiers?.some((tier) => tier.billingMode === "image_usage")) return undefined;
+    // 画布和普通创作会拆成单图任务，报价始终反映其中一个任务。
+    const request = capability === "image" ? { ...requirements, options: { ...requirements?.options, count: 1 } } : requirements;
+    return systemModelQuoteRequest(config, value, capability, request);
 }
 
 /**
@@ -134,6 +139,9 @@ export function modelQuoteRequest(config: AiConfig, value: string, capability?: 
  */
 export function systemModelQuoteRequest(config: AiConfig, value: string, capability?: ModelCapability, requirements?: ModelRequirements): ModelQuoteRequest | undefined {
     if (!capability || !value) return undefined;
+    const includeGlobalImage = sameModel(config, value, config.model || config.imageModel);
+    config = requestPricingConfig(config, value, capability, requirements);
+    if (mediaSettingIssues(config, capability, value).length) return undefined;
     const channel = resolveModelChannel(config, value);
     if (channel.scope !== "system") return undefined;
     const cost = channel.modelCosts?.find((item) => item.model === modelOptionName(value));
@@ -146,12 +154,13 @@ export function systemModelQuoteRequest(config: AiConfig, value: string, capabil
     // 直接透传会把大写分辨率或不适用的质量枚举送给后端并触发 400。
     const options =
         capability === "image"
-            ? imageOptionsForModel(config, value, requirements, sameModel(config, value, config.model || config.imageModel))
+            ? imageOptionsForModel(config, value, includeGlobalImage ? undefined : requirements, includeGlobalImage)
             : {
+                  ...(capability === "video" ? {} : requirements?.options || {}),
                   ...modelRequestOptions(config, capability),
-                  ...(requirements?.options || {}),
-                  ...(requirements?.videoSeconds ? { videoSeconds: Number(requirements.videoSeconds) } : {}),
               };
+    // 默认报价对应拆单后的一次生成；整套出图仅使用调用方显式给出的张数。
+    if (capability === "image") options.count = requirements?.options?.count !== undefined ? Number(config.count) : 1;
     const intent: ModelRequestIntent = {
         capability,
         operation: capability === "image" ? imagePriceOperation(requirements) : capability === "video" && input ? resolveVideoOperation(input, requirements?.videoOperation) : requirements?.videoOperation,
@@ -217,6 +226,7 @@ export function imageOptionsForModel(config: AiConfig, model: string, requiremen
 
 function globalImageValues(config: AiConfig) {
     return {
+        ...parseImageParameters(config.imageParameters),
         size: config.size,
         imageResolution: config.imageResolution,
         quality: config.quality,
@@ -279,6 +289,26 @@ function stringValue(value: unknown) {
     return value === undefined || value === null ? "" : String(value);
 }
 
+// The local price label and the signed quote use the same adapted request.
+function requestPricingConfig(config: AiConfig, value: string, capability: ModelCapability, requirements?: ModelRequirements) {
+    // 必须在 resolvedMediaConfig 改写 model 前判断归属，跨模型只读取显式参数。
+    if (capability === "image" && !sameModel(config, value, config.model || config.imageModel)) config = { ...config, size: "", quality: "", imageResolution: "", imageParameters: "{}", count: "1", transparentBackground: "" };
+    const requestedOptions = Object.fromEntries(
+        Object.entries(requirements?.options || {})
+            .filter(([key, item]) => ["size", "quality", "imageResolution", "count", "videoSeconds", "vquality", "videoGenerateAudio", "videoWatermark", "transparentBackground"].includes(key) && item !== undefined)
+            .map(([key, item]) => [key, String(item)]),
+    );
+    if (capability === "image" && requirements?.options) {
+        try {
+            const extensions = JSON.parse(config.imageParameters || "{}");
+            if (extensions && typeof extensions === "object" && !Array.isArray(extensions)) config = { ...config, imageParameters: JSON.stringify({ ...extensions, ...requirements.options }) };
+        } catch {
+            // Preserve corrupt state for the shared validation below.
+        }
+    }
+    return resolvedMediaConfig({ ...config, ...requestedOptions, ...(requirements?.imageSize ? { size: requirements.imageSize } : {}), ...(requirements?.videoSeconds ? { videoSeconds: requirements.videoSeconds } : {}) }, capability, value);
+}
+
 // 只有全部参考视频时长都已知时才提交给报价接口；任一未知时交给后端按上限预估并标明。
 function referenceVideoQuoteDurations(input: ModelRequirements["input"]) {
     const durations = input?.videoDurationsMs;
@@ -318,6 +348,9 @@ function creditAmount(billingMode: "fixed_request" | "per_second", unitPriceMicr
 
 function priceSelectorForRequest(capability: ModelCapability | undefined, config: AiConfig, requirements?: ModelRequirements, model?: string) {
     const requested: Record<string, string> = {};
+    const targetModel = model || config.model || (capability === "image" ? config.imageModel : config.videoModel);
+    const includeGlobalImage = sameModel(config, targetModel, config.model || config.imageModel);
+    if (capability) config = requestPricingConfig(config, targetModel, capability, requirements);
     if (capability === "video") {
         const input = requirements?.input;
         if (input) {
@@ -325,7 +358,7 @@ function priceSelectorForRequest(capability: ModelCapability | undefined, config
             requested.operation = input.videoCount > 0 ? "video_to_video" : imageCount > 0 ? "image_to_video" : resolveVideoOperation(input, requirements?.videoOperation);
             if (imageCount > 0) requested.imageCount = String(imageCount);
         } else if (requirements?.videoOperation) requested.operation = requirements.videoOperation;
-        const options: Record<string, unknown> = { ...modelRequestOptions(config, "video"), ...requirements?.options, ...(requirements?.videoSeconds ? { videoSeconds: Number(requirements.videoSeconds) } : {}) };
+        const options = modelRequestOptions(config, "video");
         const resolution = normalizeTierResolution(String(options.vquality ?? ""));
         if (resolution !== "*") requested.vquality = resolution;
         const seconds = Math.max(0, Math.floor(Number(options.videoSeconds) || 0));
@@ -335,8 +368,8 @@ function priceSelectorForRequest(capability: ModelCapability | undefined, config
     }
     if (capability === "image") {
         requested.operation = imagePriceOperation(requirements);
-        const imageModel = model || config.model || config.imageModel;
-        const options: Record<string, unknown> = imageOptionsForModel(config, imageModel, requirements, sameModel(config, imageModel, config.model || config.imageModel));
+        const imageModel = targetModel;
+        const options: Record<string, unknown> = imageOptionsForModel(config, imageModel, includeGlobalImage ? undefined : requirements, includeGlobalImage);
         const profile = modelCapabilityConfigFor(config, imageModel)?.image;
         if (profile?.parameters) {
             for (const field of profile.parameters) {

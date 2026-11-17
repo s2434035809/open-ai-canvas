@@ -23,6 +23,9 @@ import { createModelChannel, defaultConfig, encodeChannelModel, resolveModelRequ
 import { modelCapabilityConfigFor, normalizeImageValue } from "../src/lib/model-capabilities";
 import { generationErrorMessage } from "../src/lib/generation-error";
 import { createClientId } from "../src/lib/client-id";
+import { mediaSettingIssues } from "../src/lib/media-settings";
+import { usesCreationAgentHistory } from "../src/services/creation-conversation-store";
+import { translate } from "../src/i18n";
 
 // 执行首页实际 submit/retry 闭包与真实提交存储、生成 runtime；仅隔离 HTTP、浏览器存储和媒体落盘。
 const source = await Bun.file(new URL("../src/pages/create/index.tsx", import.meta.url)).text();
@@ -163,6 +166,14 @@ function harness(mode: "video" | "image", behavior: "lost" | "offline" | "reject
         retryPreparingRef,
         createCreationSubmitGateRelease,
         selectedModel: model,
+        useUserStore: { getState: () => ({ user: { id: "user" } }) },
+        mediaSettingIssues,
+        hasSkillLibraryAccess: () => false,
+        usesCreationAgentHistory,
+        historySessionRef: { current: null },
+        navigate: () => undefined,
+        t: translate,
+        imageBatchLimit: 15,
         config,
         generationConfig: config,
         attachments: [],

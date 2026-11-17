@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"encoding/json"
 	"errors"
 
 	"yingce/backend/internal/model"
@@ -65,21 +64,6 @@ func (r *Repository) requireExclusiveCanvasAgent(task *model.Task) error {
 	// 未绑定画布的平台级对话不占画布，也不需要画布行锁。
 	if task.Operation != "cloud_agent" || task.ProjectID == "" {
 		return nil
-	}
-	if task.ProjectID == "" {
-		var input struct {
-			Agent struct {
-				Request struct {
-					Surface string `json:"surface"`
-				} `json:"request"`
-			} `json:"cloudAgent"`
-		}
-		if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil {
-			return err
-		}
-		if input.Agent.Request.Surface == "creation" {
-			return nil
-		}
 	}
 	if err := r.LockCanvasMutation(task.UserID, task.ProjectID); err != nil {
 		return err

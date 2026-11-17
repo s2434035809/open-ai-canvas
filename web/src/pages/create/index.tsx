@@ -1,3 +1,4 @@
+import { captureSkillLibraryAccess, hasSkillLibraryAccess, isSkillLibraryAccessCurrent, useSkillLibraryAccess } from "@/lib/skill-access";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Spin } from "antd";
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -6,19 +7,23 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useCreationHomeNavigation } from "./use-creation-home-navigation";
-import { useCreationConversationRoute } from "./use-creation-conversation-route";
+import { useCreationConversationRoute, useCreationSidebarRoute } from "./use-creation-conversation-route";
 import { createCreationHistoryWriter, creationConversationPath, creationHistoryInput, restoreCreationConversation } from "./creation-conversation-history";
 
 import type { AssetLibraryPickerItem } from "@/components/assets/asset-library-picker-modal";
 import { generationErrorCode, generationErrorMessage } from "@/lib/generation-error";
+import { useGenerationBatchLimit } from "@/lib/generation-batch-limit";
 import { isGenerationCostUncertainError, isGenerationTaskCapacityError } from "@/lib/canvas/canvas-generation-batch";
 import { creationResultAssetIds } from "@/lib/canvas/canvas-asset-handoff";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { createClientId } from "@/lib/client-id";
+import { audioUploadTitleFromFileName } from "@/lib/audio-upload-title";
 import { continueCreationConversationOnCanvas } from "@/services/creation-canvas-conversation";
 import { useAuthEntry } from "@/hooks/use-auth-entry";
 import { useExternalAssetSources } from "@/hooks/use-external-asset-sources";
-import { modelCapabilityConfigFor, normalizeImageValue, normalizeVideoValue, videoDurationAllowed, videoDurationOptions } from "@/lib/model-capabilities";
+import { LEGACY_TEXT_THINKING_CONFIG, isThinkingLevel, resolveThinkingLevel, thinkingLevelsFor, type ThinkingLevel, type ThinkingRequest } from "@/lib/text-thinking";
+import { modelCapabilityConfigFor, videoDurationAllowed, videoDurationOptions } from "@/lib/model-capabilities";
+import { preserveImageSettings as normalizeImageValue, mediaSettingIssues } from "@/lib/media-settings";
 import { imageParameterRequest, normalizeImageParameters } from "@/lib/image-parameters";
 import { inferVideoOperation, modelGroupReferenceLimits, resolveCompatibleModel, mergedImageCapabilityConfig, type ModelRequirements } from "@/lib/model-selection";
 import type { BackendGenerationResult } from "@/services/api/generation-task";
@@ -30,6 +35,8 @@ import {
     clearPendingCreationAgentSubmission,
     flushCreationConversationsSave,
     loadCreationConversations,
+    loadLegacyCreationConversations,
+    usesCreationAgentHistory,
     loadPendingCreationAgentSubmission,
     pendingCreationTaskIds,
     queueCreationConversationsSave,
@@ -55,9 +62,15 @@ import {
 } from "@/services/api/agent";
 import { subscribeGenerationTasks } from "@/services/api/task-center";
 import { creationConfigWithPreferences, useCreationAgentPreferences, useCreationPreferencesStore } from "@/stores/use-creation-preferences-store";
+import { localForageStorageForScope } from "@/lib/localforage-storage";
+import { creationHistoryAPI } from "@/services/api/creation-history";
+import { CreationHistorySync, CREATION_HISTORY_SYNC_KEY, type HistorySyncStatus } from "@/services/creation-history-sync";
+import { creationHistoryMedia, restoreHistoryMedia } from "@/services/creation-history-media";
 import { useAssetStore, type Asset } from "@/stores/use-asset-store";
 import { loadAssetsForUse, saveRemoteUserDataNow } from "@/services/user-data-sync";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
+import { useThemePack } from "@/themes/use-theme-pack";
+import { cn } from "@/lib/utils";
 import { useUserStore } from "@/stores/use-user-store";
 import type { PromptOptimizerProvider, SmartCreationAgentPlan, SmartCreationAgentProvider, SmartCreationTaskSettings } from "@/lib/plugins/plugin-types";
 import { listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
@@ -136,14 +149,13 @@ import {
     selectCreationConversationMode,
     type PersistedCreationTask,
 } from "./creation-conversations";
-import { creationLibraryDisabledReason, creationLibrarySelectionToAttachments } from "./creation-library";
 import { CreationComposer, CreationEmptySuggest, CreationHistoryDrawer, CreationMessageView, CreationModeCard, CreationWorkspaceToolbar, creationAssetCategoryLabels } from "./creation-workspace";
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
 import { CreationRecentCanvases } from "./creation-recent-canvases";
 import { expandSmartCreationPlan, projectSmartCreationBatch, runSmartCreationSchedule } from "./smart-creation-runtime";
 import { createCreationSubmitGate, createCreationSubmitGateRelease, withCreationSubmitGate } from "./creation-submit-gate";
-import { creationVideoConfig } from "./creation-generation-config";
+import { creationVideoConfig, creationVideoSettings } from "./creation-generation-config";
 import { buildCreationAgentRunInput, creationAgentAttachmentSelection, creationAgentImageInputError, creationAgentImageReferenceLimit, creationManagedModelSelection } from "./creation-agent-request";
 import {
     appendCreationAgentEvent,
@@ -170,6 +182,8 @@ import { creationLibraryDisabledReason, creationLibrarySelectionToAttachments } 
 import { emptyAgentContextUsage, presentAgentContextUsage } from "@/lib/canvas/agent-context-usage";
 import type { AgentPermissionMode } from "@/services/api/agent";
 import { creationAgentInterjectionRun, pendingCreationAgentInterjection, submitCreationAgentInterjection, upsertCreationAgentInterjection } from "./creation-agent-interjection";
+import { CreationHistoryConflicts } from "./creation-history-conflicts";
+import { trackSiteTrafficAction } from "@/services/site-traffic";
 
 const AssetLibraryPickerModal = lazy(() => import("@/components/assets/asset-library-picker-modal").then((module) => ({ default: module.AssetLibraryPickerModal })));
 const InspirationHall = lazy(() => import("@/pages/inspirations"));
@@ -177,7 +191,25 @@ const loadCreationRuntime = () => import("./creation-runtime");
 type CreationRuntime = Awaited<ReturnType<typeof loadCreationRuntime>>;
 
 const TEXT_STREAMING_PREF_KEY = "creation.composer.text-streaming";
-const TEXT_THINKING_PREF_KEY = "creation.composer.text-thinking";
+// 思考档位按模型分别记住：{ [model]: level }。只存小型 UI 偏好。
+const TEXT_THINKING_LEVELS_PREF_KEY = "creation.composer.text-thinking-levels";
+
+function readThinkingLevelPrefs(): Record<string, ThinkingLevel> {
+    try {
+        const parsed = JSON.parse(window.localStorage.getItem(TEXT_THINKING_LEVELS_PREF_KEY) || "{}") as Record<string, unknown>;
+        return Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, ThinkingLevel] => isThinkingLevel(entry[1])));
+    } catch {
+        return {};
+    }
+}
+
+function writeThinkingLevelPrefs(value: Record<string, ThinkingLevel>) {
+    try {
+        window.localStorage.setItem(TEXT_THINKING_LEVELS_PREF_KEY, JSON.stringify(value));
+    } catch {
+        // 存储不可用：仅当前会话生效
+    }
+}
 
 function readComposerPref(key: string, fallback: boolean): boolean {
     try {
@@ -277,6 +309,7 @@ export default function CreatePage() {
     const { openAuth } = useAuthEntry();
     const openingCanvasRef = useRef(false);
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
+    const themeHomeHeading = useThemePack()?.copy?.homeHeading;
     const sharedConfig = useEffectiveConfig();
     const creationModels = useCreationPreferencesStore((state) => state.preferences.models);
     const creationImagePreferences = useCreationPreferencesStore((state) => state.preferences.image);
@@ -298,6 +331,7 @@ export default function CreatePage() {
     const smartCreationInstallations = usePluginStore((state) => state.installations);
     const smartCreationPluginStates = usePluginStore((state) => state.pluginStates);
     const smartCreationUserId = useUserStore((state) => state.user?.id);
+    const userId = smartCreationUserId || null;
     const inspirationSourcesVisible = useUserStore((state) => state.features.inspirationSourcesVisible);
     const activeTaskLimit = useUserStore((state) => state.runtimeLimits.activeTaskLimit);
     // 插件包里的最新策略由后端下发；插件更新后创作页刷新即可生效，无需改宿主代码。
@@ -337,6 +371,8 @@ export default function CreatePage() {
     const assets = useAssetStore((state) => state.assets);
     const addAsset = useAssetStore((state) => state.addAsset);
     const userSessionHydrated = useUserStore((state) => state.hydrated);
+    // 一次可选张数按账号同时任务数，硬上限仍为 15；每张图仍拆成独立任务提交。
+    const imageBatchLimit = Math.min(15, useGenerationBatchLimit());
     const activeConversationScope = getActiveUserScope();
     const initialConversationSnapshot = userSessionHydrated ? readCreationConversationSnapshot<CreationConversation>(activeConversationScope) : null;
     const [conversations, setConversations] = useState<CreationConversation[]>(() => initialConversationSnapshot || []);
@@ -354,7 +390,11 @@ export default function CreatePage() {
     const [conversationStorageReady, setConversationStorageReady] = useState(false);
     const [conversationStorageError, setConversationStorageError] = useState("");
     const [conversationLoadAttempt, setConversationLoadAttempt] = useState(0);
-    const [conversationScope, setConversationScope] = useState<string | null>(() => initialConversationSnapshot ? activeConversationScope : null);
+    const historySessionRef = useRef<CreationHistorySync | null>(null);
+    const historyTimerRef = useRef<number | null>(null);
+    const remoteHistorySnapshots = useRef(new WeakSet<CreationConversation[]>());
+    const [historySync, setHistorySync] = useState<HistorySyncStatus>({ phase: "local" });
+    const [conversationScope, setConversationScope] = useState<string | null>(() => (initialConversationSnapshot ? activeConversationScope : null));
     const [mode, setMode] = useState<CreationMode>(defaultCreationMode);
     const {
         agentPermissionMode,
@@ -385,6 +425,7 @@ export default function CreatePage() {
     const promptRef = useRef(prompt);
     const attachmentsRef = useRef(attachments);
     const [draftReferences, setDraftReferences] = useState<CreationReference[]>([]);
+    const canUseSkills = useSkillLibraryAccess();
     const [addedSkills, setAddedSkills] = useState<Skill[]>([]);
     const addedSkillsRequestedRef = useRef(false);
     const [ratio, setRatio] = useState("16:9");
@@ -395,7 +436,7 @@ export default function CreatePage() {
     const [videoQuality, setVideoQuality] = useState(config.vquality || "720");
     const [count, setCount] = useState(String(Math.max(1, Math.min(4, Number(config.count) || 1))));
     const [textStreaming, setTextStreaming] = useState(() => readComposerPref(TEXT_STREAMING_PREF_KEY, true));
-    const [textThinking, setTextThinking] = useState(() => readComposerPref(TEXT_THINKING_PREF_KEY, false));
+    const [textThinkingPrefs, setTextThinkingPrefs] = useState(readThinkingLevelPrefs);
     const [busy, setBusy] = useState(false);
     const [submittingMessageIds, setSubmittingMessageIds] = useState<Set<string>>(() => new Set());
     const [stoppingConversationId, setStoppingConversationId] = useState("");
@@ -409,6 +450,16 @@ export default function CreatePage() {
     const [historyRefreshEpoch, setHistoryRefreshEpoch] = useState(0);
     const [historyDeleteOpen, setHistoryDeleteOpen] = useState(false);
     const [libraryOpen, setLibraryOpen] = useState(false);
+    const requireCreationLogin = useCallback(() => {
+        if (useUserStore.getState().user) return true;
+        setLibraryOpen(false);
+        openAuth({ preferDialog: true });
+        return false;
+    }, [openAuth]);
+    const openReferenceLibrary = () => {
+        if (!requireCreationLogin()) return;
+        setLibraryOpen(true);
+    };
     const externalAssetSources = useExternalAssetSources(libraryOpen);
     const abortRef = useRef<AbortController | null>(null);
     const unmountedRef = useRef(false);
@@ -436,7 +487,7 @@ export default function CreatePage() {
     promptRef.current = prompt;
     attachmentsRef.current = attachments;
 
-    const activeConversation = useMemo(() => conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined, [activeConversationScope, activeId, conversationScope, conversations]);
+    const activeConversation = useMemo(() => (conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined), [activeConversationScope, activeId, conversationScope, conversations]);
     const activeAgentRun = activeConversation?.agentRuns?.find((run) => run.id === activeConversation.agentRunId);
     const agentAttachmentSelection = creationAgentAttachmentSelection(attachments);
     const agentInputError = creationAgentImageInputError(config, config.textModel, agentAttachmentSelection.imageCount);
@@ -498,9 +549,31 @@ export default function CreatePage() {
         [attachments, config, preferredModel, count, hasPrompt, imageResolution, imageParameters, mode, quality, ratio, seconds, smartCreationActive, videoQuality],
     );
     const selectedModel = mode === "agent" ? preferredModel : resolveCompatibleModel(config, preferredModel, modelRequirements) || preferredModel;
-    const generationConfig = useMemo(() => (mode === "video" ? creationVideoConfig(config, selectedModel, { ratio, seconds, videoQuality }) : config), [config, mode, ratio, seconds, selectedModel, videoQuality]);
+    const generationConfig = useMemo(
+        () =>
+            mode === "video"
+                ? creationVideoConfig(config, selectedModel, { ratio, seconds, videoQuality })
+                : mode === "image"
+                  ? { ...config, model: selectedModel, imageModel: selectedModel, size: ratio, quality, imageResolution, imageParameters, count }
+                  : config,
+        [config, mode, ratio, seconds, selectedModel, videoQuality, quality, imageResolution, imageParameters, count],
+    );
     const imageProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).image!, [config, selectedModel]);
     const videoProfile = useMemo(() => modelCapabilityConfigFor(config, selectedModel).video!, [config, selectedModel]);
+    const textThinkingConfig = useMemo(() => (mode === "text" ? modelCapabilityConfigFor(config, selectedModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG : undefined), [config, mode, selectedModel]);
+    const textThinkingLevels = useMemo(() => thinkingLevelsFor(textThinkingConfig), [textThinkingConfig]);
+    // 记住的档位已不被模型支持时按后端同一规则就近取档；没记住时用模型默认值。
+    const textThinkingLevel = resolveThinkingLevel(textThinkingConfig, textThinkingPrefs[selectedModel] || "auto");
+    const textThinkingRequest = textThinkingPrefs[selectedModel] || "auto";
+    const setTextThinkingLevel = (level: ThinkingRequest) => {
+        setTextThinkingPrefs((current) => {
+            const next = { ...current };
+            if (isThinkingLevel(level)) next[selectedModel] = level;
+            else delete next[selectedModel];
+            writeThinkingLevelPrefs(next);
+            return next;
+        });
+    };
     // 同名逻辑模型可能把文生视频、图生视频和全模态参考拆到不同路由。
     // 入口需要展示整个模型组的引用能力，添加素材后再由兼容路由选择具体模型。
     const videoReferenceLimits = useMemo(() => (mode === "video" ? modelGroupReferenceLimits(config, preferredModel || selectedModel, "video") || { maxImages: 0, maxVideos: 0, maxAudios: 0 } : undefined), [config, mode, preferredModel, selectedModel]);
@@ -517,7 +590,15 @@ export default function CreatePage() {
         if (typeof width !== "number" || typeof height !== "number" || width <= 0 || height <= 0) return undefined;
         return { width, height };
     }, [attachments]);
-    const mentionReferences = useMemo(() => buildCreationMentionReferences(addedSkills, attachments, draftReferences), [addedSkills, attachments, draftReferences]);
+    const mentionReferences = useMemo(
+        () =>
+            buildCreationMentionReferences(
+                canUseSkills ? addedSkills : [],
+                attachments,
+                draftReferences.filter((reference) => canUseSkills || (reference.kind !== "skill" && !reference.skill)),
+            ),
+        [addedSkills, attachments, draftReferences, canUseSkills],
+    );
     const isEmpty = !activeConversation?.messages.length;
 
     // 空首页从顶部开始；有消息的对话由跟随消息逻辑管理滚动。
@@ -541,8 +622,7 @@ export default function CreatePage() {
 
     useEffect(() => {
         writeComposerPref(TEXT_STREAMING_PREF_KEY, textStreaming);
-        writeComposerPref(TEXT_THINKING_PREF_KEY, textThinking);
-    }, [textStreaming, textThinking]);
+    }, [textStreaming]);
     useEffect(() => {
         if (!composerPreferencesHydrated || composerPreferencesInitialized) return;
         const saved = useCreationPreferencesStore.getState().preferences;
@@ -564,38 +644,39 @@ export default function CreatePage() {
         if (!composerPreferencesHydrated || !composerPreferencesInitialized || mode !== "image") return;
         const saved = useCreationPreferencesStore.getState().preferences.image;
         // 优先恢复用户上次选择；只有当前模型不支持该值时，normalizeImageValue 才回退到模型默认值。
-        const normalized = normalizeImageValue(imageProfile, {
-            size: saved?.ratio || imageProfile.size.default,
-            quality: saved?.quality || imageProfile.quality.default,
-            imageResolution: saved?.imageResolution || imageProfile.resolution.default,
-            imageParameters: saved?.model === selectedModel ? saved.imageParameters : undefined,
-            count: saved?.count || count,
-        });
+        const normalized = normalizeImageValue(
+            imageProfile,
+            {
+                size: saved?.ratio || imageProfile.size.default,
+                quality: saved?.quality || imageProfile.quality.default,
+                imageResolution: saved?.imageResolution,
+                imageParameters: saved?.model === selectedModel ? saved.imageParameters : undefined,
+                count: saved?.count || count,
+            },
+            resolveModelRequestConfig(config, selectedModel).interfaceType,
+        );
         setRatio(normalized.size);
         setQuality(normalized.quality);
         setImageResolution(normalized.imageResolution || imageProfile.resolution.default);
-        setImageParameters(JSON.stringify(normalizeImageParameters(imageProfile.parameters, saved?.model === selectedModel ? saved.imageParameters : undefined)));
-        setCount(normalized.count);
+        setImageParameters(normalized.imageParameters || JSON.stringify(normalizeImageParameters(imageProfile.parameters, undefined)));
+        // 恢复上次张数时按账号同时任务数 clamp，不再被单模型 maxOutputs(=1) 压回 1。
+        setCount(String(Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(saved?.count || count)) || 1))));
     }, [composerPreferencesHydrated, composerPreferencesInitialized, mode, selectedModel, imageProfile]);
 
     useEffect(() => {
         if (!composerPreferencesHydrated || !composerPreferencesInitialized || mode !== "video") return;
         const saved = useCreationPreferencesStore.getState().preferences.video;
-        // 优先恢复用户上次选择；只有当前模型不支持该值时，normalizeVideoValue 才回退到模型默认值。
-        const normalized = normalizeVideoValue(videoProfile, {
-            seconds: saved?.seconds || String(videoProfile.duration.default),
-            ratio: saved?.ratio || videoProfile.defaultRatio,
-            resolution: saved?.videoQuality || videoProfile.defaultResolution,
-        });
+        // 恢复旧消息或偏好时使用与最终提交相同的目标协议适配。
+        const normalized = creationVideoSettings(config, selectedModel, saved);
         setSeconds(normalized.seconds);
         setRatio(normalized.ratio);
-        setVideoQuality(normalized.resolution.replace(/p$/i, ""));
+        setVideoQuality(normalized.videoQuality);
     }, [composerPreferencesHydrated, composerPreferencesInitialized, mode, selectedModel, videoProfile]);
 
     useEffect(() => {
-        let cancelled = false;
         const controller = new AbortController();
         const scope = getActiveUserScope();
+        const active = () => !controller.signal.aborted && scope === getActiveUserScope() && (useUserStore.getState().user?.id || null) === userId;
         const cached = readCreationConversationSnapshot<CreationConversation>(scope);
         if (conversationUserRef.current !== smartCreationUserId) {
             historySelectionRef.current?.abort();
@@ -604,9 +685,6 @@ export default function CreatePage() {
             setHistoryPending([]);
             conversationsRef.current = [];
             activeIdRef.current = "";
-            setHydrated(false);
-            setConversationStorageReady(false);
-            setConversationScope(null);
             setConversations([]);
             setActiveId("");
             setPrompt("");
@@ -618,73 +696,131 @@ export default function CreatePage() {
             setConversationRetentionDays(undefined);
         }
         if (!userSessionHydrated || !composerPreferencesHydrated) return;
-        setHistoryLoading(Boolean(smartCreationUserId));
-        setHistorySyncError("");
-        void (async () => {
-            let stored: CreationConversation[] | null = null;
-            try {
-                stored = await loadCreationConversations<CreationConversation>(scope);
-            } catch (error) {
-                if (!cancelled) toast.warning(error instanceof Error ? error.message : "本地草稿暂时无法恢复");
-            }
-            if (cancelled) return;
-            const next = cached?.length
-                ? mergeCreationConversationSnapshot(cached, stored || [])
-                : stored?.length ? stored : [newConversation()];
-            const restored = mergeCreationConversationHistory(next, [], useCreationPreferencesStore.getState().preferences.activeConversationId);
-            const selected = restored.conversations.find((item) => item.id === restored.activeId) || restored.conversations[0];
+        setHydrated(false);
+        setConversationStorageReady(false);
+        setConversationScope(null);
+        setConversationStorageError("");
+        const storage = localForageStorageForScope(scope);
+        const display = (items: CreationConversation[]) => {
+            if (!active()) return;
+            const retained = conversationsRef.current.filter((item) => usesCreationAgentHistory(item) || (item.id === activeIdRef.current && !item.messages.length));
+            const retainedIds = new Set(retained.map((item) => item.id));
+            const ordinary = items.filter((item) => !usesCreationAgentHistory(item) && !retainedIds.has(item.id)).map((item) => ({ ...item, messages: item.messages.map(restoreHistoryMedia) }));
+            const merged = [...retained, ...ordinary].sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt));
+            const next = merged.length ? merged : [newConversation()];
+            remoteHistorySnapshots.current.add(next);
             conversationsRef.current = next;
-            activeIdRef.current = selected.id;
+            writeCreationConversationSnapshot(scope, next);
             setConversations(next);
+            if (!next.some((item) => item.id === activeIdRef.current)) {
+                activeIdRef.current = next[0].id;
+                setActiveId(next[0].id);
+                setMode(creationConversationMode(next[0]));
+            }
+            setConversationScope(scope);
+        };
+        const session = new CreationHistorySync({
+            read: async () => await storage.getItem(CREATION_HISTORY_SYNC_KEY),
+            readLegacy: async () => (await loadLegacyCreationConversations<CreationConversation>(scope))?.filter((item) => !usesCreationAgentHistory(item)) || null,
+            write: async (value) => {
+                await storage.setItem(CREATION_HISTORY_SYNC_KEY, value);
+            },
+            api: creationHistoryAPI(scope, controller.signal),
+            prepare: creationHistoryMedia(scope, controller.signal, active),
+            cloud: Boolean(userId),
+            active,
+            onChange: display,
+            onStatus: (status) => {
+                if (active()) setHistorySync(status);
+            },
+        });
+        historySessionRef.current = session;
+        void (async () => {
+            const stored = await loadCreationConversations<CreationConversation>(scope);
+            if (!active()) return;
+            // Versioned tombstones remain authoritative. In-memory Agent state is
+            // merged separately so a history refresh never drops an active run.
+            const snapshots = mergeCreationConversationSnapshot((cached || []).filter(usesCreationAgentHistory), stored || []);
+            const restored = mergeCreationConversationHistory(snapshots, []).conversations;
+            conversationsRef.current = restored;
+            const synced = await session.load();
+            if (!active()) return;
+            const ordinary = restored.filter((item) => !usesCreationAgentHistory(item));
+            if (ordinary.length) await session.save(ordinary);
+            if (!active()) return;
+            const merged = mergeCreationConversationSnapshot(ordinary, synced);
+            display(merged);
+            const preferred = useCreationPreferencesStore.getState().preferences.activeConversationId;
+            const selected = conversationsRef.current.find((item) => item.id === preferred) || conversationsRef.current.find((item) => item.id === activeIdRef.current) || conversationsRef.current[0];
+            activeIdRef.current = selected.id;
             setActiveId(selected.id);
             setMode(creationConversationMode(selected));
-            writeCreationConversationSnapshot(scope, next);
-            setConversationScope(scope);
             setConversationStorageReady(true);
-            setConversationStorageError("");
             setHydrated(true);
-            if (smartCreationUserId)
-                try {
-                    const { sessions, deletedSessionIds = [], conversationRetentionDays: retentionDays } = await retryCreationHistoryRead(() => listAgentSessions({ surface: "creation", limit: 100, signal: controller.signal }), controller.signal);
-                    if (cancelled) return;
-                    setConversationRetentionDays(retentionDays);
-                    for (const id of deletedSessionIds) historyRecoveryDeletedRef.current.add(id);
-                    const retained = conversationsRef.current.filter((entry) => !historyRecoveryDeletedRef.current.has(entry.agentSessionId || entry.id));
-                    if (retained.length !== conversationsRef.current.length) {
-                        conversationsRef.current = retained.length ? retained : [newConversation()];
-                        setConversations(conversationsRef.current);
-                        if (!conversationsRef.current.some((entry) => entry.id === activeIdRef.current)) {
-                            activeIdRef.current = conversationsRef.current[0].id;
-                            setActiveId(activeIdRef.current);
-                        }
-                    }
-                    // 目录只保存标题与时间；正文、事件和图片只在用户打开该会话时读取。
-                    setHistoryPending((current) =>
-                        sessions
-                            .filter((session) => !historyRecoveryDeletedRef.current.has(session.id))
-                            .map((session) => ({
-                                ...projectCreationAgentConversation(session, []),
-                                historyStatus: current.find((entry) => entry.id === session.id)?.historyStatus === "loading" ? "loading" : conversationsRef.current.some((entry) => entry.agentSessionId === session.id) ? undefined : "unloaded",
-                            })),
-                    );
-                } catch (error) {
-                    if (!cancelled) setHistorySyncError(error instanceof Error ? `Agent 历史暂时无法同步：${error.message}` : "Agent 历史暂时无法同步，请重试");
-                }
+            void session.sync();
         })().catch((error: unknown) => {
-            if (cancelled) return;
+            if (!active()) return;
             setConversationStorageError(error instanceof Error ? error.message : "读取本地创作记录失败");
-            if (!cached?.length) setHydrated(true);
-        }).finally(() => {
-            if (!cancelled) {
-                setHistoryLoading(false);
-            }
+            setHydrated(true);
         });
-        return () => {
-            cancelled = true;
-            controller.abort();
-            // 页面卸载只停止当前页面的状态更新，后台任务由任务中心继续执行，返回页面后再恢复状态。
+        const refresh = () => {
+            if (active() && document.visibilityState !== "hidden") void session.sync();
         };
-    }, [smartCreationUserId, composerPreferencesHydrated, historyRefreshEpoch, userSessionHydrated, conversationLoadAttempt, toast]);
+        window.addEventListener("online", refresh);
+        window.addEventListener("focus", refresh);
+        document.addEventListener("visibilitychange", refresh);
+        const poll = window.setInterval(refresh, 15000);
+        return () => {
+            controller.abort();
+            session.dispose();
+            if (historySessionRef.current === session) historySessionRef.current = null;
+            if (historyTimerRef.current) window.clearTimeout(historyTimerRef.current);
+            historyTimerRef.current = null;
+            window.clearInterval(poll);
+            window.removeEventListener("online", refresh);
+            window.removeEventListener("focus", refresh);
+            document.removeEventListener("visibilitychange", refresh);
+        };
+    }, [smartCreationUserId, userId, composerPreferencesHydrated, userSessionHydrated, conversationLoadAttempt]);
+
+    useEffect(() => {
+        if (!userSessionHydrated || !hydrated || !smartCreationUserId) return;
+        const controller = new AbortController();
+        const scope = getActiveUserScope();
+        const active = () => !controller.signal.aborted && scope === getActiveUserScope();
+        setHistoryLoading(true);
+        setHistorySyncError("");
+        void retryCreationHistoryRead(() => listAgentSessions({ surface: "creation", limit: 100, signal: controller.signal }), controller.signal)
+            .then(({ sessions, deletedSessionIds = [], conversationRetentionDays: retentionDays }) => {
+                if (!active()) return;
+                setConversationRetentionDays(retentionDays);
+                for (const id of deletedSessionIds) historyRecoveryDeletedRef.current.add(id);
+                const retained = conversationsRef.current.filter((entry) => !usesCreationAgentHistory(entry) || !historyRecoveryDeletedRef.current.has(entry.agentSessionId || entry.id));
+                if (retained.length !== conversationsRef.current.length) {
+                    conversationsRef.current = retained.length ? retained : [newConversation()];
+                    setConversations(conversationsRef.current);
+                    if (!conversationsRef.current.some((entry) => entry.id === activeIdRef.current)) {
+                        activeIdRef.current = conversationsRef.current[0].id;
+                        setActiveId(activeIdRef.current);
+                    }
+                }
+                setHistoryPending((current) =>
+                    sessions
+                        .filter((session) => !historyRecoveryDeletedRef.current.has(session.id))
+                        .map((session) => ({
+                            ...projectCreationAgentConversation(session, []),
+                            historyStatus: current.find((entry) => entry.id === session.id)?.historyStatus === "loading" ? "loading" : conversationsRef.current.some((entry) => entry.agentSessionId === session.id) ? undefined : "unloaded",
+                        })),
+                );
+            })
+            .catch((error: unknown) => {
+                if (active()) setHistorySyncError(error instanceof Error ? `Agent 历史暂时无法同步：${error.message}` : "Agent 历史暂时无法同步，请重试");
+            })
+            .finally(() => {
+                if (active()) setHistoryLoading(false);
+            });
+        return () => controller.abort();
+    }, [smartCreationUserId, userSessionHydrated, hydrated, historyRefreshEpoch]);
 
     useEffect(() => {
         unmountedRef.current = false;
@@ -700,6 +836,17 @@ export default function CreatePage() {
             abortRef.current?.abort();
         };
     }, []);
+    const saveConversationHistory = useCallback(async (items: CreationConversation[]) => {
+        const session = historySessionRef.current;
+        if (!session) throw new Error("创作历史尚未就绪");
+        await session.save(items.filter((item) => !usesCreationAgentHistory(item)));
+        if (session !== historySessionRef.current) return;
+        if (!historyTimerRef.current)
+            historyTimerRef.current = window.setTimeout(() => {
+                historyTimerRef.current = null;
+                if (session === historySessionRef.current) void session.sync();
+            }, 700);
+    }, []);
 
     useEffect(() => {
         activeIdRef.current = activeId;
@@ -713,7 +860,10 @@ export default function CreatePage() {
         const save = queueCreationConversationsSave(conversationSaveChainRef.current, conversations, conversationScope, { defer: true });
         conversationSaveChainRef.current = save;
         void save.catch(() => undefined);
-    }, [conversations, conversationScope, hydrated, userSessionHydrated, conversationStorageReady]);
+        if (!remoteHistorySnapshots.current.has(conversations)) {
+            void saveConversationHistory(conversations).catch((error) => setHistorySync({ phase: "error", message: error instanceof Error ? error.message : "本地缓存写入失败" }));
+        }
+    }, [conversations, conversationScope, hydrated, userSessionHydrated, conversationStorageReady, saveConversationHistory]);
 
     useEffect(
         () => () => {
@@ -723,12 +873,19 @@ export default function CreatePage() {
         [],
     );
 
+    useEffect(() => {
+        setAddedSkills([]);
+        addedSkillsRequestedRef.current = false;
+    }, [canUseSkills, userId]);
     const loadAddedSkills = useCallback(() => {
-        if (addedSkillsRequestedRef.current) return;
+        const access = captureSkillLibraryAccess();
+        if (!access || addedSkillsRequestedRef.current) return;
         addedSkillsRequestedRef.current = true;
         void import("@/services/api/skills")
             .then(({ listAddedSkills }) => listAddedSkills())
-            .then(({ skills }) => setAddedSkills(skills))
+            .then(({ skills }) => {
+                if (isSkillLibraryAccessCurrent(access)) setAddedSkills(skills);
+            })
             .catch(() => setAddedSkills([]));
     }, []);
 
@@ -742,13 +899,14 @@ export default function CreatePage() {
         const next = updateCreationConversationSnapshot(conversationsRef.current, conversationId, (conversation) => ({
             ...conversation,
             updatedAt: new Date().toISOString(),
-            messages: conversation.messages.map((item) => item.id === id ? updater(item) : item),
+            messages: conversation.messages.map((item) => (item.id === id ? updater(item) : item)),
         }));
         conversationsRef.current = next;
         setConversations(next);
         const save = queueCreationConversationsSave(conversationSaveChainRef.current, next, conversationUserRef.current || "guest");
         conversationSaveChainRef.current = save;
         await save;
+        await saveConversationHistory(next);
     }, []);
 
     /**
@@ -757,31 +915,44 @@ export default function CreatePage() {
      */
     const applyCreationTaskSnapshots = useCallback(
         async (runtime: CreationRuntime, tasks: GenerationTask[], signal: AbortSignal): Promise<PersistedCreationTask[]> => {
+            const session = historySessionRef.current;
+            const scope = getActiveUserScope();
+            const active = () => !signal.aborted && session === historySessionRef.current && scope === getActiveUserScope();
             const contextual = attachCreationTaskContexts(tasks, conversationsRef.current);
             const persistedTasks = await materializeCreationTaskResults(runtime, contextual, signal);
-            if (signal.aborted) return persistedTasks;
-            const attachable = persistedTasks.filter((task) => task.status === "succeeded" && Boolean(task.clientContext?.conversationId && task.clientContext.messageId) && Boolean(task.creationResultUrls?.length || task.creationResultStorageKeys?.length));
+            if (!active()) return persistedTasks;
+            const attachable = persistedTasks.filter(
+                (task) => task.status === "succeeded" && Boolean(task.clientContext?.conversationId && task.clientContext.messageId) && Boolean(task.creationResultUrls?.length || task.creationResultStorageKeys?.length),
+            );
             for (const task of attachable) {
                 const conversationId = task.clientContext!.conversationId!;
                 const messageId = task.clientContext!.messageId!;
                 try {
-                    await runtime.consumeGenerationTaskMessage(task, messageId, async ({ effectKey, resultUrls, resultStorageKeys }) => {
-                        if (signal.aborted) return;
-                        await updateConversationMessage(conversationId, messageId, (item) =>
-                            runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({
-                                ...current,
-                                status: "done" as const,
-                                content: current.mode === "video" ? t("create.status.videoGenerated") : t("create.status.imageGenerated"),
-                                error: undefined,
-                                errorKind: undefined,
-                                syncInterrupted: undefined,
-                                mediaRecoverable: undefined,
-                                generationStatus: "succeeded" as const,
-                                ...(resultUrls.length ? { resultUrls: Array.from(new Set([...(current.resultUrls || []), ...resultUrls])) } : {}),
-                                ...(resultStorageKeys.length ? { resultStorageKeys: Array.from(new Set([...(current.resultStorageKeys || []), ...resultStorageKeys])) } : {}),
-                            })).value,
-                        );
-                    }, { signal, materialize: async () => task, materializedUrls: runtime.generationTaskMaterializedUrls, materializedStorageKeys: runtime.generationTaskMaterializedStorageKeys });
+                    await runtime.consumeGenerationTaskMessage(
+                        task,
+                        messageId,
+                        async ({ effectKey, resultUrls, resultStorageKeys }) => {
+                            if (!active()) return;
+                            await updateConversationMessage(
+                                conversationId,
+                                messageId,
+                                (item) =>
+                                    runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({
+                                        ...current,
+                                        status: "done" as const,
+                                        content: current.mode === "video" ? t("create.status.videoGenerated") : t("create.status.imageGenerated"),
+                                        error: undefined,
+                                        errorKind: undefined,
+                                        syncInterrupted: undefined,
+                                        mediaRecoverable: undefined,
+                                        generationStatus: "succeeded" as const,
+                                        ...(resultUrls.length ? { resultUrls: Array.from(new Set([...(current.resultUrls || []), ...resultUrls])) } : {}),
+                                        ...(resultStorageKeys.length ? { resultStorageKeys: Array.from(new Set([...(current.resultStorageKeys || []), ...resultStorageKeys])) } : {}),
+                                    })).value,
+                            );
+                        },
+                        { signal, materialize: async () => task, materializedUrls: runtime.generationTaskMaterializedUrls, materializedStorageKeys: runtime.generationTaskMaterializedStorageKeys },
+                    );
                 } catch (error) {
                     if (signal.aborted) return persistedTasks;
                     console.warn("创作任务结果挂载失败，将使用已物化结果收敛消息状态", error);
@@ -864,9 +1035,15 @@ export default function CreatePage() {
     const updateActive = useCallback((updater: (conversation: CreationConversation) => CreationConversation) => updateConversation(activeId, updater), [activeId, updateConversation]);
 
     const syncConversationHistory = useCallback(
-        async (conversation: CreationConversation, title?: string) => {
+        async (conversation: CreationConversation, title?: string, forceAgent = false) => {
             const scope = getActiveUserScope();
             if (!smartCreationUserId || scope !== smartCreationUserId) throw new Error("请先登录后保存会话");
+            if (!forceAgent && !usesCreationAgentHistory(conversation)) {
+                const saved = title ? { ...conversation, title, updatedAt: new Date().toISOString() } : conversation;
+                await saveConversationHistory([saved]);
+                return saved.id;
+            }
+            const promoted = !conversation.agentSessionId;
             const id = await cloudHistoryWriterRef.current(conversation, scope, title);
             if (scope !== getActiveUserScope()) throw new Error("账号已切换，请重新打开会话");
             const current = conversationsRef.current.find((item) => item.id === conversation.id);
@@ -876,11 +1053,22 @@ export default function CreatePage() {
                 conversationSaveChainRef.current = save;
                 await save;
             }
+            if (promoted) {
+                const session = historySessionRef.current;
+                if (session) {
+                    await session.remove(
+                        conversation.id,
+                        conversationsRef.current.filter((item) => !usesCreationAgentHistory(item)),
+                    );
+                    if (scope !== getActiveUserScope()) throw new Error("账号已切换，请重新打开会话");
+                    void session.sync();
+                }
+            }
             cloudHistoryFingerprintsRef.current.set(conversation.id, JSON.stringify(creationHistoryInput(conversation)));
             setCloudHistoryError("");
             return id;
         },
-        [smartCreationUserId, updateConversation],
+        [smartCreationUserId, updateConversation, saveConversationHistory],
     );
 
     useEffect(() => {
@@ -890,7 +1078,7 @@ export default function CreatePage() {
             void (async () => {
                 for (const conversation of conversationsRef.current) {
                     if (cancelled) break;
-                    if (!conversation.messages.length || historyRecoveryDeletedRef.current.has(conversation.agentSessionId || conversation.id)) continue;
+                    if (!usesCreationAgentHistory(conversation) || !conversation.messages.length || historyRecoveryDeletedRef.current.has(conversation.agentSessionId || conversation.id)) continue;
                     if (cloudHistoryFingerprintsRef.current.get(conversation.id) === JSON.stringify(creationHistoryInput(conversation))) continue;
                     try {
                         await syncConversationHistory(conversation);
@@ -1167,11 +1355,8 @@ export default function CreatePage() {
         if (mode === "image") rememberImageSettings({ imageResolution: value });
     };
     const setComposerVideoQuality = (value: string) => {
-        const normalized = normalizeVideoValue(videoProfile, { seconds, ratio, resolution: value });
-        setVideoQuality(normalized.resolution.replace(/p$/i, ""));
-        setSeconds(normalized.seconds);
+        setVideoQuality(value);
         if (mode === "video") rememberVideoSettings({ videoQuality: value });
-        if (mode === "video") rememberVideoSettings({ seconds: normalized.seconds });
     };
     const setComposerCount = (value: string) => {
         setCount(value);
@@ -1194,7 +1379,7 @@ export default function CreatePage() {
                     id: asset.id,
                     title: asset.title,
                     category: asset.category || "other",
-                    kindLabel: asset.kind === "video" ? "视频" : asset.kind === "audio" ? "音频" : "图片",
+                    kindLabel: asset.kind === "video" ? t("create.kind.video") : asset.kind === "audio" ? t("create.kind.audio") : t("create.kind.image"),
                     asset,
                     searchText: (asset.tags || []).join(" "),
                     disabledReason: creationLibraryDisabledReason(mode, asset.kind, videoReferenceLimits),
@@ -1215,7 +1400,7 @@ export default function CreatePage() {
         if (file.type.startsWith("audio/")) {
             const uploaded = await uploadMediaFile(file, "create-upload");
             return {
-                asset: creationAudioAsset({ title: file.name, uploaded, metadata: { source: "create-upload", fileName: file.name } }),
+                asset: creationAudioAsset({ title: audioUploadTitleFromFileName(file.name), uploaded, metadata: { source: "create-upload", fileName: file.name } }),
                 attachment: creationAttachmentFromAudio(file, uploaded),
             };
         }
@@ -1230,6 +1415,7 @@ export default function CreatePage() {
         };
     };
     const uploadLibraryAssets = async (files: FileList | File[]) => {
+        if (!requireCreationLogin()) return [];
         const next = Array.from(files).filter((file) => creationFileAccepted(mode, file));
         if (!next.length) return [];
         const settled = await Promise.allSettled(
@@ -1246,6 +1432,7 @@ export default function CreatePage() {
     };
 
     const handleLibrarySelect = async (selectedIds: string[], pickedItems = libraryItems) => {
+        if (!requireCreationLogin()) return;
         const next = creationLibrarySelectionToAttachments(selectedIds, pickedItems, mode, videoReferenceLimits);
         if (!next.length) return;
         const selected = new Set(selectedIds);
@@ -1255,7 +1442,7 @@ export default function CreatePage() {
         setAttachments((current) => {
             const candidates = [...current.filter((item) => !next.some((candidate) => candidate.id === item.id)), ...next];
             const reconciled = mode === "video" && videoReferenceLimits ? reconcileCreationAttachmentLimits(candidates, [], videoReferenceLimits) : reconcileCreationAttachmentLimit(candidates, [], maxReferences);
-            if (reconciled.attachments.length < candidates.length) toast.warning("部分素材超出当前模型的参考内容上限，未添加到创作中");
+            if (reconciled.attachments.length < candidates.length) toast.warning(t("create.page.referenceLimitExceeded"));
             return reconciled.attachments;
         });
         setLibraryOpen(false);
@@ -1315,6 +1502,7 @@ export default function CreatePage() {
     );
     const replaceReferenceFromFiles = useCallback(
         async (targetAttachmentId: string, files: File[]) => {
+            if (!requireCreationLogin()) return;
             if (busy || referenceReplacementBusy) return;
             const file = files.find((item) => item.type.startsWith("image/"));
             if (!file) {
@@ -1338,6 +1526,7 @@ export default function CreatePage() {
 
     const addPastedReferenceFiles = useCallback(
         async (files: File[]) => {
+            if (!requireCreationLogin()) return;
             if (busy || referenceReplacementBusy || referencePasteBusy) return;
             const imageFiles = files.filter((file) => file.type.startsWith("image/"));
             if (!imageFiles.length) return;
@@ -1603,7 +1792,7 @@ export default function CreatePage() {
             if (pending) mayClearDraft = text === pending.prompt && attachments.map((item) => item.storageKey).join("|") === (pending.request.attachments || []).map((item) => item.storageKey).join("|");
             assertScope();
             if (action?.recoverPending && !pending) throw new Error("待确认请求已处理，请刷新本会话后查看结果");
-            const sessionId = pending?.sessionId || (await syncConversationHistory({ ...conversation, title: conversation.messages.length ? conversation.title : creationAgentConversationTitle(text, attachments) }));
+            const sessionId = pending?.sessionId || (await syncConversationHistory({ ...conversation, title: conversation.messages.length ? conversation.title : creationAgentConversationTitle(text, attachments) }, undefined, true));
             assertScope();
             if (activeIdRef.current === conversationId) conversationRoute.show(sessionId, true);
             const snapshot = pending || conversation.agentSessionId ? await getAgentSession(sessionId) : undefined;
@@ -1853,7 +2042,16 @@ export default function CreatePage() {
             if (generationOverride) throw new Error("请先在设置中配置图片模型");
             return;
         }
-        if (mode === "video" && !videoDurationAllowed(videoProfile, Number(seconds), videoQuality)) {
+        const settingsError = mediaSettingIssues(generationConfig, mode, selectedModel)
+            .map((item) => item.message)
+            .join("；");
+        if (settingsError) {
+            toast.error(settingsError);
+            releaseRetryLock();
+            releaseSubmitGate();
+            return;
+        }
+        if (mode === "video" && videoProfile.durationSupported !== false && !videoDurationAllowed(videoProfile, Number(generationConfig.videoSeconds), generationConfig.vquality)) {
             toast.error(t("create.page.durationUnsupported"));
             releaseRetryLock();
             releaseSubmitGate();
@@ -1891,7 +2089,7 @@ export default function CreatePage() {
             audioCount: referenceAudios.length,
             characterCount: 0,
         });
-        const skillReferences = references.flatMap((reference) => (reference.skill ? [reference.skill] : []));
+        const skillReferences = hasSkillLibraryAccess() ? references.flatMap((reference) => (reference.skill ? [reference.skill] : [])) : [];
         let runtime: CreationRuntime;
         try {
             runtime = await loadCreationRuntime();
@@ -2007,8 +2205,12 @@ export default function CreatePage() {
             const current = conversationsRef.current.find((item) => item.id === originConversationId);
             if (!current) throw new Error("创作会话已关闭，未提交生成请求");
             const creationSessionId = await syncConversationHistory(current);
-            referenceMetadata.creationSessionId = creationSessionId;
-            if (activeIdRef.current === originConversationId) conversationRoute.show(creationSessionId, true);
+            if (usesCreationAgentHistory(current)) {
+                referenceMetadata.creationSessionId = creationSessionId;
+                if (activeIdRef.current === originConversationId) conversationRoute.show(creationSessionId, true);
+            } else if (activeIdRef.current === originConversationId) {
+                void navigate(`/?conversation=${encodeURIComponent(creationSessionId)}`, { replace: true });
+            }
             if (requestScope !== getActiveUserScope()) throw new Error("账号已切换，未提交原账号的生成请求");
             if (mode === "text") {
                 const result = await runtime.runGenerationOperationOnce(clientOperationId, () =>
@@ -2034,7 +2236,7 @@ export default function CreatePage() {
                         },
                         onTaskUpdate: bindTask,
                         streamText: textStreaming,
-                        enableThinking: textThinking,
+                        thinkingLevel: textThinkingRequest,
                         onTextDelta: textStreaming ? (value) => updateOriginAssistant((item) => ({ ...item, content: value })) : undefined,
                         ...retryContext,
                         clientOperationId,
@@ -2044,10 +2246,10 @@ export default function CreatePage() {
                 updateOriginAssistant((item) => ({ ...item, content: result.text || "", reasoning: result.reasoning }));
             } else if (mode === "image") {
                 const taskCount = generationOverride?.imageCount
-                    ? Math.max(1, Math.min(imageProfile.maxOutputs, Math.floor(generationOverride.imageCount)))
+                    ? Math.max(1, Math.min(imageBatchLimit, Math.floor(generationOverride.imageCount)))
                     : generationOverride?.source !== "smart-creation-agent" && generationOverride?.queueSize
                       ? 1
-                      : Math.max(1, Math.min(imageProfile.maxOutputs, Math.floor(Number(count) || 1)));
+                      : Math.max(1, Math.min(imageBatchLimit, Math.floor(Number(count) || 1)));
                 const settled = await runtime.runGenerationOperationOnce(clientOperationId, () =>
                     runtime.runBackendGenerationTaskBatch({
                         mode: "image",
@@ -2141,7 +2343,14 @@ export default function CreatePage() {
                     assistantMessage.id,
                     async ({ resultUrls, resultStorageKeys, effectKey }) => {
                         await updateOriginAssistant(
-                            (item) => runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({ ...current, status: "done" as const, content: t("create.status.videoGenerated"), resultUrls, ...(resultStorageKeys.length ? { resultStorageKeys } : {}) })).value,
+                            (item) =>
+                                runtime.applyGenerationConsumerEffect(item, effectKey, (current) => ({
+                                    ...current,
+                                    status: "done" as const,
+                                    content: t("create.status.videoGenerated"),
+                                    resultUrls,
+                                    ...(resultStorageKeys.length ? { resultStorageKeys } : {}),
+                                })).value,
                         );
                     },
                     { signal: requestLifecycle.signal },
@@ -2203,6 +2412,7 @@ export default function CreatePage() {
 
     const startNewConversation = () => {
         cancelHistorySelection();
+        if (busy || openingCanvas || !conversationStorageReady) return activeId;
         const next = newConversation();
         followLatestMessageRef.current = true;
         conversationsRef.current = [next, ...conversationsRef.current];
@@ -2215,6 +2425,7 @@ export default function CreatePage() {
         setDraftReferences([]);
         setHistoryOpen(false);
         void navigate("/", { replace: false });
+        return next.id;
     };
 
     const continueOnCanvas = async (selectedAssetIds?: string[]) => {
@@ -2247,6 +2458,7 @@ export default function CreatePage() {
             const saved = queueCreationConversationsSave(conversationSaveChainRef.current, next, scope);
             conversationSaveChainRef.current = saved;
             await saved;
+            await saveConversationHistory(next);
             if (scope !== getActiveUserScope()) return;
             if (result.syncError) toast.warning(t("create.page.handoffSyncPending"));
             const params = new URLSearchParams({ conversation: result.sessionId });
@@ -2257,7 +2469,10 @@ export default function CreatePage() {
             navigate(`/canvas/${result.id}?${params.toString()}`);
         } catch (cause) {
             if (scope === getActiveUserScope()) toast.error(cause instanceof Error ? cause.message : t("create.page.handoffFailed"));
-        } finally { openingCanvasRef.current = false; setOpeningCanvas(false); }
+        } finally {
+            openingCanvasRef.current = false;
+            setOpeningCanvas(false);
+        }
     };
 
     const refreshHistory = () => setHistoryRefreshEpoch((current) => current + 1);
@@ -2273,6 +2488,7 @@ export default function CreatePage() {
     };
 
     const selectConversation = async (conversation: CreationConversation, options: { fromRoute?: boolean; signal?: AbortSignal } = {}) => {
+        if (busy || openingCanvas || !conversationStorageReady) return;
         cancelHistorySelection();
         const controller = new AbortController();
         options.signal?.addEventListener("abort", () => controller.abort(), { once: true, signal: controller.signal });
@@ -2322,7 +2538,10 @@ export default function CreatePage() {
         if (!options.fromRoute) {
             try {
                 const id = await syncConversationHistory(selected);
-                if (!controller.signal.aborted && scope === getActiveUserScope() && activeIdRef.current === selected.id) conversationRoute.show(id);
+                if (!controller.signal.aborted && scope === getActiveUserScope() && activeIdRef.current === selected.id) {
+                    if (usesCreationAgentHistory(selected)) conversationRoute.show(id);
+                    else void navigate(`/?conversation=${encodeURIComponent(id)}`, { replace: true });
+                }
             } catch (error) {
                 if (scope === getActiveUserScope()) setCloudHistoryError(`会话已缓存到本机，云端同步未完成：${error instanceof Error ? error.message : "请重试"}`);
             }
@@ -2349,14 +2568,33 @@ export default function CreatePage() {
     const copyConversationLink = async (conversation: CreationConversation) => {
         try {
             const id = await syncConversationHistory(conversation);
-            await navigator.clipboard.writeText(new URL(creationConversationPath({ id }), window.location.origin).href);
+            await navigator.clipboard.writeText(new URL(usesCreationAgentHistory(conversation) ? creationConversationPath({ id }) : `/?conversation=${encodeURIComponent(id)}`, window.location.origin).href);
             toast.success("会话链接已复制，仅登录该账号后可访问");
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "会话链接复制失败");
         }
     };
 
+    const selectConversationRoute = useCreationSidebarRoute({
+        scope: activeConversationScope,
+        ready: userSessionHydrated && hydrated && conversationStorageReady && conversationScope === activeConversationScope,
+        activeId,
+        canSelect: !busy && !openingCanvas,
+        ids: conversations.map((conversation) => conversation.id),
+        onSelect: (id) => {
+            const conversation = conversationsRef.current.find((item) => item.id === id);
+            if (conversation) selectConversation(conversation);
+        },
+        onNew: startNewConversation,
+    });
+    const startNewConversationFromHistory = () => selectConversationRoute(startNewConversation());
+    const selectConversationFromHistory = (conversation: CreationConversation) => {
+        if (busy || openingCanvas || !conversationStorageReady) return;
+        void selectConversation(conversation);
+    };
+
     const confirmDeleteConversation = (conversation: CreationConversation) => {
+        const session = historySessionRef.current;
         const scope = getActiveUserScope();
         const title = conversation.title.trim() || t("create.conversation.untitled");
         const label = title.length > 32 ? `${title.slice(0, 32)}...` : title;
@@ -2390,6 +2628,15 @@ export default function CreatePage() {
                     const sortedRemaining = [...remaining].sort((left, right) => conversationTimestamp(right.updatedAt) - conversationTimestamp(left.updatedAt));
                     const fallback = sortedRemaining.find((item) => item.messages.length > 0) || sortedRemaining[0] || newConversation();
                     const next = remaining.length ? remaining : [fallback];
+                    if (!current.agentSessionId) {
+                        if (!session || session !== historySessionRef.current) throw new Error("创作历史尚未就绪");
+                        await session.remove(
+                            conversation.id,
+                            next.filter((item) => !usesCreationAgentHistory(item)),
+                        );
+                        if (scope !== getActiveUserScope()) return;
+                        void session.sync();
+                    }
                     const save = queueCreationConversationsSave(conversationSaveChainRef.current, next, scope);
                     conversationSaveChainRef.current = save;
                     conversationsRef.current = next;
@@ -2433,8 +2680,7 @@ export default function CreatePage() {
         setConversations(next);
         const saved = queueCreationConversationsSave(conversationSaveChainRef.current, next, conversationUserRef.current || "guest");
         conversationSaveChainRef.current = saved;
-        void saved.catch((error) => toast.error(error instanceof Error ? error.message : "对话重命名保存失败"));
-        void saved.catch((error) => toast.error(error instanceof Error ? error.message : t("create.page.renameFailed")));
+        void saveConversationHistory(next).catch((error) => toast.error(error instanceof Error ? error.message : t("create.page.renameFailed")));
     };
 
     const restoreMessageDraft = (item: CreationMessage) => {
@@ -2592,6 +2838,9 @@ export default function CreatePage() {
             restoreMessageDraft(retryCount && previous.settings ? { ...previous, settings: { ...previous.settings, count: String(retryCount) } } : previous);
             if (preserveResults) return;
             const removedIds = new Set([item.id, previous.id]);
+            if (activeConversation)
+                if (!usesCreationAgentHistory(activeConversation))
+                    void historySessionRef.current?.removeMessages(activeConversation.id, [...removedIds]).catch((error: unknown) => setHistorySync({ phase: "error", message: error instanceof Error ? error.message : "本地删除记录保存失败" }));
             updateActive((conversation) => {
                 const messages = conversation.messages.filter((message) => !removedIds.has(message.id));
                 const firstPrompt = messages.find((message) => message.role === "user")?.content.trim();
@@ -2712,8 +2961,17 @@ export default function CreatePage() {
         return (
             <div className="grid h-full place-items-center">
                 <div className="text-center">
-                    <p role="alert" className="mb-3 text-sm text-foreground/65">创作记录读取失败：{conversationStorageError}</p>
-                    <Button onClick={() => { setConversationStorageError(""); setConversationLoadAttempt((attempt) => attempt + 1); }}>重试</Button>
+                    <p role="alert" className="mb-3 text-sm text-foreground/65">
+                        创作记录读取失败：{conversationStorageError}
+                    </p>
+                    <Button
+                        onClick={() => {
+                            setConversationStorageError("");
+                            setConversationLoadAttempt((attempt) => attempt + 1);
+                        }}
+                    >
+                        重试
+                    </Button>
                 </div>
             </div>
         );
@@ -2777,7 +3035,7 @@ export default function CreatePage() {
         onPasteFiles: (files: File[]) => {
             void addPastedReferenceFiles(files);
         },
-        onOpenLibrary: () => setLibraryOpen(true),
+        onOpenLibrary: openReferenceLibrary,
         onModeChange: selectMode,
         model: selectedModel,
         modelRequirements,
@@ -2805,8 +3063,10 @@ export default function CreatePage() {
         setCount: setComposerCount,
         textStreaming,
         setTextStreaming,
-        textThinking,
-        setTextThinking,
+        textThinkingLevels,
+        textThinkingLevel,
+        textThinkingRequest,
+        setTextThinkingLevel,
         promptOptimizerProvider,
         smartCreationAvailable: Boolean(smartCreationProvider),
         smartCreationActive,
@@ -2814,7 +3074,10 @@ export default function CreatePage() {
         onToggleSmartCreation: () => setSmartCreationActive((active) => !active),
         composerFocusRef,
         onPromptFocus: loadAddedSkills,
-        onSubmit: () => void submit(),
+        onSubmit: () => {
+            if (mode !== "agent" && prompt.trim() && !busy && !referenceReplacementBusy) trackSiteTrafficAction(mode === "text" ? "creation_submit_text" : mode === "image" ? "creation_submit_image" : "creation_submit_video");
+            void submit();
+        },
         agentPermissionMode,
         onAgentPermissionChange: setAgentPermissionMode,
         agentOutputPreference,
@@ -2850,6 +3113,16 @@ export default function CreatePage() {
     return (
         <>
             <div className="creation-home relative flex h-full min-h-0 flex-col overflow-hidden">
+                <p role="status" aria-live="polite" className="mx-auto px-4 py-1 text-xs text-foreground/55">
+                    <span title={historySync.message}>{t(`create.historySync.${historySync.phase}`)}</span>
+                    {historySync.message ? <span> · {historySync.message}</span> : null}
+                    {historySync.phase === "error" ? (
+                        <button type="button" className="ml-2 underline" onClick={() => void historySessionRef.current?.sync()}>
+                            {t("create.historySync.retry")}
+                        </button>
+                    ) : null}
+                    <CreationHistoryConflicts key={activeConversationScope} session={historySessionRef.current} status={historySync} busy={busy} />
+                </p>
                 {cloudHistoryError ? (
                     <div className="creation-agent-connection-error" role="status">
                         <span>{cloudHistoryError}</span>
@@ -2862,6 +3135,8 @@ export default function CreatePage() {
                         >
                             重试同步
                         </button>
+                    </div>
+                ) : null}
                 {conversationStorageError ? (
                     <p role="status" className="mx-auto mb-3 max-w-3xl px-4 text-xs text-foreground/55">
                         本地历史读取失败，当前会话仍保留。 {conversationStorageError}{" "}
@@ -2927,7 +3202,7 @@ export default function CreatePage() {
                             <section ref={launchpadRef} className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
                                 <header className="creation-start-heading">
                                     <div>
-                                        <h1>{t("create.page.heading", { brand: brandName })}</h1>
+                                        <h1>{themeHomeHeading || t("create.page.heading", { brand: brandName })}</h1>
                                         <p>{t("create.page.subheading")}</p>
                                     </div>
                                     <button type="button" className="creation-history-entry" aria-label={t("create.page.viewHistory")} aria-expanded={historyOpen} onClick={openHistory}>
@@ -2935,14 +3210,17 @@ export default function CreatePage() {
                                         <span>{t("create.history.title")}</span>
                                     </button>
                                 </header>
-                                <div className={cn("creation-composer-stage is-home-mode", agentMode && "is-agent-mode")}>
-                                    <CreationModeCard mode={mode} agentActive={agentMode} onAgentSelect={() => setAgentMode(true)} onModeChange={(next) => { setAgentMode(false); selectMode(next); }}>
-                                        {agentMode ? <CreationAgentEntry /> : <div className="creation-empty-composer"><CreationComposer {...composerProps} variant="empty" /></div>}
+                                <div className={cn("creation-composer-stage is-home-mode", mode === "agent" && "is-agent-mode")}>
+                                    <CreationModeCard mode={mode} agentActive={mode === "agent"} onAgentSelect={() => selectMode("agent")} onModeChange={selectMode}>
+                                        <div className="creation-empty-composer">
+                                            <CreationComposer {...composerProps} variant="empty" />
+                                        </div>
                                     </CreationModeCard>
                                 </div>
                                 <CreationEmptySuggest
                                     onStartPrompt={startPrompt}
                                     onOpenLibrary={() => {
+                                        if (!requireCreationLogin()) return;
                                         selectMode("image");
                                         setLibraryOpen(true);
                                     }}

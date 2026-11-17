@@ -216,7 +216,8 @@ test("首页只显示上下文圆环，保留可访问名称；画布默认保�
     expect(html).toContain("点击查看明细");
     const canvas = renderToStaticMarkup(<AgentContextRing view={context} />);
     expect(canvas).toContain("agent-context-meter-copy");
-    expect(canvas).toContain("<small>上下文</small>");
+    expect(canvas).toContain("<strong>—</strong>");
+    expect(canvas).toContain('aria-label="上下文用量');
 });
 
 test("Agent 素材随会话上下文使用，Composer 不展示上轮素材开关", () => {

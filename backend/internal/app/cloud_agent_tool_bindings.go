@@ -7,7 +7,14 @@ import (
 
 func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 	return map[string]cloudAgentToolHandler{
-		agenttool.AgentProfileRead:       {Read: cloudAgentHandleAgentProfileRead},
+		agenttool.AgentProfileRead: {Read: cloudAgentHandleAgentProfileRead},
+		agenttool.MemorySearch:     {Read: cloudAgentHandleMemorySearch},
+		agenttool.MCPListTools:     {Read: cloudAgentHandleMCPListTools},
+		// MCP is a write-policy tool whose network work must happen outside the
+		// checkpoint transaction. Read is the outside-transaction executor; the
+		// non-nil Write adapter keeps the registry's write/preview contract
+		// explicit, while advanceCloudAgentTool routes OutsideTransaction first.
+		agenttool.MCPCallTool:            {Read: cloudAgentHandleMCPCall, Write: cloudAgentMCPWriteAdapter, Preview: cloudAgentPreviewMCPCall},
 		agenttool.PlanUpdate:             {Read: cloudAgentHandlePlanUpdate},
 		agenttool.AskUser:                {Read: cloudAgentHandleAskUser},
 		agenttool.PrevisSceneRead:        {Read: cloudAgentHandlePrevisSceneRead},
@@ -44,12 +51,14 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.CommercePlanSubmit:    {Preview: cloudAgentRejectCommercePreview},
 		agenttool.CommercePlanWait:      {Read: cloudAgentRejectDirectCommerceRead},
 		agenttool.GenerateImageBatch:    {Pipeline: cloudAgentToolMedia},
-		agenttool.GenerateMediaBatch:     {Pipeline: cloudAgentToolMedia},
-		agenttool.MediaBatchControl:      {Read: cloudAgentHandleMediaBatchControlFallback},
-		agenttool.CanvasBuildBoard:       {Write: applyCloudAgentBuildBoard, Preview: cloudAgentPreviewBuildBoard},
-		agenttool.CanvasPreflight:        {Read: cloudAgentHandleCanvasPreflight},
-		agenttool.DramaGetContext:        {Read: cloudAgentHandleDramaGetContext},
-		agenttool.DramaAdoptCanvasMedia:  {Write: applyCloudAgentDramaAdopt, Preview: cloudAgentPreviewDramaAdopt},
+		agenttool.GenerateMediaBatch:    {Pipeline: cloudAgentToolMedia},
+		agenttool.MediaBatchControl:     {Read: cloudAgentHandleMediaBatchControlFallback},
+		agenttool.CanvasBuildBoard:      {Write: applyCloudAgentBuildBoard, Preview: cloudAgentPreviewBuildBoard},
+		agenttool.CanvasPreflight:       {Read: cloudAgentHandleCanvasPreflight},
+		agenttool.DramaGetContext:       {Read: cloudAgentHandleDramaGetContext},
+		agenttool.DramaAdoptCanvasMedia: {Write: applyCloudAgentDramaAdopt, Preview: cloudAgentPreviewDramaAdopt},
+		agenttool.DramaShotRead:         {Read: cloudAgentHandleDramaShotRead},
+		agenttool.DramaShotUpdate:       {PageWrite: applyCloudAgentDramaShotUpdate, PagePreview: cloudAgentPreviewDramaShotUpdate},
 	}
 }
 
@@ -105,6 +114,10 @@ func cloudAgentRejectDirectCommerceRead(
 	_ ...*Service,
 ) (any, error) {
 	return nil, BadAuthRequest("工具「" + truncateRunes(call.Function.Name, 60) + "」必须通过创作工作流执行，不能直接调用")
+}
+
+func cloudAgentMCPWriteAdapter(_ *repository.Repository, _ string, _ string, _ cloudAgentCall, _ RuntimePolicySetting, _ ...cloudAgentMutationRecorder) (any, error) {
+	return nil, BadAuthRequest("MCP 外部调用必须在检查点事务外执行")
 }
 
 func cloudAgentPreviewCanvas(repo *repository.Repository, userID, canvasID string, call cloudAgentCall) (cloudAgentApprovalPreview, error) {

@@ -62,8 +62,10 @@ test("visual context follows native custom origins and active compaction project
       if (scenario === "compacted") session.appendCompaction("已查过素材目录，尚无视觉描述；需要时再次读取。", lastUser, 1000);
       session.appendCustomEntry("canvas-model-step", { runId, stepId: `step-${scenario}`, purpose: scenario === "compaction-request" ? "compaction" : "dialogue" });
       const sessionJSONL = [session.getHeader(), ...session.getEntries()].map(entry => JSON.stringify(entry)).join("\n") + "\n";
+      const runDirectory = await mkdtemp(join(directory, "run-"));
       const child = spawn(process.execPath, [fileURLToPath(new URL("./agent-runtime.mjs", import.meta.url))], {
         cwd: directory, stdio: ["pipe", "pipe", "pipe"],
+        env: { PATH: process.env.PATH, NODE_ENV: "production", PI_OFFLINE: "1", YINGCE_AGENT_RUN_DIR: runDirectory, HOME: runDirectory, TMPDIR: runDirectory },
       });
       let output = "";
       child.stdout.on("data", chunk => { output += chunk; });

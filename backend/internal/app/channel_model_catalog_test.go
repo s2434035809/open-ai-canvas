@@ -118,6 +118,20 @@ func TestParseChannelModelCatalogItems(t *testing.T) {
 	}
 }
 
+func TestParseChannelModelCatalogPreservesExplicitEmptyEnvelope(t *testing.T) {
+	for _, body := range []string{`{"data":[]}`, `{"data":{"models":[]}}`, `{"data":{"data":[]}}`} {
+		items, err := parseChannelModelCatalogItems([]byte(body), "openai")
+		if err != nil || items == nil || len(items) != 0 {
+			t.Fatalf("explicit empty catalog rejected: body=%s items=%v err=%v", body, items, err)
+		}
+	}
+	for _, body := range []string{`{"data":null}`, `{"data":{"total":0}}`} {
+		if _, err := parseChannelModelCatalogItems([]byte(body), "openai"); err == nil {
+			t.Fatalf("missing catalog array accepted: %s", body)
+		}
+	}
+}
+
 func TestChannelModelCatalogRetryable(t *testing.T) {
 	live := context.Background()
 	if channelModelCatalogRetryable(live, nil) {

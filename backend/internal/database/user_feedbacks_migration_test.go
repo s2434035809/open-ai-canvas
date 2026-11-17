@@ -22,6 +22,7 @@ func seedUpstreamUserFeedbacksDatabase(t *testing.T, dsn string) *gorm.DB {
 		&schemaMigration{},
 		&model.User{},
 		&model.UserFeedback{},
+		&model.ModelChannel{},
 		&model.ChannelModel{},
 		&model.TopupProduct{},
 		&model.BillingOrder{},

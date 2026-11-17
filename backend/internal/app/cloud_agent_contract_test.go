@@ -3,6 +3,8 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -387,7 +389,7 @@ func TestCloudAgentGenerationAdapterRejectsUnimplementedMode(t *testing.T) {
 			t.Fatal("unimplemented billing mode appeared in the tool schema")
 		}
 	}
-	if err := validateCloudAgentMediaReferences("table-render", nil); err == nil {
+	if err := validateCloudAgentMediaReferences("table-render", nil, "", nil); err == nil {
 		t.Fatal("unimplemented mode accepted media references")
 	}
 	for _, mode := range cloudAgentGenerationModeNames() {
@@ -417,6 +419,144 @@ func TestCloudAgentProjectionRejectsMissingAdapterAndOpaqueMetadata(t *testing.T
 	meta["storyboard"] = map[string]any{"rows": []any{}}
 	if _, err := cloudAgentProjectNodeFields(node, meta, descriptor, descriptor.DetailFields, 16000, true, 0); err == nil {
 		t.Fatal("unregistered structured projector must fail closed")
+	}
+}
+
+func TestCloudAgentTextResourceProjectionHidesLocator(t *testing.T) {
+	node := map[string]any{"id": "novel", "type": "text", "title": "小说原文"}
+	meta := map[string]any{"content": "/api/resources/novel-res/file", "storageKey": "resource:novel-res", "mimeType": "text/plain"}
+	descriptor, _ := cloudAgentNodeCapabilityForType("text")
+	projected, err := cloudAgentProjectNodeFields(node, meta, descriptor, descriptor.DetailFields, 16000, true, 0)
+	if err != nil || projected["content"] != nil || projected["contentAvailable"] != true || projected["contentSource"] != "resource" {
+		t.Fatalf("resource locator leaked or content availability missing: %v, %v", projected, err)
+	}
+}
+
+func TestCloudAgentReadTextLoadsOwnedResource(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	content := "第一章\n林逸在石殿中醒来。"
+	objectKey := "users/user-1/file/novel.txt"
+	resource := model.Resource{ID: "novel-res", UserID: "user", Kind: "file", Status: model.ResourceStatusReady, Provider: "local", ObjectKey: objectKey, MimeType: "text/plain", Size: int64(len(content))}
+	if err := db.Create(&resource).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(s.dataDir, "resources", filepath.Dir(objectKey)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dataDir, "resources", objectKey), []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	doc := map[string]any{"nodes": []map[string]any{{"id": "novel", "type": "text", "title": "小说原文", "metadata": map[string]any{"storageKey": "resource:novel-res", "content": "/api/resources/novel-res/file", "mimeType": "text/plain"}}}, "connections": []any{}}
+	raw, _ := json.Marshal(doc)
+	if err := db.Create(&model.CanvasProject{ID: "agent-canvas", UserID: "user", PayloadJSON: string(raw)}).Error; err != nil {
+		t.Fatal(err)
+	}
+	state := &cloudAgentRuntime{Request: CloudAgentRequest{CanvasID: "agent-canvas"}}
+	call := cloudAgentCall{ID: "read-text"}
+	call.Function.Name = "canvas_read_text"
+	call.Function.Arguments = `{"nodeId":"novel"}`
+	result, err := cloudAgentReadTool(s.repo, "user", state, call, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, ok := result.(map[string]any)
+	if !ok || view["content"] != content || view["hasMore"] != false {
+		t.Fatalf("unexpected text resource result: %#v", result)
+	}
+}
+
+func TestCloudAgentCanvasStateBoundsDefaultBodyProjection(t *testing.T) {
+	body := strings.Repeat("长正文 ", 999) + "长正文"
+	doc := map[string]any{"nodes": []map[string]any{{"id": "markdown", "type": "text", "title": "长文档", "metadata": map[string]any{"content": body, "textFormat": "markdown"}}}, "connections": []map[string]any{}}
+	view, err := cloudAgentCanvasState(nil, "user", "agent-canvas", doc, 0, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := view.(map[string]any)["nodes"].([]any)[0].(map[string]any)
+	content := stringValue(item["content"])
+	if len([]rune(content)) > 323 || item["contentTruncated"] != true || item["textFormat"] != "markdown" {
+		t.Fatalf("default canvas read was not bounded: len=%d item=%v", len([]rune(content)), item)
+	}
+	precise, err := cloudAgentCanvasState(nil, "user", "agent-canvas", doc, 0, []string{"markdown"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preciseItem := precise.(map[string]any)["nodes"].([]any)[0].(map[string]any)
+	if stringValue(preciseItem["content"]) != body || preciseItem["contentTruncated"] != nil || preciseItem["textFormat"] != "markdown" {
+		t.Fatalf("precise canvas read lost full content: got=%d want=%d item=%v", len([]rune(stringValue(preciseItem["content"]))), len([]rune(body)), preciseItem)
+	}
+}
+
+func TestCloudAgentCanvasStatePagesCanvasBeyondThreeHundredNodes(t *testing.T) {
+	nodes := make([]map[string]any, 335)
+	for index := range nodes {
+		nodes[index] = map[string]any{"id": fmt.Sprintf("node-%d", index), "type": "text", "title": fmt.Sprintf("镜头 %d", index)}
+	}
+	doc := map[string]any{"nodes": nodes, "connections": []any{}}
+	firstView, err := cloudAgentCanvasState(nil, "user", "agent-canvas", doc, 0, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := firstView.(map[string]any)
+	firstNodes := first["nodes"].([]any)
+	if first["totalNodes"] != len(nodes) || len(firstNodes) != 40 || first["hasMore"] != true || first["nextOffset"] != 40 || first["nodeLimit"] != nil {
+		t.Fatalf("canvas page was mistaken for a total node limit: %#v", first)
+	}
+	lastView, err := cloudAgentCanvasState(nil, "user", "agent-canvas", doc, 320, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := lastView.(map[string]any)
+	lastNodes := last["nodes"].([]any)
+	if last["totalNodes"] != len(nodes) || len(lastNodes) != 15 || last["hasMore"] != false || lastNodes[0].(map[string]any)["id"] != "node-320" {
+		t.Fatalf("canvas did not page through the final nodes: %#v", last)
+	}
+}
+
+func TestSaveCloudAgentDocumentAllowsCanvasLargerThanEightMiB(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	body := strings.Repeat("x", 9<<10)
+	nodes := make([]map[string]any, 1000)
+	for index := range nodes {
+		nodes[index] = map[string]any{
+			"id": fmt.Sprintf("node-%d", index), "type": "text", "title": fmt.Sprintf("镜头 %d", index),
+			"metadata": map[string]any{"content": body},
+		}
+	}
+	doc := map[string]any{"id": "large-agent-canvas", "title": "大画布", "nodes": nodes, "connections": []any{}}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) <= 8<<20 {
+		t.Fatalf("test canvas must exceed the removed limit: %d bytes", len(raw))
+	}
+	project := model.CanvasProject{ID: "large-agent-canvas", UserID: "user", Title: "大画布", PayloadJSON: string(raw)}
+	if err := db.Create(&project).Error; err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := creationDocument(project.PayloadJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	creationMaps(parsed["nodes"])[0]["title"] = "已更新"
+	if err := saveCloudAgentDocument(s.repo, &project, parsed, defaultRuntimePolicy()); err != nil {
+		t.Fatalf("saving a canvas larger than 8 MiB failed: %v", err)
+	}
+	stored, err := s.repo.CanvasProjectForUser("user", project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := creationDocument(stored.PayloadJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	persistedNodes := creationMaps(persisted["nodes"])
+	if len(persistedNodes) != len(nodes) {
+		t.Fatalf("large canvas mutation lost nodes: got=%d want=%d", len(persistedNodes), len(nodes))
+	}
+	if persistedNodes[0]["title"] != "已更新" {
+		t.Fatalf("large canvas mutation was not persisted: first=%#v", persistedNodes[0])
 	}
 }
 

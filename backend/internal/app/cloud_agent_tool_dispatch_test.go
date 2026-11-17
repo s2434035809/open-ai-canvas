@@ -36,7 +36,7 @@ func TestCloudAgentToolTableMatchesRuntimeDispatch(t *testing.T) {
 			}
 		case p.Write():
 			// 只读可保存的写类工具由显式分派执行，注册表只保留审批预演。
-			if (h.Write == nil && !p.SaveInReadOnly) || h.Preview == nil {
+			if ((h.Write == nil && !p.SaveInReadOnly) || h.Preview == nil) && (h.PageWrite == nil || h.PagePreview == nil) {
 				t.Errorf("%s requires both execution and approval preview", name)
 			}
 		default:

@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+import { startupChunks } from "./build/startup-chunks";
+import { resilientPreload } from "./build/resilient-preload";
+
 const webDir = dirname(fileURLToPath(import.meta.url));
 const appVersion = process.env.CANVAS_BUILD_VERSION?.trim() || readFileSync(resolve(webDir, "../VERSION"), "utf8").trim();
 const buildCommit = process.env.CANVAS_BUILD_COMMIT?.trim() || process.env.VITE_BUILD_COMMIT?.trim() || "unknown";
@@ -15,7 +18,7 @@ export default defineConfig({
     // DX OS serves the app from an opaque iframe without a stable URL root.
     // Relative chunks keep lazy routes and modulepreload inside the ZIP.
     base: "./",
-    plugins: [react()],
+    plugins: [react(), resilientPreload(), startupChunks()],
     define: {
         __APP_VERSION__: JSON.stringify(appVersion),
         __APP_CHANGELOG__: JSON.stringify(appChangelog),

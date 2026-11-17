@@ -451,12 +451,18 @@ func (s *Service) advanceCloudAgentApprovalTool(run *model.CloudAgentExecution, 
 	if state.CallIndex < 0 || state.CallIndex >= len(state.Calls) {
 		return s.failCloudAgent(run, state, "Agent 工具调用状态无效，本轮已停止")
 	}
+	if err := s.cloudAgentCheckSkillExecution(run.UserID, state, nil, ""); err != nil {
+		return err
+	}
 	call := state.Calls[state.CallIndex]
 	mediaAdmissionError := func(err error) error {
 		if continuing {
 			return s.recordCloudAgentQueuedApprovalError(run, state, err)
 		}
 		return s.cloudAgentMediaError(run, state, "admission", false, false, err)
+	}
+	if err := cloudAgentRequireSkillToolAdministrator(s.repo, run.UserID, call.Function.Name, s); err != nil {
+		return err
 	}
 	call = s.cloudAgentRefreshStepSnapshotHash(run, state, call)
 	state.Calls[state.CallIndex] = call
@@ -666,11 +672,15 @@ func (s *Service) advanceCloudAgentApprovalTool(run *model.CloudAgentExecution, 
 					return err
 				}
 			} else {
-				if binding.Handler.Preview == nil {
+				if binding.Handler.Preview == nil && binding.Handler.PagePreview == nil {
 					return BadAuthRequest("工具缺少审批预演入口")
 				}
 				var mutationErr error
-				preview, mutationErr = binding.Handler.Preview(repo, run.UserID, state.Request.CanvasID, call)
+				if binding.Handler.PagePreview != nil {
+					preview, mutationErr = binding.Handler.PagePreview(repo, run.UserID, state.Request.PageContext, call, s)
+				} else {
+					preview, mutationErr = binding.Handler.Preview(repo, run.UserID, state.Request.CanvasID, call)
+				}
 				if mutationErr != nil {
 					var argumentErr *cloudAgentArgumentError
 					if errors.As(mutationErr, &argumentErr) {
@@ -774,8 +784,11 @@ func (s *Service) advanceCloudAgentApprovalTool(run *model.CloudAgentExecution, 
 		// 写工具拦截之前处理；非只读调用已由 advanceCloudAgentCommercePlan 接管。
 		case call.Function.Name == agenttool.CommercePlanSubmit && state.Request.PermissionMode == "read_only":
 			result, toolErr = cloudAgentSaveCommercePlan(repo, run, state, call)
-		case binding.Handler.Write != nil:
-			result, toolErr = binding.Handler.Write(repo, run.UserID, state.Request.CanvasID, call, policy, cloudAgentCanvasEventRecorder(run.ID, state))
+		case toolPolicy.OutsideTransaction:
+			// Network and other external side effects must never run while the
+			// checkpoint transaction is open. MCP uses its Read-shaped executor
+			// above to perform durable admission and receipt claiming first.
+			result, toolErr = skillResult, skillErr
 		case binding.Handler.Pipeline == cloudAgentToolVision:
 			result, toolErr = inspectionResult, inspectionErr
 			if toolErr == nil && inspectionResult != nil {
@@ -793,8 +806,10 @@ func (s *Service) advanceCloudAgentApprovalTool(run *model.CloudAgentExecution, 
 			}
 		case call.Function.Name == agenttool.CommercePlanSubmit:
 			result, toolErr = cloudAgentSaveCommercePlan(repo, run, state, call)
-		case toolPolicy.OutsideTransaction:
-			result, toolErr = skillResult, skillErr
+		case binding.Handler.PageWrite != nil:
+			result, toolErr = binding.Handler.PageWrite(repo, run.UserID, state.Request.PageContext, call, s)
+		case binding.Handler.Write != nil:
+			result, toolErr = binding.Handler.Write(repo, run.UserID, state.Request.CanvasID, call, policy, cloudAgentCanvasEventRecorder(run.ID, state))
 		default:
 			result, toolErr = cloudAgentReadToolCached(repo, run.UserID, state, call)
 		}

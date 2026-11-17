@@ -72,7 +72,7 @@ export async function restoreRemoteTextNodeContents<T>(value: T, readText: (stor
         record.nodes.map(async (item) => {
             if (!item || typeof item !== "object" || Array.isArray(item)) return item;
             const node = item as Record<string, unknown>;
-            if (node.type !== "text" && node.type !== "markdown") return item;
+            if (node.type !== "text") return item;
             const metadata = node.metadata;
             if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return item;
             const nextMetadata = { ...(metadata as Record<string, unknown>) };
@@ -191,6 +191,7 @@ export async function uploadLocalStorageKey(storageKey: string, payload: Record<
     const blob = toBlobOrNull(stored);
     if (!blob) throw new UnreadableLocalMediaError(storageKey);
     const resource = await uploadResourceFile(blob, resourceKindFromMime(blob.type), {
+        fileName: typeof payload.originalFileName === "string" ? payload.originalFileName : blob instanceof File ? blob.name : undefined,
         width: numberValue(payload.naturalWidth) || numberValue(payload.width),
         height: numberValue(payload.naturalHeight) || numberValue(payload.height),
         durationMs: numberValue(payload.durationMs),

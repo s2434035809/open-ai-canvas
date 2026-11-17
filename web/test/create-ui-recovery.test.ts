@@ -44,5 +44,5 @@ test("首页移除虚构上下文进度，发送继续走实际提交入口", ()
     expect(styles).not.toContain("creation-context-estimate");
     expect(page).not.toContain("本地估算");
     expect(page).not.toContain("未测量");
-    expect(page).toContain("onSubmit: () => void submit()");
+    expect(page).toMatch(/onSubmit: \(\) => \{[^}]*void submit\(\); \}/);
 });

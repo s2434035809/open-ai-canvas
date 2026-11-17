@@ -1,8 +1,8 @@
 import { http } from "@/services/api/request";
-import type { PluginManifest, PluginManifestV2, PluginPermission, SmartCreationContribution } from "@/lib/plugins/plugin-types";
+import type { PluginManifest, PluginPermission, SmartCreationContribution } from "@/lib/plugins/plugin-types";
 
 export type BackendPlugin = {
-    manifest: PluginManifest | PluginManifestV2;
+    manifest: PluginManifest;
     source: "bundled" | "uploaded" | string;
     fileName: string;
     package: string;
