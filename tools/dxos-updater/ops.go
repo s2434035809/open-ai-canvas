@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +27,9 @@ import (
 // ---------------- 预检 ----------------
 
 func (m *dxosManager) preflight(ctx context.Context, commit string) error {
+	if err := m.validateMainTarget(ctx, commit); err != nil {
+		return err
+	}
 	// 业务源码来自 origin/main 的 git archive，与 dev 工作区是否干净无关。
 	// DXOS 适配层来自安装时同步的独立副本，因此这里只校验目标提交和本机工具链。
 	if out, err := m.git(ctx, m.config.SourceDir, "cat-file", "-e", commit+"^{commit}"); err != nil {
@@ -38,19 +42,63 @@ func (m *dxosManager) preflight(ctx context.Context, commit string) error {
 	if _, err := exec.LookPath("python3"); err != nil {
 		return errors.New("找不到 python3")
 	}
-	for _, tool := range []string{"docker"} {
-		if _, err := m.lookTool(tool); err != nil {
-			return fmt.Errorf("找不到 %s", tool)
-		}
+	if _, err := m.lookTool("bun"); err != nil {
+		return errors.New("找不到 Bun：DXOS 在线更新使用本机 Bun 构建前端，请安装 Bun 1.x 后重试")
+	}
+	dataDir, err := m.dxosDataDir()
+	if err != nil {
+		return err
+	}
+	if err := m.preflightMainLedger(ctx, dataDir); err != nil {
+		return err
 	}
 	return m.checkDisk()
+}
+
+func (m *dxosManager) validateMainTarget(ctx context.Context, commit string) error {
+	if err := m.config.validateMainRefs(); err != nil {
+		return err
+	}
+	target, err := m.git(ctx, m.config.SourceDir, "rev-parse", "--verify", commit+"^{commit}")
+	if err != nil {
+		return fmt.Errorf("目标提交不存在：%s", short(commit))
+	}
+	main, err := m.git(ctx, m.config.SourceDir, "rev-parse", "--verify", "origin/main^{commit}")
+	if err != nil || strings.TrimSpace(target) != strings.TrimSpace(main) {
+		return errors.New("目标不是当前 origin/main 提交，请重新检查更新；拒绝安装 dev 或历史包")
+	}
+	migrations, err := m.git(ctx, m.config.SourceDir, "show", strings.TrimSpace(target)+":backend/internal/database/migrations.go")
+	if err != nil || !regexp.MustCompile(`version:\s*60,\s*name:\s*"user_feedbacks"`).MatchString(migrations) {
+		return errors.New("目标源码不具备 main 迁移计划，拒绝以 main 标记打包")
+	}
+	return nil
+}
+
+func (m *dxosManager) preflightMainLedger(ctx context.Context, dataDir string) error {
+	script := `const bridge = require(process.argv[1]);
+try {
+  const result = bridge.checkMainMigrationLedger(process.argv[2]);
+  if (!['missing', 'noop', 'migration_required'].includes(result.status)) throw new Error('适配层不支持只读预检');
+  console.log(JSON.stringify(result));
+} catch (error) { console.error(error.message); process.exit(1); }`
+	out, err := m.run(ctx, "", 30*time.Second, "node", "-e", script,
+		filepath.Join(m.config.AdapterDir, "dxos-app", "mcp", "migration-bridge.js"), dataDir)
+	if err != nil {
+		return fmt.Errorf("main 更新数据库兼容预检失败，当前应用和数据未切换：%s", strings.TrimSpace(out))
+	}
+	return nil
 }
 
 func (m *dxosManager) lookTool(name string) (string, error) {
 	candidates := []string{"/usr/local/bin/" + name, "/opt/homebrew/bin/" + name, "/usr/bin/" + name}
 	if home, err := os.UserHomeDir(); err == nil {
-		// Docker Desktop 的 CLI 不在系统 PATH 里时，通常装在这里。
-		candidates = append(candidates, filepath.Join(home, ".docker", "bin", name))
+		// launchd 的 PATH 精简时，也检查用户级运行时安装目录。
+		candidates = append(candidates,
+			filepath.Join(home, ".docker", "bin", name),
+			filepath.Join(home, ".npm-global", "bin", name),
+			filepath.Join(home, ".bun", "bin", name),
+			filepath.Join(home, ".local", "bin", name),
+		)
 	}
 	for _, candidate := range candidates {
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
@@ -67,6 +115,9 @@ func (m *dxosManager) lookTool(name string) (string, error) {
 // 构建全程在 git archive 导出的临时目录里进行：不切换分支、不碰用户当前检出，
 // 所以后台点「更新」不会影响正在编辑的工作区。
 func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, error) {
+	if err := m.validateMainTarget(ctx, commit); err != nil {
+		return "", err
+	}
 	stage, err := os.MkdirTemp("", "yingce-dxos-build-")
 	if err != nil {
 		return "", err
@@ -110,6 +161,8 @@ func (m *dxosManager) buildPackage(ctx context.Context, commit string) (string, 
 		filepath.Join(m.config.AdapterDir, "dxos-app", "rebuild.py"),
 		"--source-root", sourceDir,
 		"--commit", commit,
+		"--lineage", "main",
+		"--refresh-deps",
 		"--package-script", filepath.Join(m.config.AdapterDir, "dxos-app", "build.py"),
 		"--backend-bin", backendBin); err != nil {
 		return "", fmt.Errorf("打包失败：%s", tail(out, 1800))
@@ -322,22 +375,47 @@ func readPackageBuildSource(zipPath string) (dxosBuildSource, error) {
 		return dxosBuildSource{}, err
 	}
 	defer reader.Close()
+	metadata := map[string][]byte{}
 	for _, entry := range reader.File {
-		if entry.Name != "dxos-build-source.json" {
+		if entry.Name != "dxos-build-source.json" && entry.Name != "mcp/lineage.json" && entry.Name != "mcp/mcp.json" {
 			continue
+		}
+		if _, duplicate := metadata[entry.Name]; duplicate {
+			return dxosBuildSource{}, fmt.Errorf("ZIP 元数据重复：%s", entry.Name)
 		}
 		file, err := entry.Open()
 		if err != nil {
 			return dxosBuildSource{}, err
 		}
-		defer file.Close()
-		var source dxosBuildSource
-		if err := json.NewDecoder(io.LimitReader(file, 1<<20)).Decode(&source); err != nil {
+		data, err := io.ReadAll(io.LimitReader(file, (1<<20)+1))
+		_ = file.Close()
+		if err != nil {
 			return dxosBuildSource{}, err
 		}
-		return source, nil
+		if len(data) > 1<<20 {
+			return dxosBuildSource{}, fmt.Errorf("ZIP 元数据过大：%s", entry.Name)
+		}
+		metadata[entry.Name] = data
 	}
-	return dxosBuildSource{}, errors.New("ZIP 缺少 dxos-build-source.json")
+	var lineage struct {
+		Lineage string `json:"lineage"`
+	}
+	if err := json.Unmarshal(metadata["mcp/lineage.json"], &lineage); err != nil || lineage.Lineage != "main" {
+		return dxosBuildSource{}, errors.New("安装包缺少 main lineage 或属于 dev，拒绝在线安装")
+	}
+	var manifest struct {
+		Servers map[string]struct {
+			Env map[string]string `json:"env"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(metadata["mcp/mcp.json"], &manifest); err != nil || manifest.Servers[connectorID].Env["YINGCE_SOURCE_LINEAGE"] != "main" {
+		return dxosBuildSource{}, errors.New("安装包连接器源码线与 main 不一致，拒绝在线安装")
+	}
+	var source dxosBuildSource
+	if err := json.Unmarshal(metadata["dxos-build-source.json"], &source); err != nil {
+		return dxosBuildSource{}, fmt.Errorf("ZIP 构建来源缺失或无效：%w", err)
+	}
+	return source, nil
 }
 
 // adapterFingerprint 与 dxos-app/build.py 的 adapter_sha256 使用同一组文件和
@@ -652,6 +730,11 @@ func (m *dxosManager) resumeConnector(ctx context.Context, expectedVersion strin
 func sameAppVersion(expected, actual string) bool {
 	normalize := func(value string) string {
 		value = strings.TrimPrefix(strings.TrimSpace(value), "v")
+		// DXOS maps the fourth version component to SemVer build metadata.
+		parts := strings.Split(value, "+")
+		if len(parts) >= 3 && regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(parts[0]) && regexp.MustCompile(`^\d+$`).MatchString(parts[1]) {
+			return parts[0] + "." + parts[1]
+		}
 		if index := strings.IndexByte(value, '+'); index >= 0 {
 			value = value[:index]
 		}
@@ -720,6 +803,9 @@ func (m *dxosManager) runningCommit(ctx context.Context) (string, string, error)
 	}
 	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
 		return "", "", fmt.Errorf("解析后端健康信息失败：%w", err)
+	}
+	if !payload.Data.Running {
+		return "", "", errors.New("影策后端尚未就绪")
 	}
 	return payload.Data.Build.Commit, payload.Data.Build.Version, nil
 }

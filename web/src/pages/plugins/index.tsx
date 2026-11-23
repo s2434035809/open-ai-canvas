@@ -11,7 +11,7 @@ import { listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
 import "@/lib/plugins/builtin";
 import { EAGLE_PLUGIN_ID } from "@/lib/plugins/builtin/eagle";
 import { PROMPT_OPTIMIZER_PLUGIN_ID } from "@/lib/plugins/builtin/prompt-optimizer";
-import { DESIGN_STUDIO_PLUGIN_ID } from "@/lib/plugins/builtin/design/design-studio";
+import { DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
 import { RUNNINGHUB_PLUGIN_ID } from "@/lib/plugins/builtin/workflows";
 import { isOfficialApplicationPluginId } from "@/lib/plugins/official-applications";
 import type { PluginManifest, RegisteredPlugin } from "@/lib/plugins/plugin-types";
@@ -24,16 +24,6 @@ import { useUserStore } from "@/stores/use-user-store";
 import { PluginDetailsModal } from "./plugin-documentation-modals";
 import "./plugins.css";
 import { Select } from "@/components/ui/base/select";
-
-/**
- * 无用户级配置项的官方应用：在卡片上直接给「打开」入口。
- *
- * 这类应用后端 canConfigure 为 false，卡片不会渲染「设置」按钮，入口只藏在
- * 设置面板里就等于没有入口；这里按插件 ID 声明宿主内的工作台地址。
- */
-const applicationOpenRoutes: Record<string, string> = {
-    [DESIGN_STUDIO_PLUGIN_ID]: "/plugins/design",
-};
 
 const categoryLabels: Record<string, string> = {
     provider: "模型渠道",
@@ -107,27 +97,47 @@ export default function PluginsPage() {
     const [eagleFolders, setEagleFolders] = useState<EagleFolder[]>([]);
     const [eagleFoldersLoading, setEagleFoldersLoading] = useState(false);
     const [eagleFoldersError, setEagleFoldersError] = useState("");
+    const [savingPluginIds, setSavingPluginIds] = useState<Set<string>>(() => new Set());
+    const backendPluginRequest = useRef(0);
+    const accountRequest = useRef(0);
+    const pendingToggles = useRef(new Set<string>());
 
     useEffect(() => {
         for (const plugin of builtinPlugins) ensurePlugin(plugin.manifest);
     }, [builtinPlugins, ensurePlugin]);
 
     const reloadBackendPlugins = async () => {
+        const request = ++backendPluginRequest.current;
+        const userId = useUserStore.getState().user?.id;
+        const isCurrentRequest = () => request === backendPluginRequest.current && useUserStore.getState().user?.id === userId;
         setBackendPluginsLoading(true);
         try {
             const result = await fetchPlugins();
+            if (!isCurrentRequest()) return;
+            for (const plugin of result.plugins) ensurePlugin(plugin.manifest);
             setBackendPlugins(result.plugins);
             setPluginStates(result.states);
         } catch (error) {
+            if (!isCurrentRequest()) return;
             message.error(error instanceof Error ? error.message : "读取插件中心失败");
             setBackendPlugins([]);
+            setPluginStates({});
         } finally {
-            setBackendPluginsLoading(false);
+            if (isCurrentRequest()) setBackendPluginsLoading(false);
         }
     };
 
     useEffect(() => {
+        accountRequest.current += 1;
+        pendingToggles.current.clear();
+        setSavingPluginIds(new Set());
+        setBackendPlugins([]);
+        setPluginStates({});
         void reloadBackendPlugins();
+        return () => {
+            backendPluginRequest.current += 1;
+            accountRequest.current += 1;
+        };
     }, [user?.id]);
 
     const remotePlugins = useMemo(() => backendPlugins.map(toRegisteredPlugin), [backendPlugins]);
@@ -149,14 +159,16 @@ export default function PluginsPage() {
         setEagleGeneratedFolderId(typeof folderId === "string" ? folderId : "");
     }, [eagle?.config.baseUrl, eagle?.config.autoUploadGenerated, eagle?.config.generatedFolderId]);
 
+    const visiblePlugins = useMemo(
+        () => registeredPlugins.filter((plugin) => user?.role === "admin" || features.systemPluginsVisibleToUsers || backendPluginById.get(plugin.manifest.id)?.management.kind === "application" || isOfficialApplicationPluginId(plugin.manifest.id)),
+        [backendPluginById, features.systemPluginsVisibleToUsers, registeredPlugins, user?.role],
+    );
+
     const filteredPlugins = useMemo(() => {
         const normalizedSearch = search.trim().toLocaleLowerCase();
-        return registeredPlugins.filter((plugin) => {
+        return visiblePlugins.filter((plugin) => {
             const state = pluginStates[plugin.manifest.id];
-            const isApplicationPlugin = backendPluginById.get(plugin.manifest.id)?.management.kind === "application" || isOfficialApplicationPluginId(plugin.manifest.id);
-            if (user?.role !== "admin" && !features.systemPluginsVisibleToUsers && !isApplicationPlugin) return false;
-            const installation = installations.find((item) => item.manifest.id === plugin.manifest.id);
-            const enabled = state?.effectiveEnabled ?? Boolean(installation?.enabled);
+            const enabled = state?.effectiveEnabled === true;
             const manifest = plugin.manifest;
             const contributionKinds = contributionKindsFor(manifest);
             const searchableText = [manifest.name, manifest.description, manifest.author, manifest.id, ...contributionKinds.map((kind) => categoryLabels[kind] || kind)].filter(Boolean).join(" ").toLocaleLowerCase();
@@ -167,7 +179,7 @@ export default function PluginsPage() {
             if (statusFilter === "disabled" && enabled) return false;
             return true;
         });
-    }, [backendPluginById, categoryFilter, features.systemPluginsVisibleToUsers, installations, pluginStates, registeredPlugins, search, statusFilter, trustFilter, user?.role]);
+    }, [categoryFilter, pluginStates, search, statusFilter, trustFilter, visiblePlugins]);
 
     const pluginSections = useMemo(
         () =>
@@ -188,7 +200,6 @@ export default function PluginsPage() {
     };
 
     const categoryCounts = useMemo(() => {
-        const visiblePlugins = registeredPlugins.filter((plugin) => user?.role === "admin" || features.systemPluginsVisibleToUsers || isOfficialApplicationPluginId(plugin.manifest.id));
         const counts: Record<string, number> = { all: visiblePlugins.length, text: 0, image: 0, video: 0, audio: 0, payment: 0, other: 0 };
         for (const plugin of visiblePlugins) {
             for (const section of protocolSectionMeta) {
@@ -197,31 +208,47 @@ export default function PluginsPage() {
             if (pluginMatchesCategory(plugin.manifest, "other")) counts.other += 1;
         }
         return counts;
-    }, [features.systemPluginsVisibleToUsers, registeredPlugins, user?.role]);
+    }, [visiblePlugins]);
 
     const settingsPlugin = settingsPluginId ? registeredPlugins.find((plugin) => plugin.manifest.id === settingsPluginId) : undefined;
-    const settingsInstallation = settingsPlugin ? installations.find((item) => item.manifest.id === settingsPlugin.manifest.id) : undefined;
-    const settingsEnabled = settingsPlugin ? (pluginStates[settingsPlugin.manifest.id]?.effectiveEnabled ?? Boolean(settingsInstallation?.enabled)) : false;
+    const settingsEnabled = settingsPlugin ? pluginStates[settingsPlugin.manifest.id]?.effectiveEnabled === true : false;
     const detailsPlugin = detailsPluginId ? registeredPlugins.find((plugin) => plugin.manifest.id === detailsPluginId) : undefined;
 
     const hasPluginConfiguration = (plugin: RegisteredPlugin) => Boolean(plugin.manifest.configuration?.fields?.length);
     const canConfigurePlugin = (plugin: RegisteredPlugin) => Boolean(pluginStates[plugin.manifest.id]?.canConfigure) && (hasPluginConfiguration(plugin) || plugin.manifest.id === RUNNINGHUB_PLUGIN_ID);
 
-    const isPluginEnabled = (plugin: RegisteredPlugin, installation = installations.find((item) => item.manifest.id === plugin.manifest.id)) => pluginStates[plugin.manifest.id]?.effectiveEnabled ?? Boolean(installation?.enabled);
+    const isPluginEnabled = (plugin: RegisteredPlugin) => pluginStates[plugin.manifest.id]?.effectiveEnabled === true;
 
-    const applicationOpenRoute = (plugin: RegisteredPlugin) => applicationOpenRoutes[plugin.manifest.id];
+    const applicationOpenRoute = (plugin: RegisteredPlugin) => (plugin.manifest.id === DESIGN_STUDIO_PLUGIN_ID ? DESIGN_STUDIO_ROOT_PATH : undefined);
 
     const togglePlugin = async (plugin: RegisteredPlugin, enabled: boolean) => {
+        const pluginId = plugin.manifest.id;
+        if (pendingToggles.current.has(pluginId)) return;
+        const userId = useUserStore.getState().user?.id;
+        const account = accountRequest.current;
+        const isCurrentAccount = () => account === accountRequest.current && useUserStore.getState().user?.id === userId;
+        pendingToggles.current.add(pluginId);
+        setSavingPluginIds(new Set(pendingToggles.current));
         try {
-            const next = await setUserPluginEnabled(plugin.manifest.id, enabled);
-            setEnabled(plugin.manifest.id, enabled);
+            const next = await setUserPluginEnabled(pluginId, enabled);
+            if (!isCurrentAccount()) return;
+            backendPluginRequest.current += 1;
+            setBackendPluginsLoading(false);
+            ensurePlugin(plugin.manifest);
+            setEnabled(pluginId, next.userEnabled);
             setPluginStates({ ...usePluginStore.getState().pluginStates, [next.pluginId]: next });
             if (next.pluginId === RUNNINGHUB_PLUGIN_ID) {
                 setRuntimeStatuses({ ...usePluginStore.getState().runtimeStatuses, [next.pluginId]: next.effectiveEnabled ? "enabled" : "disabled" });
             }
             message.success(`${plugin.manifest.name}${enabled ? "已启用" : "已停用"}`);
         } catch (error) {
+            if (!isCurrentAccount()) return;
             message.error(error instanceof Error ? error.message : "更新插件状态失败");
+        } finally {
+            if (isCurrentAccount()) {
+                pendingToggles.current.delete(pluginId);
+                setSavingPluginIds(new Set(pendingToggles.current));
+            }
         }
     };
 
@@ -365,7 +392,7 @@ export default function PluginsPage() {
                                                     {section.plugins.map((plugin) => {
                                                         const installation = installations.find((item) => item.manifest.id === plugin.manifest.id);
                                                         const remote = backendPluginById.get(plugin.manifest.id);
-                                                        const enabled = isPluginEnabled(plugin, installation);
+                                                        const enabled = isPluginEnabled(plugin);
                                                         const trusted = Boolean(plugin.manifest.trusted);
                                                         const state = pluginStates[plugin.manifest.id];
                                                         const sourceLabel = pluginSourceLabel(plugin, state);
@@ -442,6 +469,7 @@ export default function PluginsPage() {
                                                                     <Switch
                                                                         className="plugin-state-switch"
                                                                         disabled={!state?.canToggle}
+                                                                        loading={savingPluginIds.has(plugin.manifest.id)}
                                                                         checked={enabled}
                                                                         aria-label={`${plugin.manifest.name}，当前${enabled ? "已启用，点击停用" : "已停用，点击启用"}`}
                                                                         title={state?.blockedReason}

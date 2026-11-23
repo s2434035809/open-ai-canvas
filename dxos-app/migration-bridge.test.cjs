@@ -12,9 +12,12 @@ const {
   DATABASE_NAME,
   DEV_LEDGER,
   DEV_FULL_LEDGER,
+  DEV_V84_LEDGER,
   LINEAGE_FILE_NAME,
   MAIN_LEDGER,
   MAIN_V173_LEDGER,
+  MAIN_V82_LEDGER,
+  checkMainMigrationLedger,
   readLedger,
   reconcileMainMigrationLedger,
   resolveSourceLineage,
@@ -64,6 +67,33 @@ function digest(filePath) {
 function businessMarker(dbPath) {
   return sqlite(dbPath, 'SELECT value FROM business_marker WHERE id=1;').trim()
 }
+
+test('main 更新预检只读检查可转换账本，不备份或迁移', (t) => {
+  for (const ledger of [DEV_LEDGER, DEV_FULL_LEDGER, DEV_V84_LEDGER, MAIN_V173_LEDGER]) {
+    const { dataDir, dbPath } = createDatabase(t, ledger)
+    const before = digest(dbPath)
+    const result = checkMainMigrationLedger(dataDir)
+    assert.equal(result.status, ledger === MAIN_V173_LEDGER ? 'noop' : 'migration_required')
+    assert.equal(digest(dbPath), before)
+    assert.deepEqual(readLedger(dbPath), ledger)
+    assert.equal(fs.existsSync(path.join(dataDir, 'backups')), false)
+  }
+})
+
+test('main 更新预检拒绝校验和未知的 dev v84 账本且保持数据库不变', (t) => {
+  const ledger = [...DEV_FULL_LEDGER,
+    { version: 82, name: 'payment_order_charge_method', checksum: 'tail-82' },
+    { version: 83, name: 'ark_portrait_assets', checksum: 'tail-83' },
+    { version: 84, name: 'token_cache_write_price', checksum: 'tail-84' },
+  ]
+  const { dataDir, dbPath } = createDatabase(t, ledger)
+  const before = digest(dbPath)
+  assert.throws(() => checkMainMigrationLedger(dataDir), /拒绝启动/)
+  assert.equal(digest(dbPath), before)
+  assert.deepEqual(readLedger(dbPath), ledger)
+  assert.equal(businessMarker(dbPath), 'must-survive')
+  assert.equal(fs.existsSync(path.join(dataDir, 'backups')), false)
+})
 
 test('精确保留 dev v60-v73 账本时迁移到纯上游 main', (t) => {
   const { dataDir, dbPath } = createDatabase(t, DEV_LEDGER, {
@@ -170,6 +200,37 @@ test('main 包把完整 dev v60-v81 账本对齐到 main v60-v79', (t) => {
   assert.ok(result.backupPath.startsWith(path.join(dataDir, 'backups') + path.sep))
   assert.deepEqual(readLedger(result.backupPath), DEV_FULL_LEDGER)
   assert.equal(businessMarker(result.backupPath), 'must-survive')
+})
+
+test('main 精确转换 dev v84，保留业务数据、旧账本和备份并支持重复运行', (t) => {
+  const prefix = { version: 59, name: 'marker_59', checksum: 'marker-checksum' }
+  const { dataDir, dbPath } = createDatabase(t, DEV_V84_LEDGER, { prefixRows: [prefix] })
+  const result = reconcileMainMigrationLedger(dataDir, { lineage: 'main' })
+  assert.equal(result.status, 'migrated')
+  assert.deepEqual(readLedger(dbPath), MAIN_V82_LEDGER)
+  assert.deepEqual(readLedger(result.backupPath), DEV_V84_LEDGER)
+  assert.equal(businessMarker(dbPath), 'must-survive')
+  assert.equal(businessMarker(result.backupPath), 'must-survive')
+  assert.equal(sqlite(dbPath, 'SELECT name FROM schema_migrations WHERE version=59;').trim(), prefix.name)
+  assert.equal(fs.statSync(result.backupPath).mode & 0o777, 0o600)
+  const before = digest(dbPath)
+  assert.equal(reconcileMainMigrationLedger(dataDir, { lineage: 'main' }).status, 'noop')
+  assert.equal(digest(dbPath), before)
+})
+
+test('dev v84 缺失、额外版本或错误校验和均拒绝且不改库', (t) => {
+  const invalid = [
+    DEV_V84_LEDGER.filter((row) => row.version !== 83),
+    [...DEV_V84_LEDGER, { version: 85, name: 'unknown', checksum: 'unknown' }],
+    DEV_V84_LEDGER.map((row) => row.version === 84 ? { ...row, checksum: 'wrong' } : row),
+  ]
+  for (const ledger of invalid) {
+    const { dataDir, dbPath } = createDatabase(t, ledger)
+    const before = digest(dbPath)
+    assert.throws(() => reconcileMainMigrationLedger(dataDir, { lineage: 'main' }), /拒绝启动/)
+    assert.equal(digest(dbPath), before)
+    assert.equal(fs.existsSync(path.join(dataDir, 'backups')), false)
+  }
 })
 
 test('dev 包对完整 dev v60-v81 账本只读放行且不改库', (t) => {

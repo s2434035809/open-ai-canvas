@@ -14,7 +14,15 @@
         "jsx": "react-jsx",
         "incremental": true,
         "paths": {
-            "@/*": ["./src/*"]
+            "@/*": ["./src/*"],
+            "tldraw": ["./node_modules/tldraw/dist-cjs/index.d.ts"],
+            "@tldraw/editor": ["./node_modules/@tldraw/editor/dist-cjs/index.d.ts"],
+            "@tldraw/state": ["./node_modules/@tldraw/state/dist-cjs/index.d.ts"],
+            "@tldraw/state-react": ["./node_modules/@tldraw/state-react/dist-cjs/index.d.ts"],
+            "@tldraw/store": ["./node_modules/@tldraw/store/dist-cjs/index.d.ts"],
+            "@tldraw/tlschema": ["./node_modules/@tldraw/tlschema/dist-cjs/index.d.ts"],
+            "@tldraw/utils": ["./node_modules/@tldraw/utils/dist-cjs/index.d.ts"],
+            "@tldraw/validate": ["./node_modules/@tldraw/validate/dist-cjs/index.d.ts"]
         }
     },
     "include": ["vite.config.ts", "src/**/*.ts", "src/**/*.tsx"],

@@ -35,8 +35,8 @@ func TestApplicationPluginUsesUserStateUnderPlatformAvailability(t *testing.T) {
 		t.Fatal("retired manual editor is still offered as an application")
 	}
 	design, exists := states[PluginDesignStudio]
-	if !exists || !design.PlatformAvailable || !design.EffectiveEnabled || !design.CanToggle {
-		t.Fatalf("dev design studio is unavailable: %#v", design)
+	if !exists || design.PlatformAvailable || design.EffectiveEnabled || design.CanToggle {
+		t.Fatalf("uninstalled design studio is available: %#v", design)
 	}
 	initial := states[WorkflowPluginRunningHub]
 	if !initial.PlatformAvailable || initial.UserEnabled || initial.EffectiveEnabled || !initial.CanToggle {
@@ -75,6 +75,22 @@ func TestUploadedManifestCannotClaimUserActivationScope(t *testing.T) {
 	policy := pluginManagement(PluginPromptOptimizer, PluginOriginUploaded)
 	if policy.Origin != PluginOriginUploaded || policy.ActivationScope != PluginScopeSystem || policy.ConfigurationScope != PluginConfigurationSystem {
 		t.Fatalf("uploaded plugin policy = %#v", policy)
+	}
+}
+
+func TestOnlyDesignStudioKeepsCreativeApplicationPolicy(t *testing.T) {
+	design := pluginManagement(PluginDesignStudio, PluginOriginUploaded)
+	if design.Origin != PluginOriginUploaded || design.Kind != PluginKindApplication || design.ActivationScope != PluginScopeUser || design.ConfigurationScope != PluginConfigurationNone {
+		t.Fatalf("uploaded design studio policy = %#v", design)
+	}
+	for _, id := range retiredCreativeApplicationTestIDs {
+		if _, exists := officialApplicationPolicies[id]; exists {
+			t.Errorf("retired application %s retains its official policy", id)
+		}
+		policy := pluginManagement(id, PluginOriginUploaded)
+		if policy.Kind != PluginKindProtocol || policy.ActivationScope != PluginScopeSystem {
+			t.Errorf("retired application %s retains a user policy: %#v", id, policy)
+		}
 	}
 }
 

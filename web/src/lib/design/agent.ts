@@ -12,7 +12,7 @@
  * `ds-<文档ID>` 派生一张"身份壳画布"，由后端惰性创建并只用于身份校验。
  */
 
-import { cancelAgentRun, createAgentRun, subscribeAgentEvents, type AgentRun, type CreateAgentRunInput } from "@/services/api/agent";
+import { cancelAgentRun, createAgentRun, subscribeAgentEvents, type AgentApproval, type AgentCreationAttachment, type AgentCreationContextEntry, type AgentRun, type CreateAgentRunInput } from "@/services/api/agent";
 import { logicalModelIDForConfig, modelOptionName, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 import type { DesignPage } from "./contracts";
@@ -25,7 +25,7 @@ export function designShellCanvasId(documentId: string): string {
 }
 
 /** 单次运行上限：设计稿只读文档 + 看图，正常用量远低于这个数。 */
-const DESIGN_AGENT_MAX_CREDITS = 200;
+export const DESIGN_AGENT_MAX_CREDITS = 200;
 /** 每轮交给 Agent 的图片上限：再多会让一轮里的看图次数和耗时都失控。 */
 export const DESIGN_AGENT_MAX_IMAGES = 8;
 
@@ -55,9 +55,17 @@ export type DesignLayoutOption = {
     elements: DesignLayoutElement[];
 };
 
-export type DesignAgentEvent = { kind: "assistant"; text: string } | { kind: "reasoning"; text: string } | { kind: "tool"; toolName: string; label: string; ok: boolean } | { kind: "status"; status: AgentRun["status"] };
+export type DesignAgentEvent =
+    | { kind: "assistant"; text: string }
+    | { kind: "reasoning"; text: string }
+    | { kind: "tool"; toolName: string; label: string; ok: boolean; status: "started" | "completed" | "failed" }
+    | { kind: "approval"; approval: AgentApproval }
+    | { kind: "status"; status: AgentRun["status"] };
 
 export type DesignAgentRunResult = {
+    runId: string;
+    sessionId?: string;
+    approval?: AgentApproval;
     layoutOptions: DesignLayoutOption[];
     summary: string;
     reasoning: string;
@@ -93,9 +101,7 @@ export function buildDesignAgentPrompt(input: { instruction: string; page: Desig
         "",
         "步骤：",
         `1. 调用 design_read_document（pageId=${page.id}）读取本页元素，确认下面每个 ID 都还在。`,
-        images.length > 0
-            ? "2. 需要判断画面内容、构图、色彩或画面内文字时，对每张图调用 design_inspect_image。画面是判断依据，不要凭文件名猜。"
-            : "2. 本页没有图片，直接基于文本与留白做版式。",
+        images.length > 0 ? "2. 需要判断画面内容、构图、色彩或画面内文字时，对每张图调用 design_inspect_image。画面是判断依据，不要凭文件名猜。" : "2. 本页没有图片，直接基于文本与留白做版式。",
         "3. 用一次 design_propose_layouts 提交 2-4 个方案：每个方案 = 名字（12 字内、彼此可区分）+ 一句理由（40 字内）+ elements。",
         "   elements 里可以移动/缩放本页既有元素（坐标为页面像素，必须落在页面边界内），也可以 kind=text 新增文本（role 取 title/caption/label，text 60 字内，给出完整 x/y/width/height 与 fontSize）。",
         "   以主标题为视觉锚点组织版面：标题层级、图文关系、留白比重是方案之间要拉开差距的地方。",
@@ -165,6 +171,11 @@ export type DesignAgentRunOptions = {
     config: AiConfig;
     model: string;
     prompt: string;
+    /** Optional creation-session context forwarded when the canvas surface is used from a design document. */
+    sessionId?: string;
+    attachments?: AgentCreationAttachment[];
+    creationContext?: AgentCreationContextEntry[];
+    pinnedSkillIds?: string[];
     onProgress?: (stage: string) => void;
     onEvent?: (event: DesignAgentEvent) => void;
     signal?: AbortSignal;
@@ -180,8 +191,13 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
         throw new Error("内置 Agent 只能使用影策后端受管的文本模型，请先在设置里选择一个平台模型");
     }
     const request: CreateAgentRunInput = {
+        surface: "canvas",
         canvasId: designShellCanvasId(options.documentId),
         prompt: options.prompt,
+        ...(options.sessionId ? { sessionId: options.sessionId } : {}),
+        ...(options.attachments?.length ? { attachments: options.attachments, attachmentMode: "append" as const } : {}),
+        ...(options.creationContext?.length ? { creationContext: options.creationContext } : {}),
+        ...(options.pinnedSkillIds?.length ? { pinnedSkillIds: options.pinnedSkillIds } : {}),
         reasoningMode: "off",
         // 设计稿不是画布：不声明画布上下文，运行里就不会注册画布工具。
         contextScope: [],
@@ -193,10 +209,12 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
 
     const created = await createAgentRun(request);
     const runId = created.run.id;
+    const sessionId = created.run.sessionId;
     const layoutOptions: DesignLayoutOption[] = [];
     let summary = "";
     let reasoning = "";
     let failureMessage = "";
+    let approval = created.run.approval;
     let status: AgentRun["status"] = created.run.status;
 
     const report = (stage?: string) => options.onProgress?.(stage ?? "");
@@ -213,12 +231,25 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
         const finish = () => {
             if (settled) return;
             settled = true;
+            options.signal?.removeEventListener("abort", abort);
             unsubscribe();
             resolve();
         };
         const abort = () => {
-            void cancelDesignAgentRun(runId);
-            finish();
+            void (async () => {
+                try {
+                    await cancelDesignAgentRun(runId);
+                    if (settled) return;
+                    status = "cancelled";
+                    options.onEvent?.({ kind: "status", status });
+                } catch (cause) {
+                    if (settled) return;
+                    status = "failed";
+                    failureMessage = `停止失败：${cause instanceof Error ? cause.message : "后端取消请求失败"}`;
+                    options.onEvent?.({ kind: "status", status });
+                }
+                finish();
+            })();
         };
         unsubscribe = subscribeAgentEvents(
             runId,
@@ -252,12 +283,14 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
                         reasoning = emitText(reasoning, text, "reasoning");
                         break;
                     }
+                    case "tool_started":
                     case "tool_completed":
                     case "tool_failed": {
                         const toolName = typeof event.payload?.toolName === "string" ? event.payload.toolName : "";
                         const stage = DESIGN_AGENT_TOOL_STAGES[toolName];
-                        if (stage) report(stage);
-                        options.onEvent?.({ kind: "tool", toolName, label: stage ?? toolName, ok: event.type === "tool_completed" });
+                        const toolStatus = event.type === "tool_started" ? "started" : event.type === "tool_failed" ? "failed" : "completed";
+                        if (stage && toolStatus !== "started") report(stage);
+                        options.onEvent?.({ kind: "tool", toolName, label: stage ?? toolName, ok: toolStatus !== "failed", status: toolStatus });
                         break;
                     }
                     case "run_failed": {
@@ -271,9 +304,22 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
                             status = next;
                             options.onEvent?.({ kind: "status", status });
                         }
+                        if (event.payload?.approval && typeof event.payload.approval === "object") {
+                            approval = event.payload.approval as AgentApproval;
+                            options.onEvent?.({ kind: "approval", approval });
+                        }
                         const message = typeof event.payload?.failureMessage === "string" ? event.payload.failureMessage.trim() : "";
                         if (message) failureMessage = message;
                         if (TERMINAL_STATUSES.has(status)) finish();
+                        break;
+                    }
+                    case "approval_required":
+                    case "approval_requested": {
+                        const candidate = event.payload?.approval;
+                        if (candidate && typeof candidate === "object") {
+                            approval = candidate as AgentApproval;
+                            options.onEvent?.({ kind: "approval", approval });
+                        }
                         break;
                     }
                     default:
@@ -283,6 +329,8 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
             {
                 onError: (error) => {
                     if (!failureMessage) failureMessage = error instanceof Error ? error.message : "Agent 事件流中断";
+                    status = "failed";
+                    options.onEvent?.({ kind: "status", status });
                     finish();
                 },
             },
@@ -292,6 +340,7 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
             abort();
             return;
         }
+        if (approval) options.onEvent?.({ kind: "approval", approval });
         if (TERMINAL_STATUSES.has(created.run.status)) {
             if (created.run.failureMessage) failureMessage = created.run.failureMessage;
             finish();
@@ -300,13 +349,10 @@ export async function runDesignAgent(options: DesignAgentRunOptions): Promise<De
 
     if (status === "failed" && !failureMessage) failureMessage = "Agent 运行失败";
     if (status === "cancelled") failureMessage = "";
-    return { layoutOptions, summary, reasoning, status, failureMessage };
+    return { runId, sessionId, approval, layoutOptions, summary, reasoning, status, failureMessage };
 }
 
-async function cancelDesignAgentRun(runId: string) {
-    try {
-        await cancelAgentRun(runId);
-    } catch {
-        // 忽略：运行可能已经结束，或者后端不可达。
-    }
+export async function cancelDesignAgentRun(runId: string) {
+    const result = await cancelAgentRun(runId);
+    if (!result.accepted) throw new Error("后端未接受停止请求");
 }

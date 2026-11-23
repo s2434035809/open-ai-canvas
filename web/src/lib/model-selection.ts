@@ -44,7 +44,10 @@ export type ModelReferenceLimits = {
  * 或 1 张参考图片，两者不能同时使用。
  */
 export function audioReferenceCapacity(config: AiConfig, model: string) {
-    return audioProtocol(config, model) === "doubao-streaming-tts" ? 3 : 0;
+    const protocol = audioProtocol(config, model);
+    if (protocol === "doubao-streaming-tts") return 3;
+    if (protocol === "elevenlabs-sts") return 1;
+    return 0;
 }
 
 export function isDoubaoAudioModel(config: AiConfig, model: string) {

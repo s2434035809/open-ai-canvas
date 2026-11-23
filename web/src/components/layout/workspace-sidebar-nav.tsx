@@ -1,5 +1,18 @@
 import { Popover } from "antd";
-import { ChevronDown, ChevronRight, CircleUserRound, History as HistoryIcon, Image as ImageIcon, Infinity as InfinityIcon, Palette, PanelLeftClose, PanelLeftOpen, Plus, ShoppingBag, Video } from "lucide-react";
+import {
+    ChevronDown,
+    ChevronRight,
+    CircleUserRound,
+    History as HistoryIcon,
+    Image as ImageIcon,
+    Infinity as InfinityIcon,
+    Palette,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Plus,
+    ShoppingBag,
+    Video,
+} from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -14,7 +27,7 @@ import { Kbd } from "@/components/ui/base/kbd";
 import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-tools";
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { aceternityMotion } from "@/lib/aceternity-motion";
-import { DESIGN_STUDIO_PLUGIN_ID } from "@/lib/plugins/builtin/design/design-studio";
+import { DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
@@ -79,9 +92,7 @@ function buildNav(features: FeatureAvailability, isAdmin: boolean, designEnabled
                 ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImageIcon, to: "/toolbox/image" }] : []),
                 ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Video, to: "/toolbox/video" }] : []),
                 ...(canUseSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
-                // 设计工作台是宿主内置的全屏工作台：启用后在侧栏常驻入口，
-                // 否则只能从插件中心卡片绕进去，用户会以为功能不存在。
-                ...(designEnabled ? [{ id: "design", title: t("nav.sidebar.design"), icon: Palette, to: "/plugins/design" }] : []),
+                ...(designEnabled ? [{ id: "design", title: t("nav.sidebar.design"), icon: Palette, to: DESIGN_STUDIO_ROOT_PATH }] : []),
                 ...(features.pluginCenterEnabled || isAdmin ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
                 ...(features.taskCenterEnabled ? [{ id: "tasks", title: t("nav.sidebar.history"), icon: HistoryIcon, to: "/tasks" }] : []),
             ],
@@ -148,7 +159,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
     const { t } = useTranslation();
     if (collapsed) {
         return (
-            <div className="app-workspace-sidebar-brand-row relative shrink-0 flex items-center justify-center px-3 pt-3">
+            <div className="app-workspace-sidebar-brand-row is-collapsed relative shrink-0 flex items-center justify-center px-3 pt-3">
                 <Link to="/" state={{ creationHome: true }} onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.brandHome", { brand: appearance.brandName })}>
                     <BrandLogoFrame
                         className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
@@ -157,6 +168,9 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                         fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
                     />
                 </Link>
+                <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
+                    <PanelLeftOpen aria-hidden />
+                </button>
             </div>
         );
     }
@@ -183,11 +197,11 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
             <button
                 type="button"
                 className="product-icon-button app-workspace-brand-toggle"
-                aria-label={t(collapsed ? "shell.expandSidebarMenu" : "shell.collapseSidebar")}
-                title={t(collapsed ? "shell.expandSidebarMenu" : "shell.collapseSidebar")}
-                onClick={collapsed ? onExpand : onCollapse}
+                aria-label={t("shell.collapseSidebar")}
+                title={t("shell.collapseSidebar")}
+                onClick={onCollapse}
             >
-                {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+                <PanelLeftClose aria-hidden />
             </button>
         </div>
     );
@@ -363,7 +377,7 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, onLogout, collaps
 // 是独立工作台，高亮要落到它自己的入口而不是「插件」。
 export function workspaceNavActiveId(pathname: string, section?: string | null) {
     const segments = pathname.split("/").filter(Boolean);
-    if (pathname.startsWith("/plugins/design")) return "design";
+    if (isDesignStudioPath(pathname)) return "design";
     if (segments[0] === "toolbox" && segments[1]) return `toolbox-${segments[1]}`;
     const slug = segments[0] || "home";
     if (slug === "create" || slug === "c") return "home";
@@ -375,12 +389,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const [searchParams] = useSearchParams();
     const features = useUserStore((state) => state.features);
     const user = useUserStore((state) => state.user);
-    // 设计工作台入口跟随插件启停：后端状态优先，本地安装记录兜底。
-    const designEnabled = usePluginStore((state) => {
-        const serverState = state.pluginStates[DESIGN_STUDIO_PLUGIN_ID];
-        if (serverState) return serverState.effectiveEnabled;
-        return Boolean(state.installations.find((item) => item.manifest.id === DESIGN_STUDIO_PLUGIN_ID)?.enabled);
-    });
+    const designEnabled = usePluginStore((state) => state.pluginStates[DESIGN_STUDIO_PLUGIN_ID]?.effectiveEnabled === true);
     const { handleLogout } = useWorkspaceLogout();
     const { t, i18n } = useTranslation();
     const canUseSkills = useSkillLibraryAccess();

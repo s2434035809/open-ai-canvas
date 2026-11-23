@@ -1,0 +1,1424 @@
+/* ============================================================================
+   MONA Studio Pro — Unified Pure Obsidian Shell & Global Studio Views
+   ============================================================================ */
+
+.design-studio-shell {
+    --user-page-bg: #0a0a0c;
+    --user-surface: #111114;
+    --user-surface-raised: #141417;
+    --user-surface-hover: #1b1b20;
+    --user-surface-muted: #17171b;
+    --user-border: rgba(255, 255, 255, 0.08);
+    --user-border-strong: rgba(255, 255, 255, 0.14);
+    --user-ink: #f5f5f7;
+    --user-ink-muted: #a1a1aa;
+    --user-ink-soft: #6e6e77;
+    --control-selected-bg: rgba(37, 99, 235, 0.16);
+    --control-selected-fg: #60a5fa;
+    --control-selected-border: rgba(59, 130, 246, 0.42);
+    --ring: #3b82f6;
+    --media-surface: #0d0d10;
+    --user-accent: #60a5fa;
+    --r-md: 8px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+
+    display: flex;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #0a0a0c;
+    color: #f5f5f7;
+    color-scheme: dark;
+}
+
+/* ==================== UNIFIED PURE-BLACK LEFT RAIL ==================== */
+.mona-rail {
+    display: flex;
+    height: 100%;
+    max-height: 100dvh;
+    min-height: 0;
+    width: 220px;
+    min-width: 220px;
+    flex: none;
+    flex-direction: column;
+    overflow: hidden;
+    background: #000000;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    transition:
+        width 180ms ease,
+        min-width 180ms ease;
+}
+
+.is-rail-compact .mona-rail {
+    width: 54px;
+    min-width: 54px;
+}
+
+.mona-rail-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 48px;
+    flex: none;
+    padding: 0 10px;
+}
+
+.is-rail-compact .mona-rail-header {
+    justify-content: center;
+    padding: 0;
+}
+
+.mona-rail-collapse {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    place-items: center;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #a1a1aa;
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
+}
+
+.mona-rail-collapse:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+/* Exact MONA subtle dark top-left switcher with crisp white rounded-square badge */
+.mona-module-trigger {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #f5f5f7;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 120ms ease;
+}
+
+.mona-module-trigger:hover,
+.mona-module-trigger[data-pressed] {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.mona-module-trigger-badge {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    flex: none;
+    place-items: center;
+    border-radius: 6px;
+    background: #f5f5f7;
+    color: #09090b;
+}
+
+.mona-module-trigger-label {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.mona-module-trigger-chevron {
+    flex: none;
+    color: #71717a;
+}
+
+/* MONA Floating Module Switcher Dropdown */
+.mona-module-popover {
+    z-index: 1200;
+    width: 224px;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    background: rgba(20, 20, 24, 0.96);
+    backdrop-filter: blur(18px);
+    color: #f5f5f7;
+    box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.mona-popover-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px 7px;
+    color: #71717a;
+    font-size: 11px;
+}
+
+.mona-popover-title kbd {
+    font-family: inherit;
+    color: #71717a;
+}
+
+.mona-module-option {
+    display: grid;
+    grid-template-columns: 24px 1fr 16px;
+    align-items: center;
+    gap: 9px;
+    min-height: 36px;
+    padding: 4px 8px;
+    border-radius: 9px;
+    color: #e4e4e7;
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+}
+
+.mona-module-option[data-hovered],
+.mona-module-option[data-focused],
+.mona-module-option[data-selected] {
+    background: rgba(255, 255, 255, 0.09);
+    color: #ffffff;
+}
+
+.mona-module-badge {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border-radius: 6px;
+    background: #f4f4f5;
+    color: #09090b;
+}
+
+.mona-module-option-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mona-module-check {
+    color: #e4e4e7;
+}
+
+/* Global Studio Nav (首页 / 作品展示 / 参考 / 资产 / 项目总览) */
+.mona-global-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px 10px;
+    flex: none;
+}
+
+.is-rail-compact .mona-global-nav {
+    align-items: center;
+    padding: 8px 6px;
+}
+
+.mona-global-nav button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #d4d4d8;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
+}
+
+.is-rail-compact .mona-global-nav button {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+}
+
+.mona-global-nav button svg {
+    flex: none;
+    color: #a1a1aa;
+}
+
+.mona-global-nav button:hover,
+.mona-global-nav button.is-active {
+    background: #1b1b1f;
+    color: #ffffff;
+}
+
+.mona-global-nav button.is-active svg,
+.mona-global-nav button:hover svg {
+    color: #ffffff;
+}
+
+/* Module-specific Creation + Recent Projects Portal Slot */
+.mona-rail-module-slot {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1 1 0%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 8px 10px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    scrollbar-width: thin;
+}
+
+.is-rail-compact .mona-rail-module-slot {
+    display: none;
+}
+
+.mona-rail-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    flex: none;
+}
+
+.is-rail-compact .mona-rail-footer {
+    align-items: center;
+    padding: 8px 6px;
+}
+
+.mona-rail-tool {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 12.5px;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
+}
+
+.mona-rail-tool.is-icon-only {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+}
+
+.mona-rail-tool:hover {
+    background: #17171b;
+    color: #ffffff;
+}
+
+.mona-rail-tool b {
+    margin-left: auto;
+    border-radius: 999px;
+    padding: 1px 7px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+/* ==================== MAIN WORKSPACE & FULL-BLEED OVERLAY ==================== */
+.design-studio-main {
+    position: relative;
+    display: flex;
+    height: 100%;
+    max-height: 100dvh;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+    background: #0a0a0c;
+}
+
+.design-studio-content {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+}
+
+.design-studio-content > * {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+}
+
+/* Full-bleed overlay so Global Views completely replace the stage without unmounting module state */
+.mona-global-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #0a0a0c;
+}
+
+/* Fallback StudioSideRail when mounted standalone in tests */
+.design-studio-side-rail {
+    display: flex;
+    width: 220px;
+    flex: none;
+    flex-direction: column;
+    background: #000000;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.design-studio-side-rail.is-collapsed {
+    width: 54px;
+}
+
+.design-studio-side-rail-header {
+    display: flex;
+    height: 48px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.design-studio-side-rail-content {
+    flex: 1;
+    overflow: auto;
+}
+
+/* ==================== GLOBAL STUDIO PAGES (HOME / SHOW / REF / ASSETS / PROJECTS) ==================== */
+.mona-global-page {
+    min-width: 0;
+    height: 100%;
+    overflow-y: auto;
+    padding: 28px clamp(24px, 4.5vw, 72px) 64px;
+    background: radial-gradient(820px 420px at 50% -10%, rgba(37, 99, 235, 0.09), transparent 68%), #0a0a0c;
+    color: #f5f5f7;
+}
+
+.mona-global-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    max-width: 1360px;
+    margin: 0 auto 24px;
+}
+
+.mona-global-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mona-global-header h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+}
+
+.mona-global-header p {
+    margin: 0;
+    color: #a1a1aa;
+    font-size: 13.5px;
+}
+
+.mona-back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.mona-back-button:hover {
+    color: #ffffff;
+}
+
+.mona-light-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #09090b;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 120ms ease;
+}
+
+.mona-light-button:hover {
+    opacity: 0.92;
+}
+
+.mona-tabs,
+.mona-filter-row,
+.mona-ref-filter,
+.mona-project-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 1360px;
+    margin: 0 auto 18px;
+}
+
+.mona-tabs {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 20px;
+}
+
+.mona-tabs button {
+    border: 0;
+    padding: 9px 2px;
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+}
+
+.mona-tabs button.is-active {
+    color: #ffffff;
+    border-bottom-color: #ffffff;
+}
+
+.mona-filter-row,
+.mona-project-toolbar {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.mona-filter-row > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.mona-filter-row button,
+.mona-ref-filter button {
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 13px;
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
+}
+
+.mona-filter-row button:hover,
+.mona-ref-filter button:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.mona-filter-row button.is-active,
+.mona-ref-filter button.is-active {
+    background: #232329;
+    color: #ffffff;
+    font-weight: 500;
+}
+
+.mona-search,
+.mona-reference-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    background: rgba(20, 20, 24, 0.92);
+    color: #71717a;
+}
+
+.mona-search {
+    height: 36px;
+    padding: 0 13px;
+}
+
+.mona-search input,
+.mona-reference-search input {
+    min-width: 170px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #f5f5f7;
+    font-size: 13px;
+}
+
+/* Reference Discovery Page (20_page_home_ref.png 1:1) */
+.mona-ref-hero {
+    max-width: 720px;
+    margin: 4px auto 26px;
+    text-align: center;
+}
+
+.mona-ref-hero h1 {
+    margin: 8px 0 6px;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.mona-ref-hero p {
+    margin: 0;
+    color: #a1a1aa;
+    font-size: 13px;
+}
+
+.mona-reference-search {
+    max-width: 640px;
+    height: 46px;
+    margin: 22px auto 0;
+    padding: 5px 6px 5px 18px;
+}
+
+.mona-reference-search input {
+    flex: 1;
+    font-size: 14px;
+}
+
+.mona-reference-search button {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #09090b;
+    cursor: pointer;
+}
+
+.mona-pin-grid {
+    columns: 5 220px;
+    column-gap: 12px;
+    max-width: 1360px;
+    margin: 0 auto;
+}
+
+.mona-pin-card {
+    position: relative;
+    break-inside: avoid;
+    margin-bottom: 12px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #141418;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.mona-pin-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 150px;
+    object-fit: cover;
+}
+
+.mona-pin-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 12px;
+    background: linear-gradient(180deg, transparent 42%, rgba(0, 0, 0, 0.86) 100%);
+    opacity: 0;
+    transition: opacity 150ms ease;
+}
+
+.mona-pin-card:hover .mona-pin-overlay {
+    opacity: 1;
+}
+
+.mona-pin-overlay strong {
+    font-size: 12px;
+    line-height: 1.35;
+    color: #ffffff;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.mona-pin-overlay div {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.mona-pin-overlay button {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 5px 10px;
+    background: rgba(16, 16, 20, 0.72);
+    backdrop-filter: blur(8px);
+    color: #ffffff;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+.mona-pin-overlay button:last-child {
+    border-color: transparent;
+    background: #ffffff;
+    color: #09090b;
+    font-weight: 600;
+}
+
+.mona-load-more {
+    display: block;
+    margin: 24px auto 0;
+    padding: 9px 22px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: #16161a;
+    color: #f5f5f7;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.mona-load-more:hover {
+    background: #222228;
+}
+
+/* Showcase & Projects Grid */
+.mona-showcase-grid,
+.mona-project-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 1360px;
+    margin: 0 auto;
+}
+
+.mona-showcase-card,
+.mona-project-card {
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    background: #111114;
+    color: #f5f5f7;
+    text-align: left;
+    transition:
+        border-color 140ms ease,
+        transform 140ms ease;
+}
+
+.mona-showcase-card:hover,
+.mona-project-card:hover {
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.mona-showcase-card {
+    padding: 0;
+    cursor: pointer;
+}
+
+.mona-showcase-cover,
+.mona-project-cover {
+    position: relative;
+    display: flex;
+    aspect-ratio: 16 / 9;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: linear-gradient(145deg, #17171d, #0f0f13) center/cover;
+    color: #e4e4e7;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.mona-project-cover > .cached-resource-image-shell,
+.mona-project-cover > img,
+.mona-project-cover > video,
+.mona-project-cover .mona-asset-cover-media {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.mona-project-cover .cached-resource-image-shell > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.mona-project-open {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mona-showcase-card strong,
+.mona-project-card strong {
+    display: block;
+    padding: 11px 13px 0;
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.mona-showcase-card small,
+.mona-project-card small {
+    display: block;
+    padding: 4px 13px 12px;
+    color: #71717a;
+    font-size: 12px;
+}
+
+.mona-project-actions,
+.mona-asset-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 12px 12px;
+}
+
+.mona-project-actions button,
+.mona-asset-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 7px;
+    background: #18181d;
+    color: #d4d4d8;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+.mona-project-actions button:hover,
+.mona-asset-actions button:hover {
+    background: #23232a;
+    color: #ffffff;
+}
+
+/* Starfield Home Hero (18_page_home.png 1:1) */
+.mona-home-view {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+    overflow-y: auto;
+    padding: 64px 32px 56px;
+    background: radial-gradient(900px 480px at 50% 28%, rgba(37, 99, 235, 0.12), transparent 65%), #050507;
+}
+
+.mona-starfield {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.72;
+    background-image:
+        radial-gradient(1px 1px at 14% 22%, #ffffff 100%, transparent), radial-gradient(1.5px 1.5px at 34% 68%, rgba(255, 255, 255, 0.9) 100%, transparent), radial-gradient(1px 1px at 66% 18%, #93c5fd 100%, transparent),
+        radial-gradient(1.5px 1.5px at 82% 54%, rgba(255, 255, 255, 0.85) 100%, transparent), radial-gradient(1px 1px at 48% 86%, #ffffff 100%, transparent), radial-gradient(1px 1px at 22% 84%, #bfdbfe 100%, transparent),
+        radial-gradient(1px 1px at 90% 24%, #ffffff 100%, transparent);
+    background-size:
+        260px 260px,
+        340px 340px,
+        290px 290px,
+        410px 410px,
+        220px 220px,
+        380px 380px,
+        310px 310px;
+}
+
+.mona-home-content {
+    position: relative;
+    z-index: 1;
+    width: min(880px, 100%);
+    text-align: center;
+}
+
+.mona-eyebrow {
+    color: #60a5fa;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+}
+
+.mona-home-copy h1 {
+    margin: 14px 0 10px;
+    font-size: clamp(40px, 5vw, 62px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    color: #ffffff;
+}
+
+.mona-home-copy p {
+    margin: 0;
+    color: #a1a1aa;
+    font-size: 15.5px;
+}
+
+.mona-idea-input {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 680px;
+    margin: 34px auto 0;
+    padding: 16px 16px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 18px;
+    background: rgba(16, 16, 20, 0.92);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+    text-align: left;
+}
+
+.mona-idea-input textarea {
+    width: 100%;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: transparent;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 14.5px;
+    line-height: 1.5;
+}
+
+.mona-idea-input textarea::placeholder {
+    color: #71717a;
+}
+
+.mona-idea-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.mona-idea-attach {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    color: #d4d4d8;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.mona-idea-attach:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.mona-idea-submit {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #09090b;
+    cursor: pointer;
+    transition:
+        transform 120ms ease,
+        opacity 120ms ease;
+}
+
+.mona-idea-submit:hover {
+    transform: scale(1.04);
+}
+
+.mona-workshop-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 44px;
+}
+
+.mona-workshop-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    background: rgba(18, 18, 22, 0.88);
+    color: #f5f5f7;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 140ms ease,
+        background 140ms ease;
+}
+
+.mona-workshop-card:hover {
+    border-color: rgba(59, 130, 246, 0.45);
+    background: rgba(24, 24, 30, 0.96);
+}
+
+.mona-workshop-icon {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    place-items: center;
+    border-radius: 8px;
+    background: rgba(37, 99, 235, 0.16);
+    color: #60a5fa;
+}
+
+.mona-workshop-card span:nth-child(2) {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-width: 0;
+}
+
+.mona-workshop-card strong {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.mona-workshop-card small {
+    color: #71717a;
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mona-empty-panel,
+.mona-loading {
+    display: grid;
+    max-width: 520px;
+    margin: 90px auto;
+    place-items: center;
+    gap: 10px;
+    color: #a1a1aa;
+    text-align: center;
+}
+
+.mona-empty-panel h2 {
+    margin: 0;
+    color: #f5f5f7;
+    font-size: 18px;
+}
+
+.mona-empty-panel p {
+    margin: 0 0 10px;
+    font-size: 13px;
+}
+
+.mona-spin {
+    animation: mona-spin 1s linear infinite;
+}
+
+.mona-error {
+    max-width: 680px;
+    margin: 12px auto;
+    color: #fda4af;
+    font-size: 13px;
+}
+
+.mona-global-note {
+    text-align: center;
+    color: #71717a;
+    font-size: 13px;
+}
+
+@keyframes mona-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* ==================== UNIFIED DARK ANTD v6 CONTROLS INSIDE DESIGN STUDIO ==================== */
+.design-studio-shell .ant-select,
+.design-studio-shell .ant-select-outlined,
+.design-studio-shell .ant-select-filled,
+.design-studio-shell .ant-select .ant-select-selector,
+.design-studio-shell .ant-select-outlined:not(.ant-select-customize-input) .ant-select-selector {
+    background: #16161a !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #f5f5f7 !important;
+}
+
+.design-studio-shell .ant-select:hover,
+.design-studio-shell .ant-select:hover .ant-select-selector {
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.design-studio-shell .ant-select-content,
+.design-studio-shell .ant-select-content-value,
+.design-studio-shell .ant-select-selection-item {
+    color: #f5f5f7 !important;
+}
+
+.design-studio-shell .ant-select-placeholder,
+.design-studio-shell .ant-select-selection-placeholder,
+.design-studio-shell .ant-select-suffix,
+.design-studio-shell .ant-select-arrow {
+    color: #a1a1aa !important;
+}
+
+.design-studio-shell .ant-select-disabled,
+.design-studio-shell .ant-select-outlined.ant-select-disabled,
+.design-studio-shell .ant-select-disabled .ant-select-selector {
+    background: rgba(22, 22, 26, 0.72) !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: #a1a1aa !important;
+    opacity: 0.85;
+}
+
+.design-studio-shell .ant-select-disabled .ant-select-content,
+.design-studio-shell .ant-select-disabled .ant-select-content-value,
+.design-studio-shell .ant-select-disabled .ant-select-placeholder,
+.design-studio-shell .ant-select-disabled .ant-select-selection-item,
+.design-studio-shell .ant-select-disabled .ant-select-selection-placeholder {
+    color: #a1a1aa !important;
+}
+
+.design-studio-shell .ant-input-number,
+.design-studio-shell .ant-input-number-outlined {
+    background: #16161a !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #f5f5f7 !important;
+}
+
+.design-studio-shell .ant-input-number-input {
+    color: #f5f5f7 !important;
+}
+
+.design-studio-shell .app-unified-select:disabled,
+.design-studio-shell .app-unified-select[data-disabled] {
+    color: #a1a1aa !important;
+    opacity: 0.85;
+}
+
+/* Unified Dark AntD Buttons & Inputs inside MONA Shell */
+.design-studio-shell .ant-btn-default,
+.design-studio-shell .ant-btn-variant-outlined {
+    background: #17171c;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #e4e4e7;
+    box-shadow: none;
+}
+
+.design-studio-shell .ant-btn-default:hover:not(:disabled),
+.design-studio-shell .ant-btn-variant-outlined:hover:not(:disabled) {
+    background: #22222a !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    color: #ffffff !important;
+}
+
+.design-studio-shell .ant-btn-default:disabled,
+.design-studio-shell .ant-btn-variant-outlined:disabled {
+    background: #141418 !important;
+    border-color: rgba(255, 255, 255, 0.06) !important;
+    color: #6e6e77 !important;
+}
+
+.design-studio-shell .ant-btn-text {
+    color: #a1a1aa;
+}
+
+.design-studio-shell .ant-btn-text:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #ffffff !important;
+}
+
+.design-studio-shell .ant-btn-text:disabled {
+    color: #5a5a64 !important;
+}
+
+.design-studio-shell .ant-input,
+.design-studio-shell .ant-input-outlined,
+.design-studio-shell .ant-input-affix-wrapper {
+    background: #141418;
+    border-color: rgba(255, 255, 255, 0.1);
+    color: #f5f5f7;
+}
+
+.design-studio-shell .ant-input:hover,
+.design-studio-shell .ant-input-outlined:hover,
+.design-studio-shell .ant-input-affix-wrapper:hover {
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.design-studio-shell .ant-input::placeholder,
+.design-studio-shell .ant-input-affix-wrapper input::placeholder {
+    color: #71717a !important;
+}
+
+.design-studio-shell .ant-input-prefix,
+.design-studio-shell .ant-input-suffix,
+.design-studio-shell .ant-input-clear-icon,
+.design-studio-shell .ant-input-data-count {
+    color: #71717a;
+}
+
+/* Unified Dark SegmentedControl inside MONA Shell */
+.design-studio-shell .app-segmented {
+    background: #17171c !important;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.design-studio-shell .app-segmented-thumb {
+    background: #2b2b34 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.design-studio-shell .app-segmented-item {
+    color: #8b8b96 !important;
+}
+
+.design-studio-shell .app-segmented-item[aria-checked="true"] {
+    color: #ffffff !important;
+}
+
+.design-studio-shell .app-segmented-item:hover:not(:disabled):not([aria-checked="true"]) {
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: #e4e4e7 !important;
+}
+
+/* Unified Dark ModelPicker inside MONA Shell
+ * Placed inside @layer base so !important rules outrank @layer utilities !important
+ * rules in shared/model-picker.css (html:not(.dark) light-mode fallbacks). */
+@layer base {
+    html .design-studio-shell .canvas-composer-model-picker,
+    html .design-studio-shell .creation-model-picker.canvas-composer-model-picker {
+        background: #16161b !important;
+        border: 1px solid rgba(255, 255, 255, 0.11) !important;
+        color: #f5f5f7 !important;
+    }
+
+    html .design-studio-shell .canvas-composer-model-picker:hover,
+    html .design-studio-shell .canvas-composer-model-picker[aria-expanded="true"],
+    html .design-studio-shell .creation-model-picker.canvas-composer-model-picker:hover,
+    html .design-studio-shell .creation-model-picker.canvas-composer-model-picker[aria-expanded="true"] {
+        background: #22222a !important;
+        border-color: rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
+    }
+
+    html .design-studio-shell .canvas-composer-model-picker .canvas-model-picker-label,
+    html .design-studio-shell .canvas-composer-model-picker .canvas-model-picker-label > span,
+    html .design-studio-shell .canvas-composer-model-picker .canvas-model-picker-chevron {
+        color: #f5f5f7 !important;
+    }
+
+    /* Portal ModelPicker Popover in pure MONA Obsidian Dark regardless of host theme */
+    :root body .mona-model-picker-popover {
+        --model-picker-surface: #141418;
+        --model-picker-ink: #f5f5f7;
+        --model-picker-edge: rgba(255, 255, 255, 0.14);
+        --user-surface-raised: #141418;
+        --user-surface: #111114;
+        --user-surface-subtle: #18181d;
+        --user-surface-hover: #22222a;
+        --user-ink: #f5f5f7;
+        --user-ink-muted: #a1a1aa;
+        --user-ink-soft: #71717a;
+        --user-border: rgba(255, 255, 255, 0.1);
+    }
+
+    :root body .mona-model-picker-popover .creation-model-picker-surface.canvas-composer-popover-surface,
+    :root body .mona-model-picker-popover .ant-popover-inner,
+    :root body .mona-model-picker-popover .ant-popover-container {
+        background: #141418 !important;
+        color: #f5f5f7 !important;
+        box-shadow:
+            0 0 0 1px rgba(255, 255, 255, 0.14),
+            0 18px 48px rgba(0, 0, 0, 0.72) !important;
+    }
+
+    :root body .mona-model-picker-popover .creation-model-picker-menu {
+        background: transparent !important;
+        color: #f5f5f7 !important;
+    }
+
+    :root body .mona-model-picker-popover .canvas-model-picker-brand,
+    :root body .mona-model-picker-popover .canvas-model-picker-option {
+        background: transparent !important;
+        color: #f5f5f7 !important;
+    }
+
+    :root body .mona-model-picker-popover .canvas-model-picker-brand:hover,
+    :root body .mona-model-picker-popover .canvas-model-picker-brand.is-active,
+    :root body .mona-model-picker-popover .canvas-model-picker-option:hover,
+    :root body .mona-model-picker-popover .canvas-model-picker-option[aria-selected="true"] {
+        background: #22222a !important;
+        color: #ffffff !important;
+    }
+
+    :root body .mona-model-picker-popover .canvas-model-picker-option-name,
+    :root body .mona-model-picker-popover .canvas-model-picker-brand-copy strong {
+        color: #f5f5f7 !important;
+    }
+
+    :root body .mona-model-picker-popover .canvas-model-picker-description,
+    :root body .mona-model-picker-popover .canvas-model-picker-brand-subtext,
+    :root body .mona-model-picker-popover .canvas-model-picker-brand-arrow,
+    :root body .mona-model-picker-popover .canvas-model-picker-empty {
+        color: #a1a1aa !important;
+    }
+
+    :root body .mona-model-picker-popover .canvas-model-picker-brand-rail {
+        border-right-color: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    /* Portal AntD Dropdown menus inside MONA Studio */
+    :root body .mona-dark-dropdown .ant-dropdown-menu {
+        background: #141418 !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72) !important;
+        padding: 6px !important;
+        border-radius: 12px !important;
+    }
+
+    :root body .mona-dark-dropdown .ant-dropdown-menu-item,
+    :root body .mona-dark-dropdown .ant-dropdown-menu-submenu-title {
+        color: #f5f5f7 !important;
+        border-radius: 8px !important;
+    }
+
+    :root body .mona-dark-dropdown .ant-dropdown-menu-item:hover,
+    :root body .mona-dark-dropdown .ant-dropdown-menu-submenu-title:hover {
+        background: #22222a !important;
+        color: #ffffff !important;
+    }
+
+    :root body .mona-dark-dropdown .ant-dropdown-menu-item-danger {
+        color: #f87171 !important;
+    }
+
+    /* Portal AntD Select dropdowns inside MONA Studio */
+    :root body .mona-dark-select-popup,
+    :root body .mona-dark-select-popup.ant-select-dropdown,
+    :root body .mona-dark-select-popup .ant-select-dropdown,
+    :root body .mona-dark-select-popup .ant-select-dropdown-inner {
+        background: #141418 !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72) !important;
+        border-radius: 12px !important;
+        color: #f5f5f7 !important;
+    }
+
+    :root body .mona-dark-select-popup .ant-select-item,
+    :root body .mona-dark-select-popup .ant-select-item-option-content {
+        color: #f5f5f7 !important;
+    }
+
+    :root body .mona-dark-select-popup .ant-select-item {
+        border-radius: 8px !important;
+    }
+
+    :root body .mona-dark-select-popup .ant-select-item-option:hover,
+    :root body .mona-dark-select-popup .ant-select-item-option-active,
+    :root body .mona-dark-select-popup .ant-select-item-option-selected {
+        background: #22222a !important;
+        color: #ffffff !important;
+    }
+
+    :root body .mona-dark-select-popup .ant-select-item-option:hover .ant-select-item-option-content,
+    :root body .mona-dark-select-popup .ant-select-item-option-active .ant-select-item-option-content,
+    :root body .mona-dark-select-popup .ant-select-item-option-selected .ant-select-item-option-content {
+        color: #ffffff !important;
+    }
+}
+
+/* Explicit High-Contrast MONA CTAs (higher specificity than AntD defaults) */
+.design-studio-shell .decom-primary-cta.ant-btn-primary,
+.design-studio-shell .tv-save-white-cta.ant-btn-primary,
+.design-studio-shell .tv-export-white-cta.ant-btn-primary {
+    background: #ffffff !important;
+    border-color: transparent !important;
+    color: #09090b !important;
+}
+
+.design-studio-shell .decom-primary-cta.ant-btn-primary:hover:not(:disabled),
+.design-studio-shell .tv-save-white-cta.ant-btn-primary:hover:not(:disabled),
+.design-studio-shell .tv-export-white-cta.ant-btn-primary:hover:not(:disabled) {
+    background: #e4e4e7 !important;
+    color: #09090b !important;
+}
+
+.design-studio-shell .enhance-cobalt-cta.ant-btn-primary {
+    background: #2563eb !important;
+    border-color: transparent !important;
+    color: #ffffff !important;
+}
+
+.design-studio-shell .enhance-cobalt-cta.ant-btn-primary:disabled {
+    background: rgba(37, 99, 235, 0.22) !important;
+    color: #60a5fa !important;
+    opacity: 1 !important;
+}
+
+.mona-rail-portal-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.mona-project-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #d4d4d8; font-size: 11px; line-height: 1.4; width: fit-content; }
+.design-studio-shell .ant-btn-dangerous:not(.ant-btn-primary):not(.ant-btn-text):not(.ant-btn-link) { background: rgba(239, 68, 68, 0.12) !important; border-color: rgba(248, 113, 113, 0.42) !important; color: #f87171 !important; }
+.design-studio-shell .ant-btn-dangerous:not(.ant-btn-primary):not(.ant-btn-text):not(.ant-btn-link):hover:not(:disabled) { background: rgba(239, 68, 68, 0.22) !important; border-color: rgba(248, 113, 113, 0.65) !important; color: #fca5a5 !important; }
+:root body .mona-dark-drawer .ant-drawer-content, :root body .mona-dark-drawer .ant-drawer-section { background: #141418 !important; color: #f5f5f7 !important; }
+:root body .mona-dark-drawer .ant-drawer-header { background: #141418 !important; border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
+:root body .mona-dark-drawer .ant-drawer-title, :root body .mona-dark-drawer .ant-drawer-close { color: #f5f5f7 !important; }
+:root body .mona-dark-drawer .ant-drawer-body { background: #0e0e12 !important; color: #f5f5f7 !important; --user-surface: #141418; --user-surface-raised: #18181d; --user-surface-subtle: #18181d; --user-surface-hover: #22222a; --user-ink: #f5f5f7; --user-ink-muted: #a1a1aa; --user-ink-soft: #71717a; --user-border: rgba(255, 255, 255, 0.1); }
+:root body .mona-dark-drawer .ant-btn-default { background: #1a1a20 !important; border-color: rgba(255, 255, 255, 0.14) !important; color: #f5f5f7 !important; }
+:root:has(.design-studio-shell) .ant-modal-content,
+:root:has(.design-studio-shell) .ant-modal-container { background: #141418 !important; color: #f5f5f7 !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72) !important; }
+:root:has(.design-studio-shell) .ant-modal-header { background: transparent !important; border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
+:root:has(.design-studio-shell) .ant-modal-title,
+:root:has(.design-studio-shell) .ant-modal-close,
+:root:has(.design-studio-shell) .ant-modal-body { color: #f5f5f7 !important; }
+:root:has(.design-studio-shell) .ant-modal-body p { color: #d4d4d8 !important; }
+:root:has(.design-studio-shell) .ant-modal-body .ant-input,
+:root:has(.design-studio-shell) .ant-modal-body textarea { background: #0e0e12 !important; border-color: rgba(255, 255, 255, 0.16) !important; color: #f5f5f7 !important; }
+:root:has(.design-studio-shell) .ant-modal-footer .ant-btn-default { background: #1c1c22 !important; border-color: rgba(255, 255, 255, 0.14) !important; color: #f5f5f7 !important; }
+@media (max-width: 1024px) {
+    .mona-showcase-grid,
+    .mona-project-grid,
+    .mona-workshop-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

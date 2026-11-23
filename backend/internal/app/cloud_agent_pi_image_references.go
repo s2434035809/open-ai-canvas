@@ -59,7 +59,7 @@ func cloudAgentPiAttachInspectedImages(state *cloudAgentRuntime, canonical *cano
 			if index+1 < len(canonical.Messages) {
 				existing = cloudAgentImageMessageNodeIDs(canonical.Messages[index+1])
 			}
-			missing := inspections[:0]
+			missing := make([]cloudAgentImageInspection, 0, len(inspections))
 			for _, inspection := range inspections {
 				if !cloudAgentContainsString(existing, stringValue(inspection.Receipt["nodeId"])) {
 					missing = append(missing, inspection)

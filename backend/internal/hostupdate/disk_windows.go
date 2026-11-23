@@ -7,3 +7,7 @@ package hostupdate
 func checkBackupDiskSpace(directory string) error {
 	return nil
 }
+
+func checkBackupDiskSpaceMin(directory string, minBytes int64) error {
+	return nil
+}

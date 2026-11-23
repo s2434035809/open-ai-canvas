@@ -116,7 +116,7 @@ commit 做 `git archive`，编译后端、按该 commit 的 `package-lock.json` 
 
 `build-backend.py` 依次在 `PATH`、`~/.local/toolchains/go/bin/go`、`/opt/homebrew/bin/go`、`/usr/local/bin/go` 里找 Go，缺失时会打印三种安装方式。仓库自带完整的 Go 模块缓存 `.local/cache/go-mod`，模块齐全时无需联网。
 
-上游改了 `web/bun.lock` 时 `rebuild.py` 会自动按新锁文件重装依赖卷 `oc-web-nm`（卷里存 `.bun-lock-sha256` 标记做比对）；也可以显式强制刷新：
+上游改了 `web/bun.lock` 时，`rebuild.py` 会在本次导出的临时源码目录按锁文件重新安装依赖；也可以显式强制重装：
 
     python3 dxos-app/rebuild.py --ref HEAD --commit "$(git rev-parse HEAD)" --refresh-deps \
         --backend-bin /tmp/yingce-rebuild/yingce-backend
@@ -128,7 +128,9 @@ commit 做 `git archive`，编译后端、按该 commit 的 `package-lock.json` 
 
 `--backend-bin` 省略时优先取 `dxos-app/backend-bin/yingce-backend`，只有该文件缺失才回退到仓库里的历史二进制 `backend/server`；这两条回退路径基本都拿不到与当前提交匹配的 sidecar，正常构建请始终显式传 `--backend-bin` 指向刚编译出的临时目录。
 
-`rebuild.py` 把 `--ref`（默认当前检出）导出到独立的 `.local/dxos-builds` 目录，应用 Hash 路由、Axios 禁用 Cookie/XSRF 探测和相对资源路径，然后运行类型检查和 Vite 构建，最后调用 `build.py`。构建在 `oven/bun:1.3.13` 容器里离线执行，依赖来自只读卷 `oc-web-nm`（可用 `--deps-volume` 换卷）。
+`rebuild.py` 把 `--ref`（默认当前检出）导出到独立的 `.local/dxos-builds` 目录，应用 Hash 路由、Axios 禁用 Cookie/XSRF 探测和相对资源路径，然后使用宿主机 Bun 运行类型检查和 Vite 构建，最后调用 `build.py`。在线更新不依赖 Docker；宿主机需要安装 Bun 1.x，依赖按目标提交的 `web/bun.lock` 安装到临时源码树。
+
+构建内存：`rebuild.py` 会在导出目录的 `web/package.json` 里把 `tsc --noEmit` 改成 `tsc --noEmit --singleThreaded`，降低 TypeScript 7 的类型检查峰值。前端构建在宿主机执行，Docker Desktop 是否运行不会影响在线更新。
 
 上游若改动了适配依赖的位置（`web/src/router.tsx` 的 `createBrowserRouter` 出现次数、`web/src/services/api/request.ts` 的 `axios.create` 签名、`web/vite.config.ts` 的 `base`），脚本会主动报错退出，不会产出坏包。看到这类报错说明需要人工核对新的上游代码再更新适配。
 
@@ -159,6 +161,7 @@ commit 做 `git archive`，编译后端、按该 commit 的 `package-lock.json` 
 - 应用自身的静态资源（`/short-drama-styles/*`、`/welcome/*` 等根绝对路径）由适配层改写成相对路径，并按 `/api/developer-runtime/<token>/` 补回被 `new URL(..., import.meta.url)` 算丢的 token 段。
 - 根绝对路径的**数据文件**（`fetch('/inspirations/manifest.json')` 这类）走的是 `fetch`/XHR，不是元素属性，元素改写拦不到：请求落到宿主根路径会被 SPA 回退成 `index.html`，而且该路由没有 `Access-Control-Allow-Origin`，在 opaque origin 的沙箱 iframe 里直接 `Failed to fetch`。适配层现在在 `fetch`/`XMLHttpRequest` 包装里对「同源、非 `/api/`、尚未带 runtime 前缀」的根绝对地址补回 `/api/developer-runtime/<token>/`；`/api/...`（后端接口、媒体直连）与外部站点一律不动。
 - **媒体代理活在连接器进程里，地址会被页面缓存。** 前端加载媒体前只探测一次代理地址（`/api/__dxos/backend-origin`），而代理原先只在那次探测时才启动。DX OS 重启连接器（重开应用、回收进程、`/api/mcp/servers/:id/refresh`）后，已经打开的页面仍然指着上一个代理端口，图片/视频就再也加载不出来——浏览器不会自动重试失败的 `<img>`，表现成「画布上的图又不见了」。现在两侧都补上了：连接器一启动就把代理拉起来（端口立刻在听），页面侧在媒体加载失败时作废缓存重新探测一次并按新地址重试（每个元素最多 2 次，批量失败共用同一次探测）。
+- **资源分发的跳转由媒体代理内处理。** 后端返回 CDN、源站或临时生成地址时会回空体 307；只转发状态码、遗漏 `Location` 会让图片不显示、下载报 `HTTP 307`。代理现在最多跟随 5 次 HTTP(S) 跳转，最终字节仍通过本地 CORS 通道返回，保留 Range、HEAD 和下载响应头；跨源后清除会话 Cookie、Authorization 与业务头，回跳也不恢复凭据。
 - **写请求同样不能用页面缓存的地址与令牌。** 上传令牌原先每次启动重新随机，而页面只在首次探测时取一次：连接器被 DX OS 重启后，已打开的页面继续用旧令牌发 `POST/PATCH/PUT/DELETE`，一律收到连接器回的**纯文本 403「上传令牌无效」**（不是后端的 JSON 信封），页面只能显示 Axios 的默认文案 `Request failed with status code 403` —— 看起来像「什么都没改却突然存不了」，且在 `backend.log` / `dxos-media.log` 里都查不到（403 发生在令牌校验处，先于请求体读取与日志记录）。两侧都已修：令牌落盘复用（重启不变），且直连写通道（`fetch` 与 XHR 两条）在识别到该纯文本 403 时作废缓存重新探测一次并重放；后端自身带 JSON 信封的 403 不会被误判，`ReadableStream` 请求体不重放（只能消费一次）。
 - 排查媒体与上传问题看 `~/Library/Application Support/yingce-dxos/logs/dxos-media.log`：代理会逐条记录状态码，前端 `<img>` 加载失败也会回报到这里。
 - 媒体直连走的是后端签名地址，签名有效期由后台存储配置决定；地址过期时前端会按访问接口重新签发。
@@ -285,12 +288,15 @@ bash tools/dxos-updater/scripts/stop.sh    # 卸载 launchd 服务
   因 ad-hoc 签名变化而丢失系统隐私授权。
 - **检查时自动快进 fork main**：每次检查更新都会 fetch fork 与上游；若 fork `main`
   仅落后上游、没有自有提交，更新器会把上游提交快进到 fork `main`，再按新提交检查。
-  fork 有自有提交时不会强推，直接拒绝；运行账户没有 push 权限时也会明确报错。
+  fork 有自有提交时不会强推，继续构建 fork `main`；运行账户没有 push 权限时也会明确报错。
   安装脚本让 fetch 走 HTTPS，push 保留工作区 `origin` 的原始地址（当前为 SSH），
   因此 launchd 账户需要能非交互使用对应 SSH key。可设
   `UPDATER_AUTO_FAST_FORWARD=0` 关闭自动快进。
 - **不碰工作区**：业务源码固定从 `origin/main` 的目标提交用 `git archive` 导出，不切分支、
   不改当前检出；`dev` 的 `dxos-app/` 会在安装时复制到运行时目录，不再提供任何业务源码覆盖。
+- **main 来源强校验**：更新器只允许 `origin/main` / `upstream/main`，构建前核对目标提交与
+  main 迁移计划，打包后核对 `lineage.json` 与连接器 env，拒绝将 dev 重新标记为 main。
+  切换前只读预检现有数据库；不支持的账本直接报错，保持当前应用与数据。
 - **密钥不落包**：token 在 `~/.yingce/dxos-updater-token`（0600），由 `mcp/server.js`
   在拉起后端时读取并注入 `CANVAS_UPDATER_TOKEN` / `CANVAS_UPDATER_SOCKET`。
 - **验证看运行态**：除包内 `dxos-build-source.json` 外，还要求

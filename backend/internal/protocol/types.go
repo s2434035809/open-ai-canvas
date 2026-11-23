@@ -233,6 +233,7 @@ type Manifest struct {
 	APIVersion    string                `json:"apiVersion"`
 	Metadata      Metadata              `json:"-"`
 	Entry         string                `json:"entry,omitempty"`
+	Application   *ManifestApplication  `json:"application,omitempty"`
 	Surfaces      []string              `json:"surfaces,omitempty"`
 	Runtime       ManifestRuntime       `json:"runtime,omitempty"`
 	Permissions   []string              `json:"permissions,omitempty"`
@@ -265,6 +266,7 @@ func (m Manifest) MarshalJSON() ([]byte, error) {
 		Description   string                `json:"description,omitempty"`
 		Documentation string                `json:"documentation,omitempty"`
 		Entry         string                `json:"entry,omitempty"`
+		Application   *ManifestApplication  `json:"application,omitempty"`
 		Surfaces      []string              `json:"surfaces,omitempty"`
 		Enabled       bool                  `json:"enabled"`
 		Installable   bool                  `json:"installable,omitempty"`
@@ -273,7 +275,7 @@ func (m Manifest) MarshalJSON() ([]byte, error) {
 		Configuration ManifestConfiguration `json:"configuration,omitempty"`
 		Contributes   ManifestContributions `json:"contributes"`
 	}
-	return json.Marshal(wire{APIVersion: m.APIVersion, ID: m.Metadata.ID, Name: m.Metadata.Name, Version: m.Metadata.Version, Author: m.Metadata.Vendor, Description: m.Metadata.Description, Documentation: m.Metadata.Documentation, Entry: m.Entry, Surfaces: m.Surfaces, Enabled: m.Metadata.Enabled, Installable: m.Metadata.Installable, Runtime: m.Runtime, Permissions: m.Permissions, Configuration: m.Configuration, Contributes: m.Contributes})
+	return json.Marshal(wire{APIVersion: m.APIVersion, ID: m.Metadata.ID, Name: m.Metadata.Name, Version: m.Metadata.Version, Author: m.Metadata.Vendor, Description: m.Metadata.Description, Documentation: m.Metadata.Documentation, Entry: m.Entry, Application: m.Application, Surfaces: m.Surfaces, Enabled: m.Metadata.Enabled, Installable: m.Metadata.Installable, Runtime: m.Runtime, Permissions: m.Permissions, Configuration: m.Configuration, Contributes: m.Contributes})
 }
 
 func (m *Manifest) UnmarshalJSON(data []byte) error {
@@ -286,6 +288,7 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 		Description   string                `json:"description"`
 		Documentation string                `json:"documentation"`
 		Entry         string                `json:"entry"`
+		Application   *ManifestApplication  `json:"application"`
 		Surfaces      []string              `json:"surfaces"`
 		Enabled       *bool                 `json:"enabled"`
 		Installable   bool                  `json:"installable"`
@@ -302,9 +305,15 @@ func (m *Manifest) UnmarshalJSON(data []byte) error {
 	if value.Enabled != nil {
 		enabled = *value.Enabled
 	}
-	m.APIVersion, m.Entry, m.Surfaces, m.Runtime, m.Permissions, m.Configuration, m.Contributes = value.APIVersion, value.Entry, value.Surfaces, value.Runtime, value.Permissions, value.Configuration, value.Contributes
+	m.APIVersion, m.Entry, m.Application, m.Surfaces, m.Runtime, m.Permissions, m.Configuration, m.Contributes = value.APIVersion, value.Entry, value.Application, value.Surfaces, value.Runtime, value.Permissions, value.Configuration, value.Contributes
 	m.Metadata = Metadata{ID: value.ID, Name: value.Name, Version: value.Version, Vendor: value.Author, Description: value.Description, Documentation: value.Documentation, Enabled: enabled, Installable: value.Installable}
 	return nil
+}
+
+// ManifestApplication selects a host-provided application entry. Application
+// packages are declarative registrations and cannot supply executable payloads.
+type ManifestApplication struct {
+	Entry string `json:"entry"`
 }
 
 type ManifestRuntime struct {

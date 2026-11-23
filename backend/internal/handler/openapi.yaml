@@ -43,6 +43,93 @@ tags:
   - name: pose-library
     description: 站点姿势库：浏览、选用，管理员导入与图片同步
 paths:
+  /design/pinterest/search:
+    get:
+      tags: [workbench]
+      summary: 搜索 Pinterest Pin
+      description: 需要登录 Cookie。由服务端请求 Pinterest；上游连接失败、超时或限流时返回清晰错误。响应中的代理图片路径可在同一登录浏览器内直接用作图片地址。
+      parameters:
+        - { in: query, name: q, required: true, schema: { type: string, minLength: 1, maxLength: 300 }, description: 支持中英文关键词 }
+        - { in: query, name: bookmark, schema: { type: string, maxLength: 4096 }, description: 上一页返回的翻页游标 }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 40, default: 24 } }
+      responses:
+        "200":
+          description: Pinterest 搜索结果，位于信封 data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Envelope" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PinterestSearchResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /design/pinterest/board:
+    get:
+      tags: [workbench]
+      summary: 读取 Pinterest 用户、画板或 Pin
+      description: 需要登录 Cookie。input 可为用户名、Pinterest 主页/画板/Pin URL 或 pin.it 短链；Pin 页面会跟随跳转并逐跳执行 SSRF 校验。
+      parameters:
+        - { in: query, name: input, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
+      responses:
+        "200":
+          description: Pinterest 结果，位于信封 data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Envelope" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/PinterestBoardResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /design/clipper/fetch:
+    post:
+      tags: [workbench]
+      summary: 抓取网页剪藏元数据和图片
+      description: 需要登录 Cookie。仅允许公开 HTTP/HTTPS 地址；每次解析 DNS 并逐跳拦截 loopback、私网、链路本地和未指定地址。最多读取 2 MiB HTML，返回最多 30 张规范化图片。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClipWebpageRequest" }
+      responses:
+        "200":
+          description: 网页信息和图片，位于信封 data
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Envelope" }
+                  - type: object
+                    properties:
+                      data: { $ref: "#/components/schemas/ClippedWebpageResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /design/media-proxy:
+    get:
+      tags: [workbench]
+      summary: 安全代理外部图片
+      description: 需要登录 Cookie，可直接用于登录态页面中的 img 标签。只允许公开 HTTP/HTTPS 目标并逐跳执行 SSRF 校验；限制 15 MiB，验证图片内容类型，不支持 SVG。成功响应为图片字节，不使用 JSON 信封。
+      parameters:
+        - { in: query, name: url, required: true, schema: { type: string, format: uri, maxLength: 4096 } }
+      responses:
+        "200":
+          description: 已验证的图片字节，Cache-Control 为 public, max-age=86400，并含 nosniff
+          headers:
+            Cache-Control: { schema: { type: string } }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /admin/system-update:
     get:
       tags: [admin]
@@ -162,6 +249,48 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { description: Range 不满足原始媒体长度 }
+  /dramas/{id}/episodes/{episodeId}/storyboard:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string } }
+      - { in: path, name: episodeId, required: true, schema: { type: string } }
+    put:
+      tags: [dramas]
+      summary: 保存或重排整集手工分镜
+      description: |
+        与完整短剧项目页共享镜头、剧情段和媒体版本。校验当前用户的作品/剧集及设定归属，
+        expectedRevision 必须等于当前集版本；在调度租约和事务内原子提交。
+        同一已有剧情段的镜头必须相邻，可段内排序或整段移动。新镜头自动新建剧情段。
+        修改使受影响的媒体和成片过期，取消对应排队作业，保留历史媒体，不自动付费重做。
+        无实际改动时版本保持不变。空 shots 数组清空分镜。请求最多 4 MiB。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveDramaStoryboardRequest" }
+      responses:
+        "200":
+          description: 保存后的剧集详情，包含 episode、shots、segments、chapters 和 jobs
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/Envelope" }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [episode, shots, segments, chapters, jobs]
+                        properties:
+                          episode: { type: object, additionalProperties: true, description: 当前剧集，revision 为保存后的版本 }
+                          shots: { type: array, items: { type: object, additionalProperties: true } }
+                          segments: { type: array, items: { type: object, additionalProperties: true } }
+                          chapters: { type: array, items: { type: object, additionalProperties: true } }
+                          jobs: { type: array, items: { type: object, additionalProperties: true } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
   /dramas/{id}/episodes/{episodeId}/jianying-draft/preview:
     parameters:
       - { in: path, name: id, required: true, schema: { type: string } }
@@ -5629,6 +5758,35 @@ components:
         available: { type: boolean }
         unavailableReason: { type: string }
         mediaUrl: { type: string, description: 仅 available=true 提供的同源管理员媒体路径，不包含外部 URL 或访问凭据 }
+    SaveDramaStoryboardRequest:
+      type: object
+      required: [expectedRevision, shots]
+      properties:
+        expectedRevision: { type: integer, format: int64, minimum: 1 }
+        shots:
+          type: array
+          maxItems: 240
+          items: { $ref: "#/components/schemas/DramaStoryboardShotInput" }
+    DramaStoryboardShotInput:
+      type: object
+      required: [durationSeconds]
+      properties:
+        id: { type: string, description: 已有镜头 ID；新增镜头省略。不可重复或引用其他剧集 }
+        scene: { type: string, maxLength: 120 }
+        sceneCastId: { type: string, description: 当前作品的场景设定 ID；空串清除关联 }
+        castIds: { type: array, uniqueItems: true, items: { type: string }, description: 当前作品的基础角色 ID；省略时保留既有引用 }
+        lookCastIds: { type: array, uniqueItems: true, items: { type: string }, description: 当前作品的角色造型 ID，且其基础角色必须在本镜 castIds 中 }
+        propIds: { type: array, uniqueItems: true, items: { type: string }, description: 当前作品的道具设定 ID }
+        speaker: { type: string, maxLength: 60 }
+        dialogue: { type: string, maxLength: 500 }
+        action: { type: string, maxLength: 1000 }
+        shotSize: { type: string, maxLength: 30 }
+        camera: { type: string, maxLength: 60 }
+        imagePrompt: { type: string, maxLength: 2000 }
+        videoPrompt: { type: string, maxLength: 2000 }
+        durationSeconds: { type: number, minimum: 1, maximum: 60, description: 有限秒数；同段镜头合计还必须符合该段视频模型的时长上限 }
+        sourceQuote: { type: string, maxLength: 300 }
+        segmentTitle: { type: string, maxLength: 120 }
     DramaCastImageSettings:
       type: object
       description: 图片提示词与画风独立于作品；三项画风字段全空时继承作品，任一非空时覆盖作品画风和 visualRules。更新传空串清空，省略保持原值。
@@ -6587,7 +6745,7 @@ components:
       properties:
         resourceId: { type: string, maxLength: 80 }
         storageKey: { type: string, description: "必须为 resource: 加 resourceId，不接受任意上游 URL" }
-        kind: { type: string, enum: [image, video, audio] }
+        kind: { type: string, enum: [image, video, audio, file], description: "file 仅支持归属当前用户且已就绪的 text/plain、text/markdown、text/csv，单文件不超过 256 KiB 且 20000 字符；仅作为不可信对话文本，不作为媒体生成引用" }
         role: { type: string, enum: [product, person, reference, competitor, style, source] }
         name: { type: string, minLength: 1, maxLength: 120 }
         turnIndex: { type: integer, description: 服务端维护的本轮同类附件序号，继承素材为 0；客户端值会被覆盖 }
@@ -6875,6 +7033,62 @@ components:
           type: string
           minLength: 8
           maxLength: 128
+    PinterestPinItem:
+      type: object
+      required: [id, title, description, dominantColor, width, height, imageUrl, thumbUrl, proxyImageUrl, proxyThumbUrl, pinUrl, author]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        dominantColor: { type: string }
+        width: { type: integer, minimum: 0 }
+        height: { type: integer, minimum: 0 }
+        imageUrl: { type: string, format: uri }
+        thumbUrl: { type: string, format: uri }
+        proxyImageUrl: { type: string, description: 同一登录会话可直接加载的 /api/design/media-proxy 相对路径 }
+        proxyThumbUrl: { type: string, description: 同一登录会话可直接加载的 /api/design/media-proxy 相对路径 }
+        pinUrl: { type: string, description: 若 Pin 没有可识别 ID 则为空串 }
+        author: { type: string }
+    PinterestSearchResult:
+      type: object
+      required: [items, bookmark, query]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PinterestPinItem" } }
+        bookmark: { type: string }
+        query: { type: string }
+    PinterestBoardResult:
+      type: object
+      required: [items, sourceType, title, handle]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PinterestPinItem" } }
+        sourceType: { type: string, enum: [user, board, pin] }
+        title: { type: string }
+        handle: { type: string }
+    ClipWebpageRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url: { type: string, minLength: 1, maxLength: 4096, description: HTTP/HTTPS 网页地址；省略协议时按 https:// 处理 }
+    ClippedWebpageImage:
+      type: object
+      required: [url, proxyUrl, alt]
+      properties:
+        url: { type: string, format: uri }
+        proxyUrl: { type: string, description: 同一登录会话可直接加载的 /api/design/media-proxy 相对路径 }
+        alt: { type: string }
+    ClippedWebpageResult:
+      type: object
+      required: [url, title, description, siteName, favicon, coverUrl, proxyCoverUrl, images]
+      properties:
+        url: { type: string, format: uri }
+        title: { type: string }
+        description: { type: string }
+        siteName: { type: string }
+        favicon: { type: string, description: 页面未声明图标时为空串 }
+        coverUrl: { type: string, description: 页面未提供有效图片时为空串 }
+        proxyCoverUrl: { type: string, description: 同一登录会话可直接加载的 /api/design/media-proxy 相对路径 }
+        images: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ClippedWebpageImage" } }
     Envelope:
       type: object
       required: [code, msg]

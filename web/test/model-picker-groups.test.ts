@@ -65,7 +65,14 @@ test("grouping uses display name even when model keys differ, without merging ch
     expect(groups).toHaveLength(1);
     expect(groups[0].label).toBe("MiniMax H3");
     expect(groups[0].models.map((item) => item.models)).toEqual([["mita::MiniMax H3"], ["other::minimax-h3-alt"]]);
-    expect(groups[0].models.map((item) => item.label)).toEqual(["秘塔（满血渠道）", "秘塔（满血渠道）"]);
+    expect(groups[0].models.map((item) => item.label)).toEqual(["秘塔（满血渠道） (MiniMax H3)", "秘塔（满血渠道） (minimax-h3-alt)"]);
+});
+
+test("same brand and channel labels keep all nine Seedance model keys distinguishable", () => {
+    const models = Array.from({ length: 9 }, (_, i) => model("Seedance 2.0", 100000, `sd2.0-c${i + 1}`, "Seedance 2.0"));
+    const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels: systemChannelModelChannels([{ id: "seedance", name: "视频", displayName: "视频", models }]) } }).config;
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
+    expect(groups[0].models.map((item) => item.label)).toEqual(models.map((item) => `Seedance 2.0 (${item.modelKey})`));
 });
 
 test("catalog projection keeps promotional tags scoped to each channel model", () => {

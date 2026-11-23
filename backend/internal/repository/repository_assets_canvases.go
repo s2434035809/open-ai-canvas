@@ -83,13 +83,13 @@ func (r *Repository) ReplaceAssets(userID string, assets []model.Asset) error {
 
 func (r *Repository) CanvasProjects(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.db.Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.db.Order("updated_at desc").Find(&projects, "user_id = ? AND id NOT LIKE 'ds-%'", userID).Error
 	return projects, err
 }
 
 func (r *Repository) CanvasProjectSummaries(userID string) ([]model.CanvasProject, error) {
 	var projects []model.CanvasProject
-	err := r.db.Select("id", "title", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ?", userID).Error
+	err := r.db.Select("id", "title", "revision", "created_at", "updated_at").Order("updated_at desc").Find(&projects, "user_id = ? AND id NOT LIKE 'ds-%'", userID).Error
 	return projects, err
 }
 

@@ -53,7 +53,7 @@ export const enUS: Messages = {
             toolboxImage: "Image generation",
             toolboxVideo: "Video generation",
             skills: "Skills",
-            design: "Design",
+            design: "Design Studio",
             plugins: "Plugins",
             assets: "Assets",
             history: "History",

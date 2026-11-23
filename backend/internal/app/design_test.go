@@ -9,6 +9,86 @@ import (
 	"yingce/backend/internal/model"
 )
 
+// TestDeleteDesignDocumentRemovesShellCanvas 验证删除设计稿时一并清理 ds-<id>
+// 壳画布，且壳画布不存在时文档删除仍能成功。
+func TestDeleteDesignDocumentRemovesShellCanvas(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	doc := model.DesignDocument{ID: "design-del", UserID: "user", Title: "海报", DocJSON: `{"pages":[]}`, Revision: 1}
+	if err := db.Create(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	// 模拟壳画布存在。
+	shell := model.CanvasProject{ID: "ds-design-del", UserID: "user", Title: "设计稿：海报", PayloadJSON: `{"nodes":[]}`, Revision: 1}
+	if err := db.Create(&shell).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDesignDocument("user", "design-del"); err != nil {
+		t.Fatalf("删除设计稿失败: %v", err)
+	}
+	if _, err := s.repo.GetDesignDocument("user", "design-del"); err == nil {
+		t.Fatal("设计稿未删除")
+	}
+	if _, err := s.repo.CanvasProjectForUser("user", "ds-design-del"); err == nil {
+		t.Fatal("壳画布未删除")
+	}
+}
+
+// TestDeleteDesignDocumentSucceedsWithoutShellCanvas 验证壳画布不存在或无权删除时，
+// 文档删除不会被牵连失败。
+func TestDeleteDesignDocumentSucceedsWithoutShellCanvas(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	doc := model.DesignDocument{ID: "design-noshell", UserID: "user", Title: "海报", DocJSON: `{"pages":[]}`, Revision: 1}
+	if err := db.Create(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	// 壳画布从未创建，DeleteCanvasProject 会返回 ErrRecordNotFound，应被吞掉。
+	if err := s.DeleteDesignDocument("user", "design-noshell"); err != nil {
+		t.Fatalf("壳画布缺失不应影响文档删除: %v", err)
+	}
+}
+
+// TestCanvasListsExcludeDesignShells 验证 CanvasProjects、CanvasProjectSummaries
+// 和 UserCanvasProjectsPage 都不返回 ds-* 内部壳画布，同时普通画布正常返回。
+func TestCanvasListsExcludeDesignShells(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	ordinary := model.CanvasProject{ID: "canvas-normal", UserID: "user", Title: "普通画布", PayloadJSON: `{"nodes":[]}`, Revision: 1}
+	shell := model.CanvasProject{ID: "ds-design-x", UserID: "user", Title: "壳画布", PayloadJSON: `{"nodes":[]}`, Revision: 1}
+	for _, p := range []model.CanvasProject{ordinary, shell} {
+		if err := db.Create(&p).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	projects, err := s.repo.CanvasProjects("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projects) != 1 || projects[0].ID != "canvas-normal" {
+		t.Fatalf("CanvasProjects 未排除 ds-*: %+v", projects)
+	}
+
+	summaries, err := s.repo.CanvasProjectSummaries("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summaries) != 1 || summaries[0].ID != "canvas-normal" {
+		t.Fatalf("CanvasProjectSummaries 未排除 ds-*: %+v", summaries)
+	}
+
+	page, err := s.UserCanvasProjectsPage("user", 1, 50, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Projects) != 1 || page.Projects[0].ID != "canvas-normal" || page.Total != 1 {
+		t.Fatalf("UserCanvasProjectsPage 未排除 ds-*: %+v", page)
+	}
+
+	// 精确 ID 查询不受影响，设计 Agent 仍能按 ID 直接拿壳画布。
+	if _, err := s.repo.CanvasProjectForUser("user", "ds-design-x"); err != nil {
+		t.Fatalf("CanvasProjectForUser 应仍能精确查 ds-*: %v", err)
+	}
+}
+
 // designDocumentFixture 构造一个带给定 DocJSON 的模型实例，用于视图投影测试。
 func designDocumentFixture(docJSON string) model.DesignDocument {
 	return model.DesignDocument{
@@ -121,5 +201,22 @@ func TestDesignViewFallsBackToEmptyObject(t *testing.T) {
 	view := designView(designDocumentFixture(`{"schemaVersion":1}`))
 	if string(view.Doc) != `{"schemaVersion":1}` {
 		t.Fatalf("合法正文应原样透出，实际 %s", view.Doc)
+	}
+}
+
+func TestDesignSummaryProjectsSubModuleFromDocumentMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		docJSON string
+		want        string
+	}{
+		{docJSON: `{"metadata":{"subModule":"art"}}`, want: "art"},
+		{docJSON: `{"metadata":{"subModule":"chat"}}`, want: "chat"},
+		{docJSON: `{"metadata":{}}`, want: ""},
+		{docJSON: `{oops`, want: ""},
+	} {
+		got := designSummary(model.DesignDocument{DocJSON: tc.docJSON})
+		if got.SubModule != tc.want {
+			t.Errorf("docJSON=%q subModule=%q, want %q", tc.docJSON, got.SubModule, tc.want)
+		}
 	}
 }

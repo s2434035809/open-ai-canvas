@@ -1,7 +1,17 @@
 import { useId } from "react";
 import { Input, InputNumber, Radio, Select } from "antd";
 import { ImageSettingsTheme } from "@/components/image-settings-panel";
-import { audioFormatOptionsForConfig, audioSpeedLabel, audioVoiceOptionsForConfig, isDoubaoAudioConfig, normalizeAudioFormatForConfig, normalizeAudioSpeedValue, normalizeAudioVoiceForConfig } from "@/lib/audio-generation";
+import {
+    audioFormatOptionsForConfig,
+    audioSpeedLabel,
+    audioVoiceOptionsForConfig,
+    elevenLabsDefaultAudioVoice,
+    isDoubaoAudioConfig,
+    isElevenLabsAudioConfig,
+    normalizeAudioFormatForConfig,
+    normalizeAudioSpeedValue,
+    normalizeAudioVoiceForConfig,
+} from "@/lib/audio-generation";
 import type { CanvasTheme } from "@/lib/canvas-theme";
 import type { AiConfig } from "@/stores/use-config-store";
 import type { CanvasAudioSettingKey } from "@/components/canvas/canvas-audio-settings-popover";
@@ -17,35 +27,40 @@ type AudioSettingsPanelProps = {
     onConfigChange: (key: CanvasAudioSettingKey, value: string) => void;
     theme: CanvasTheme;
     showTitle?: boolean;
+    showMode?: boolean;
     className?: string;
 };
 
-export function AudioSettingsPanel({ config, referenceAudioLabels, references = [], onBindingsChange, onConfigChange, theme, showTitle = true, className = "w-[var(--panel-width-compact)] space-y-4" }: AudioSettingsPanelProps) {
+export function AudioSettingsPanel({ config, referenceAudioLabels, references = [], onBindingsChange, onConfigChange, theme, showTitle = true, showMode = true, className = "w-[var(--panel-width-compact)] space-y-4" }: AudioSettingsPanelProps) {
     const listId = useId();
     const doubao = isDoubaoAudioConfig(config);
+    const elevenLabs = isElevenLabsAudioConfig(config);
     const voice = normalizeAudioVoiceForConfig(config, config.audioVoice);
     const voices = audioVoiceOptionsForConfig(config);
     const currentVoice = voices.some((item) => item.value === voice) ? voices : [{ value: voice, label: voice || "不指定音色" }, ...voices];
     const formats = audioFormatOptionsForConfig(config);
     const format = normalizeAudioFormatForConfig(config, config.audioFormat);
+    const currentFormats = formats.some((item) => item.value === format) ? formats : [{ value: format, label: format }, ...formats];
     const speed = normalizeAudioSpeedValue(config.audioSpeed);
     const selectVoice = (value: string) => onConfigChange("audioVoice", value);
-    const referenceVoice = config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
+    const referenceVoice = !elevenLabs && config.audioMode === "unified_edit" && Boolean(referenceAudioLabels?.length);
     const audioReferences = references.filter((reference) => reference.active && reference.kind === "audio");
     const characterReferences = references.filter((reference) => reference.active && reference.kind === "character");
     return (
         <ImageSettingsTheme theme={theme}>
             <section className={className} style={{ color: theme.node.text }} onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()} aria-label="音频生成参数">
                 {showTitle ? <h3 className="text-base font-semibold">音频设置</h3> : null}
-                <Radio.Group
-                    aria-label="音频生成模式"
-                    value={config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceAudioLabels?.length ? "unified_edit" : "tts"}
-                    onChange={(event) => onConfigChange("audioMode", event.target.value)}
-                    options={[
-                        { label: "朗读", value: "tts" },
-                        { label: "配音", value: "unified_edit" },
-                    ]}
-                />
+                {showMode && !elevenLabs ? (
+                    <Radio.Group
+                        aria-label="音频生成模式"
+                        value={config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceAudioLabels?.length ? "unified_edit" : "tts"}
+                        onChange={(event) => onConfigChange("audioMode", event.target.value)}
+                        options={[
+                            { label: "朗读", value: "tts" },
+                            { label: "配音", value: "unified_edit" },
+                        ]}
+                    />
+                ) : null}
                 {referenceVoice && characterReferences.length && onBindingsChange ? (
                     <fieldset className="space-y-2">
                         <legend className="text-xs" style={{ color: theme.node.muted }}>
@@ -83,7 +98,22 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                         音色
                     </legend>
-                    {referenceVoice ? (
+                    {elevenLabs ? (
+                        <>
+                            <Input aria-label="ElevenLabs 音色 ID" value={config.audioVoice || ""} list={listId} placeholder={`输入 ElevenLabs voice ID，默认 ${elevenLabsDefaultAudioVoice}`} onChange={(event) => selectVoice(event.target.value.trim())} />
+                            <datalist id={listId}>
+                                {voices.map((item) => (
+                                    <option value={item.value} key={item.value}>
+                                        {item.label}
+                                    </option>
+                                ))}
+                            </datalist>
+                            <Radio.Group aria-label="常用 ElevenLabs 音色" value={voice} onChange={(event) => selectVoice(event.target.value)} options={voices} className="flex flex-wrap gap-2" />
+                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                支持填写账号下任意 voice ID；留空时使用 Rachel。
+                            </p>
+                        </>
+                    ) : referenceVoice ? (
                         <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
                             当前使用参考音色：{referenceAudioLabels!.join("、")}。可用 @音频编号或上方角色对应指定音色；本次不使用音色 ID。
                         </p>
@@ -120,38 +150,41 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                     <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
                         音频格式
                     </legend>
-                    <Radio.Group aria-label="音频格式" value={format} options={formats} onChange={(event) => onConfigChange("audioFormat", event.target.value)} className="flex flex-wrap gap-2" />
+                    <Radio.Group aria-label="音频格式" value={format} options={currentFormats} onChange={(event) => onConfigChange("audioFormat", event.target.value)} className="flex flex-wrap gap-2" />
+                    {elevenLabs ? <Input aria-label="ElevenLabs 输出格式" value={config.audioFormat || ""} placeholder="mp3_44100_128" onChange={(event) => onConfigChange("audioFormat", event.target.value.trim())} /> : null}
                 </fieldset>
-                <fieldset className="space-y-2">
-                    <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
-                        语速
-                    </legend>
-                    {referenceVoice ? (
-                        <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                            参考音色模式请在提示词中描述语速和停顿；当前反代不使用语速倍率参数。
-                        </p>
-                    ) : (
-                        <>
-                            <Radio.Group aria-label="常用语速" value={speed} options={["0.75", "1", "1.25", "1.5"].map((value) => ({ value, label: audioSpeedLabel(value) }))} onChange={(event) => onConfigChange("audioSpeed", event.target.value)} />
-                            <InputNumber
-                                aria-label="自定义语速"
-                                min={0.25}
-                                max={4}
-                                step={0.05}
-                                value={Number(speed)}
-                                className="w-full"
-                                onChange={(value) => {
-                                    if (value !== null) onConfigChange("audioSpeed", normalizeAudioSpeedValue(String(value)));
-                                }}
-                            />
-                            {doubao ? (
-                                <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
-                                    1x 为正常语速。情绪克制、低声不等于慢速；提示词也不要重复要求放慢或拖长尾音。
-                                </p>
-                            ) : null}
-                        </>
-                    )}
-                </fieldset>
+                {!elevenLabs ? (
+                    <fieldset className="space-y-2">
+                        <legend className="mb-2 text-xs" style={{ color: theme.node.muted }}>
+                            语速
+                        </legend>
+                        {referenceVoice ? (
+                            <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                参考音色模式请在提示词中描述语速和停顿；当前反代不使用语速倍率参数。
+                            </p>
+                        ) : (
+                            <>
+                                <Radio.Group aria-label="常用语速" value={speed} options={["0.75", "1", "1.25", "1.5"].map((value) => ({ value, label: audioSpeedLabel(value) }))} onChange={(event) => onConfigChange("audioSpeed", event.target.value)} />
+                                <InputNumber
+                                    aria-label="自定义语速"
+                                    min={0.25}
+                                    max={4}
+                                    step={0.05}
+                                    value={Number(speed)}
+                                    className="w-full"
+                                    onChange={(value) => {
+                                        if (value !== null) onConfigChange("audioSpeed", normalizeAudioSpeedValue(String(value)));
+                                    }}
+                                />
+                                {doubao ? (
+                                    <p className="text-xs leading-5" style={{ color: theme.node.muted }}>
+                                        1x 为正常语速。情绪克制、低声不等于慢速；提示词也不要重复要求放慢或拖长尾音。
+                                    </p>
+                                ) : null}
+                            </>
+                        )}
+                    </fieldset>
+                ) : null}
                 {doubao ? (
                     <details className="space-y-2 text-xs" style={{ color: theme.node.muted }}>
                         <summary className="cursor-pointer">豆包提示词写法</summary>
@@ -162,7 +195,7 @@ export function AudioSettingsPanel({ config, referenceAudioLabels, references = 
                         <p className="leading-5">参考图片：最多连接 1 张图片，写清要说的台词；不要与参考音频混用。</p>
                         <p className="leading-5">当前豆包协议没有独立发送声音指令、语言和方言参数；这些要求写入节点提示词，不保证每项都能精确执行。</p>
                     </details>
-                ) : (
+                ) : elevenLabs ? null : (
                     <label className="flex flex-col gap-2 text-xs" style={{ color: theme.node.muted }}>
                         声音指令
                         <Input.TextArea aria-label="声音指令" rows={3} value={config.audioInstructions || ""} placeholder="例如：自然、温暖的旁白" onChange={(event) => onConfigChange("audioInstructions", event.target.value)} />

@@ -7,9 +7,12 @@ import (
 
 func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 	return map[string]cloudAgentToolHandler{
-		agenttool.AgentProfileRead: {Read: cloudAgentHandleAgentProfileRead},
-		agenttool.MemorySearch:     {Read: cloudAgentHandleMemorySearch},
-		agenttool.MCPListTools:     {Read: cloudAgentHandleMCPListTools},
+		agenttool.DesignReadDocument:   {Read: cloudAgentHandleDesignRead},
+		agenttool.DesignInspectImage:   {Pipeline: cloudAgentToolVision},
+		agenttool.DesignProposeLayouts: {Read: cloudAgentHandleDesignLayouts},
+		agenttool.AgentProfileRead:     {Read: cloudAgentHandleAgentProfileRead},
+		agenttool.MemorySearch:         {Read: cloudAgentHandleMemorySearch},
+		agenttool.MCPListTools:         {Read: cloudAgentHandleMCPListTools},
 		// MCP is a write-policy tool whose network work must happen outside the
 		// checkpoint transaction. Read is the outside-transaction executor; the
 		// non-nil Write adapter keeps the registry's write/preview contract

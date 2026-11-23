@@ -29,6 +29,7 @@ type DesignDocumentSummary struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
+	SubModule   string    `json:"subModule"`
 	CoverURL    string    `json:"coverUrl"`
 	PageCount   int       `json:"pageCount"`
 	Revision    int64     `json:"revision"`
@@ -58,7 +59,7 @@ func (s *Service) ListDesignDocuments(userID string) ([]DesignDocumentSummary, e
 	}
 	summaries := make([]DesignDocumentSummary, 0, len(documents))
 	for _, document := range documents {
-		summaries = append(summaries, designSummary(document))
+		summaries = append(summaries, designListSummary(document))
 	}
 	return summaries, nil
 }
@@ -126,7 +127,22 @@ func (s *Service) DeleteDesignDocument(userID string, id string) error {
 	if err := s.repo.DeleteDesignDocument(userID, id); err != nil {
 		return designNotFound(err)
 	}
+	// 设计稿与云 Agent 使用的 ds-<id> 壳画布一一对应。文档删除后壳画布失去来源，
+	// 一并清理，避免在画布列表里留下孤儿画布。壳画布不存在（从未创建或已被清理）
+	// 或后台任务正在收尾（CanvasAgentBusyError）都不应让文档删除失败。
+	if err := s.repo.DeleteCanvasProject(userID, cloudAgentDesignShellID(id)); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || isCanvasAgentBusy(err) {
+			return nil
+		}
+		return err
+	}
 	return nil
+}
+
+// isCanvasAgentBusy 判断错误是否是壳画布后台任务收尾导致的忙碌拒绝。
+func isCanvasAgentBusy(err error) bool {
+	var busy *repository.CanvasAgentBusyError
+	return errors.As(err, &busy)
 }
 
 type normalizedDesignRequest struct {
@@ -184,12 +200,39 @@ func designSummary(document model.DesignDocument) DesignDocumentSummary {
 		ID:          document.ID,
 		Title:       document.Title,
 		Description: document.Description,
+		SubModule:   designSubModule(document.DocJSON),
 		CoverURL:    document.CoverURL,
 		PageCount:   document.PageCount,
 		Revision:    document.Revision,
 		CreatedAt:   document.CreatedAt,
 		UpdatedAt:   document.UpdatedAt,
 	}
+}
+
+func designListSummary(document repository.DesignDocumentListItem) DesignDocumentSummary {
+	return DesignDocumentSummary{
+		ID:          document.ID,
+		Title:       document.Title,
+		Description: document.Description,
+		SubModule:   document.SubModule,
+		CoverURL:    document.CoverURL,
+		PageCount:   document.PageCount,
+		Revision:    document.Revision,
+		CreatedAt:   document.CreatedAt,
+		UpdatedAt:   document.UpdatedAt,
+	}
+}
+
+func designSubModule(docJSON string) string {
+	var doc struct {
+		Metadata struct {
+			SubModule string `json:"subModule"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal([]byte(docJSON), &doc) != nil {
+		return ""
+	}
+	return doc.Metadata.SubModule
 }
 
 func designView(document model.DesignDocument) *DesignDocumentView {

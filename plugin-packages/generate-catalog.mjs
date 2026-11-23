@@ -67,6 +67,13 @@ const audioParams = [
   ["providerOptions", "object", false, "provider-specific fields", "插件命名空间内的厂商扩展字段。"]
 ];
 
+const stsParams = [
+  ["model", "string", true, "model_id", "Speech to Speech 模型 ID。"],
+  ["prompt", "string", false, "unused", "可选文本提示；ElevenLabs STS 主要使用参考音频与声音设置。"],
+  ["audios", "media[]", true, "multipart audio", "用于转换音色的参考音频；首个按顺序连接的文件作为音频输入。"],
+  ["providerOptions", "object", false, "provider-specific fields", "插件命名空间内的厂商扩展字段。"]
+];
+
 const parameters = (items) => items.map(([name, type, required, mapping, description]) => ({ name, type, required, mapping, description }));
 const config = (extra = []) => ({
   fields: [
@@ -479,6 +486,58 @@ add({
     instructions: omit(coalesce(ref("request.extra.audioInstructions"), ref("request.providerOptions.openai-audio.instructions")))
   }),
   response: { binaryPayload: true, resultKind: "audio", status: "succeeded", errorPaths: ["error.code"], messagePaths: ["error.message"] }
+});
+
+add({
+  id: "elevenlabs-tts", providerId: "elevenlabs-tts", name: "ElevenLabs Text to Speech", vendor: "ElevenLabs", capability: "audio",
+  version: "2.1.0",
+  baseUrl: "https://api.elevenlabs.io", auth: { type: "header", field: "apiKey", header: "xi-api-key" }, params: audioParams,
+  notes: "同步 /v1/text-to-speech/{voice_id} 返回原始音频流。voice_id 使用影策音色字段；API Key 通过 xi-api-key 请求头发送。",
+  create: {
+    method: "POST",
+    path: "/v1/text-to-speech/{{request.extra.audioVoice}}",
+    contentType: "application/json",
+    query: {
+      output_format: coalesce(ref("request.providerOptions.elevenlabs-tts.output_format"), "mp3_44100_128")
+    },
+    body: {
+      text: ref("request.prompt"),
+      model_id: coalesce(ref("request.model"), "eleven_multilingual_v2"),
+      language_code: omit(ref("request.providerOptions.elevenlabs-tts.language_code")),
+      voice_settings: omit(ref("request.providerOptions.elevenlabs-tts.voice_settings"))
+    }
+  },
+  response: { binaryPayload: true, resultKind: "audio", status: "succeeded" }
+});
+
+add({
+  id: "elevenlabs-sts", providerId: "elevenlabs-sts", name: "ElevenLabs Speech to Speech", vendor: "ElevenLabs", capability: "audio",
+  version: "1.0.0",
+  baseUrl: "https://api.elevenlabs.io", auth: { type: "header", field: "apiKey", header: "xi-api-key" }, params: stsParams,
+  notes: "同步 /v1/speech-to-speech/{voice_id} 接收一段参考音频并返回转换音色后的原始音频流。voice_id 使用影策音色字段；API Key 通过 xi-api-key 请求头发送。",
+  create: {
+    method: "POST",
+    path: "/v1/speech-to-speech/{{request.extra.audioVoice}}",
+    contentType: "multipart/form-data",
+    query: {
+      output_format: coalesce(ref("request.providerOptions.elevenlabs-sts.output_format"), "mp3_44100_128")
+    },
+    body: {
+      model_id: ref("request.model"),
+      voice_settings: omit(ref("request.providerOptions.elevenlabs-sts.voice_settings")),
+      remove_background_noise: omit(ref("request.providerOptions.elevenlabs-sts.remove_background_noise"))
+    },
+    files: [{
+      name: "audio",
+      source: first(sorted(ref("request.audios"))),
+      filename: "source-audio"
+    }]
+  },
+  validations: [{
+    assert: gte(len(ref("request.audios")), 1),
+    message: "ElevenLabs Speech to Speech 需要连接 1 段参考音频"
+  }],
+  response: { binaryPayload: true, resultKind: "audio", status: "succeeded" }
 });
 
 add({
@@ -1282,7 +1341,7 @@ function manifestFor(spec) {
     version: spec.version || "2.0.0",
     author: `${spec.vendor} / 影策`,
     description: `${spec.name} 独立请求协议插件。`,
-    documentation: `# ${spec.name}\n\n完整字段、映射、响应、鉴权和兼容边界见包内 README.md 与 docs/interface.md。\n\n## 影策运行时合同\n\n用户只操作统一的文本、图片或视频能力；插件负责把统一请求转换为 ${spec.name} 上游协议。`,
+    documentation: `# ${spec.name}\n\n完整字段、映射、响应、鉴权和兼容边界见包内 README.md 与 docs/interface.md。\n\n## 影策运行时合同\n\n用户只操作统一的${spec.capability === "text" ? "文本" : spec.capability === "image" ? "图片" : spec.capability === "video" ? "视频" : "音频"}能力；插件负责把统一请求转换为 ${spec.name} 上游协议。`,
     permissions: ["generation.run", "media.read"],
     configuration: spec.configuration || config(),
     contributes: {

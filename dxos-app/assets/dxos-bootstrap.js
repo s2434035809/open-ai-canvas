@@ -210,7 +210,7 @@
   // 这些状态同时被 fetch/XHR 桥（上方）和媒体直连（下方）使用，所以必须定义在
   // 顶层作用域：严格模式下函数声明在块里是块级作用域，写在 if (bridge) {} 内部
   // 会让 uploadThroughProxy / DxosXHR 拿不到 probeBackendOrigin 和 uploadToken。
-  var BACKEND_PORT_BASE = __YINGCE_BACKEND_PORT__;
+  var BACKEND_PORT_BASE = 1724;
   var BACKEND_PORT_SPAN = 20;
   var backendOrigin = '';
   var backendProbe = null;
@@ -819,7 +819,8 @@
     }
     function notifyDownloadFailure(reason) {
       try {
-        bridge.invoke('ui.notify', { permission: NOTIFY_PERMISSION, message: reason }).catch(function () {});
+        var activeBridge = window.dx && typeof window.dx.invoke === 'function' ? window.dx : bridge;
+        activeBridge.invoke('ui.notify', { permission: NOTIFY_PERMISSION, message: reason }).catch(function () {});
       } catch (_) { /* 通知失败不影响主流程，诊断日志已经有了 */ }
     }
     function downloadNameFor(anchor, path) {
@@ -888,14 +889,10 @@
     function runDownload(anchor) {
       var source = downloadSource(anchor);
       if (!source) return false;
-      // 沙箱 iframe 里没有 window.dx（缺 allow-same-origin），只能用 postMessage 桥。
-      // file.export 与 mcp.call 走同一个 request 通道，宿主只额外校验 permission 与
-      // app.<id>.file.write 声明，因此这里不能再用 nativeBridge 作为前提；
-      // 但必须确认请求来自 DX OS 宿主，否则会把普通浏览器的下载一起拦掉。
-      if (!hostContextSeen) return false;
+      var activeBridge = window.dx && typeof window.dx.invoke === 'function' ? window.dx : bridge;
       (source.blob ? Promise.resolve(source.blob) : fetchDownloadBlob(source.path)).then(function (blob) {
         return blob.arrayBuffer().then(function (buffer) {
-          return bridge.invoke('file.export', {
+          return activeBridge.invoke('file.export', {
             permission: EXPORT_PERMISSION,
             destination: 'download',
             name: source.name, mime: blob.type || 'application/octet-stream',
@@ -946,6 +943,203 @@
           };
         }
       } catch (_) { /* 原型被冻结时退回 document 捕获路径 */ }
+    }
+    if (typeof HTMLFormElement === 'function' && HTMLFormElement.prototype && !HTMLFormElement.prototype.__dxosFormSubmitPatched) {
+      var formPrototype = HTMLFormElement.prototype;
+      var nativeFormSubmit = formPrototype.submit;
+      try {
+        Object.defineProperty(formPrototype, '__dxosFormSubmitPatched', { value: true, configurable: true });
+        formPrototype.submit = function () {
+          var action = String(this.getAttribute('action') || this.action || '');
+          if (action.indexOf('/ecommerce/download') !== -1) {
+            var inputs = this.querySelectorAll('input[name="resourceId"]');
+            var ids = [];
+            for (var i = 0; i < inputs.length; i++) {
+              if (inputs[i].value) ids.push('resourceId=' + encodeURIComponent(inputs[i].value));
+            }
+            if (ids.length) {
+              notifyDownloadFailure('正在打包并导出 ' + inputs.length + ' 张图片…');
+              var queryPath = '/api/ecommerce/download?' + ids.join('&');
+              fetchDownloadBlob(queryPath).then(function (blob) {
+                return blob.arrayBuffer().then(function (buffer) {
+                  var activeBridge = window.dx && typeof window.dx.invoke === 'function' ? window.dx : bridge;
+                  return activeBridge.invoke('file.export', {
+                    permission: EXPORT_PERMISSION,
+                    destination: 'download',
+                    name: '电商图片.zip',
+                    mime: 'application/zip',
+                    content: encodeBase64(new Uint8Array(buffer)),
+                    bridgeTimeoutMs: 120000
+                  });
+                });
+              }).then(function (result) {
+                if (result && result.saved === false && !result.cancelled) throw new Error(EXPORT_FAILURE_REASON);
+              }).catch(reportDownloadFailure);
+              return;
+            }
+          }
+          return nativeFormSubmit.apply(this, arguments);
+        };
+      } catch (_) { /* 原型被冻结时跳过 */ }
+    }
+    // ── 电商图片导出按钮拦截器（直接在 capture 阶段接管） ─────────────────
+    if (document && typeof document.addEventListener === 'function') {
+      var isExportingCommerce = false;
+      document.addEventListener('click', function (event) {
+        var target = event.target;
+        var btn = target && target.closest ? target.closest('button') : null;
+        if (!btn) return;
+        var text = (btn.innerText || btn.textContent || '').trim();
+        var aria = String(btn.getAttribute('aria-label') || '');
+
+        var isBatchZip = text.indexOf('导出全部') !== -1 || text.indexOf('导出已选') !== -1 || (text === '导出' && aria.indexOf('导出图片') !== -1);
+        var isSingleCard = aria.indexOf('下载第') !== -1 && aria.indexOf('张') !== -1;
+
+        if (!isBatchZip && !isSingleCard) return;
+
+        if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
+        if (isExportingCommerce) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+
+        var activeBridge = window.dx && typeof window.dx.invoke === 'function' ? window.dx : bridge;
+
+        if (isSingleCard) {
+          var card = btn.closest('.commerce-output-card');
+          var singleRid = null;
+          if (card) {
+            var img = card.querySelector('img');
+            var src = img ? (img.getAttribute('src') || img.src || '') : '';
+            var m = src.match(/\/api\/resources\/([0-9a-f]{32})\/file/i);
+            if (m) singleRid = m[1];
+          }
+          if (!singleRid) {
+            notifyDownloadFailure('未找到该图片的资源 ID');
+            return;
+          }
+          isExportingCommerce = true;
+          notifyDownloadFailure('正在导出单张图片…');
+          fetchDownloadBlob('/api/resources/' + singleRid + '/file?download=1').then(function (blob) {
+            return blob.arrayBuffer().then(function (buffer) {
+              return activeBridge.invoke('file.export', {
+                permission: EXPORT_PERMISSION,
+                destination: 'download',
+                name: (singleRid.slice(0, 8)) + '.png',
+                mime: blob.type || 'image/png',
+                content: encodeBase64(new Uint8Array(buffer)),
+                bridgeTimeoutMs: 120000
+              });
+            });
+          }).then(function (result) {
+            if (result && result.saved === false && !result.cancelled) throw new Error(EXPORT_FAILURE_REASON);
+          }).catch(reportDownloadFailure).finally(function () {
+            isExportingCommerce = false;
+          });
+          return;
+        }
+
+        // 批量导出全部/已选图片为 ZIP
+        isExportingCommerce = true;
+        notifyDownloadFailure('正在打包并准备导出…');
+
+        function resolvePlan() {
+          var cards = Array.from(document.querySelectorAll('.commerce-output-card'));
+          var selectedCards = cards.filter(function (c) { return c.classList.contains('is-selected'); });
+          var targetCards = (text.indexOf('导出已选') !== -1 && selectedCards.length > 0)
+            ? selectedCards
+            : (cards.length > 0 ? cards : []);
+
+          var domRids = [];
+          for (var i = 0; i < targetCards.length; i++) {
+            var cardImg = targetCards[i].querySelector('img');
+            var cardSrc = cardImg ? (cardImg.getAttribute('src') || cardImg.src || '') : '';
+            var match = cardSrc.match(/\/api\/resources\/([0-9a-f]{32})\/file/i);
+            if (match) domRids.push(match[1]);
+          }
+
+          var titleEl = document.querySelector('.commerce-output-title h2') || document.querySelector('.commerce-assistant-title') || document.querySelector('h1, h2');
+          var pageName = titleEl ? (titleEl.innerText || titleEl.textContent || '').trim() : '';
+
+          if (domRids.length > 0 && domRids.length === targetCards.length) {
+            return Promise.resolve({ name: pageName || '电商图片', resourceIds: domRids });
+          }
+
+          var projectId = new URLSearchParams(window.location.search).get('project');
+          if (!projectId) {
+            if (domRids.length > 0) return Promise.resolve({ name: pageName || '电商图片', resourceIds: domRids });
+            return Promise.reject(new Error('未找到当前电商项目 ID'));
+          }
+
+          return probeBackendOrigin().then(function (origin) {
+            return nativeFetch(origin + '/api/ecommerce/projects/' + encodeURIComponent(projectId));
+          }).then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          }).then(function (json) {
+            var proj = json && json.data;
+            var plan = proj && proj.planJson ? JSON.parse(proj.planJson) : null;
+            var images = plan && Array.isArray(plan.images) ? plan.images : [];
+            var selectedCardIds = new Set(selectedCards.map(function (c) { return c.getAttribute('data-ecommerce-image-id'); }));
+            if (text.indexOf('导出已选') !== -1 && selectedCardIds.size > 0) {
+              images = images.filter(function (img) { return selectedCardIds.has(img.id); });
+            }
+            var taskIds = images.map(function (img) { return img.taskId; }).filter(Boolean);
+            if (!taskIds.length) throw new Error('项目中没有已完成的生图任务');
+
+            return Promise.all(taskIds.map(function (tid) {
+              return probeBackendOrigin().then(function (origin) {
+                return nativeFetch(origin + '/api/tasks/' + encodeURIComponent(tid)).then(function (r) {
+                  return r.ok ? r.json() : null;
+                });
+              }).then(function (tjson) {
+                var tdata = tjson && tjson.data;
+                var resJson = tdata && tdata.resultJson ? (typeof tdata.resultJson === 'string' ? JSON.parse(tdata.resultJson) : tdata.resultJson) : null;
+                var img0 = resJson && resJson.images && resJson.images[0];
+                return img0 && img0.resourceId ? img0.resourceId : null;
+              }).catch(function () { return null; });
+            })).then(function (rids) {
+              var validRids = rids.filter(Boolean);
+              if (!validRids.length) throw new Error('未能获取到生成图片的资源 ID');
+              return {
+                name: (proj && proj.name) || pageName || '电商图片',
+                resourceIds: validRids
+              };
+            });
+          });
+        }
+
+        resolvePlan().then(function (info) {
+          var rids = info.resourceIds;
+          var fileName = (info.name || '电商图片').replace(/[\\/:*?"<>|]/g, '-') + '-电商图片.zip';
+          notifyDownloadFailure('正在打包并导出 ' + rids.length + ' 张图片…');
+          var query = rids.map(function (id) { return 'resourceId=' + encodeURIComponent(id); }).join('&');
+          return probeBackendOrigin().then(function (origin) {
+            return nativeFetch(origin + '/api/ecommerce/download?' + query);
+          }).then(function (response) {
+            if (!response.ok) throw new Error('打包服务返回 HTTP ' + response.status);
+            return response.arrayBuffer();
+          }).then(function (buffer) {
+            return activeBridge.invoke('file.export', {
+              permission: EXPORT_PERMISSION,
+              destination: 'download',
+              name: fileName,
+              mime: 'application/zip',
+              content: encodeBase64(new Uint8Array(buffer)),
+              bridgeTimeoutMs: 180000
+            });
+          }).then(function (result) {
+            if (result && result.saved === false && !result.cancelled) throw new Error(EXPORT_FAILURE_REASON);
+            activeBridge.invoke('ui.notify', {
+              permission: NOTIFY_PERMISSION,
+              message: '已成功导出 ' + rids.length + ' 张图片到下载文件夹！'
+            }).catch(function () {});
+          });
+        }).catch(reportDownloadFailure).finally(function () {
+          isExportingCommerce = false;
+        });
+      }, true);
     }
   }
   if (bridge) window.parent.postMessage({ dxos: 'v1', type: 'request', id: 'initial-context', action: 'system.getContext', args: {} }, '*');

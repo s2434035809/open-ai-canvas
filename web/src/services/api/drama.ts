@@ -669,6 +669,22 @@ export function composeDramaEpisode(projectId: string, episodeId: string) {
 
 export type DramaShotPatch = Partial<Pick<DramaShot, "speaker" | "dialogue" | "action" | "shotSize" | "camera" | "imagePrompt" | "videoPrompt">> & { transition?: DramaTransition; durationSeconds?: number };
 
+export type DramaStoryboardShotInput = Pick<DramaShot, "scene" | "speaker" | "dialogue" | "action" | "shotSize" | "camera" | "imagePrompt" | "videoPrompt"> & {
+    id?: string;
+    sceneCastId?: string;
+    castIds?: string[];
+    lookCastIds?: string[];
+    propIds?: string[];
+    durationSeconds: number;
+    sourceQuote?: string;
+    segmentTitle?: string;
+};
+
+/** 保存完整分镜；已有剧情段保持相邻并保留媒体版本，过期版本不会自动付费重做。 */
+export function saveDramaStoryboard(projectId: string, episodeId: string, input: { expectedRevision: number; shots: DramaStoryboardShotInput[] }) {
+    return http.put<DramaEpisodeDetail>(`${base(projectId)}/episodes/${encodeURIComponent(episodeId)}/storyboard`, input);
+}
+
 /** 让文本模型（重新）撰写指定剧情段的完整视频提示词。 */
 export function writeDramaSegmentPrompts(projectId: string, episodeId: string, segments: number[]) {
     return http.post<{ queued: number }>(`${base(projectId)}/episodes/${encodeURIComponent(episodeId)}/segments/prompts`, { segments });

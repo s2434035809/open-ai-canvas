@@ -3,7 +3,9 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -12,33 +14,86 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-BUN_IMAGE = 'oven/bun:1.3.13'
-LOCK_MARKER = '.bun-lock-sha256'
 AGENT_LOCK_MARKER = '.dxos-lock-sha256'
+# TypeScript 7 的并行检查器会按 CPU 数启动多个 checker；单线程模式降低构建内存峰值。
+BUILD_SCRIPT_RE = re.compile(r'"build"\s*:\s*"([^"]*)"')
 
 
-def lock_digest(stage):
-    return hashlib.sha256((stage / 'web' / 'bun.lock').read_bytes()).hexdigest()
+def find_bun():
+    candidates = [
+        shutil.which('bun'),
+        Path.home() / '.npm-global' / 'bin' / 'bun',
+        Path.home() / '.bun' / 'bin' / 'bun',
+        Path.home() / '.local' / 'bin' / 'bun',
+        '/opt/homebrew/bin/bun',
+        '/usr/local/bin/bun',
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return str(candidate)
+    return None
 
 
-def volume_marker(volume):
-    result = subprocess.run(['docker', 'run', '--rm', '-v', f'{volume}:/nm', 'alpine', 'sh', '-c',
-                             f'cat /nm/{LOCK_MARKER} 2>/dev/null || true'],
-                            capture_output=True, text=True)
-    return result.stdout.strip()
+def install_dependencies(stage, bun):
+    print('按 web/bun.lock 在本机安装前端依赖（不需要 Docker）…')
+    subprocess.run([bun, 'install', '--frozen-lockfile'], cwd=stage / 'web', check=True)
 
 
-def write_volume_marker(volume, digest):
-    subprocess.run(['docker', 'run', '--rm', '-v', f'{volume}:/nm', 'alpine', 'sh', '-c',
-                    f'printf %s {digest} > /nm/{LOCK_MARKER}'], check=True)
+def bound_typecheck_memory(stage):
+    """把 tsc 的并行检查器限制为单线程，避免在低内存 Docker 虚拟机里被 OOM 杀死。"""
+    package = stage / 'web' / 'package.json'
+    source = package.read_text()
+    match = BUILD_SCRIPT_RE.search(source)
+    if not match or 'tsc --noEmit' not in match.group(1) or '--singleThreaded' in match.group(1):
+        return
+    command = match.group(1).replace('tsc --noEmit', 'tsc --noEmit --singleThreaded', 1)
+    package.write_text(source[:match.start(1)] + command + source[match.end(1):])
+    print(f'类型检查改为单线程（避免 OOM）：{command}')
 
 
-def install_dependencies(stage, volume):
-    print(f'刷新 Bun 依赖卷 {volume}（按 web/bun.lock 安装，需要联网）…')
-    subprocess.run(['docker', 'run', '--rm',
-                    '-v', f'{stage}:/app', '-v', f'{volume}:/app/web/node_modules',
-                    '-w', '/app/web', BUN_IMAGE, 'sh', '-c', 'bun install --frozen-lockfile'], check=True)
-    write_volume_marker(volume, lock_digest(stage))
+def bound_vite_chunk_count(stage):
+    """合并 @lobehub/icons 与 shiki/mermaid 的零散动态分片，避免包内文件数突破 DX OS 2048 上限。"""
+    vite_config = stage / 'web/vite.config.ts'
+    if not vite_config.is_file():
+        return
+    source = vite_config.read_text()
+    if 'vendor-lobe-icons' in source:
+        return
+    needle = 'groups: ['
+    if source.count(needle) != 1:
+        return
+    extra_groups = """groups: [
+                        {
+                            name: "vendor-lobe-icons",
+                            minSize: 0,
+                            test: /node_modules[\\\\/]@lobehub[\\\\/]icons[\\\\/]/,
+                            priority: 25,
+                        },
+                        {
+                            name: "vendor-shiki",
+                            minSize: 0,
+                            test: /node_modules[\\\\/](?:@shikijs|shiki)[\\\\/]/,
+                            priority: 16,
+                        },
+                        {
+                            name: "vendor-mermaid",
+                            minSize: 0,
+                            test: /node_modules[\\\\/](?:mermaid|@mermaid-js|langium|chevrotain)[\\\\/]/,
+                            priority: 15,
+                        },"""
+    vite_config.write_text(source.replace(needle, extra_groups, 1))
+
+
+
+def build_frontend(stage, commit, bun):
+    env = os.environ.copy()
+    env['CANVAS_BUILD_COMMIT'] = commit
+    command = [bun, 'run', 'build']
+    result = subprocess.run(command, cwd=stage / 'web', env=env)
+    if result.returncode in (137, -9):
+        raise SystemExit('前端构建被系统终止：可用内存不足，请关闭占用内存的程序后重试。')
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, command)
 
 
 def find_npm():
@@ -154,10 +209,8 @@ def main():
                         help='目标提交号；git archive 导出的源码不含 .git，必须用它标注来源')
     parser.add_argument('--package-script', default=None,
                         help='打包脚本路径；配合 --source-root 使用当前仓库里最新的 dxos-app/build.py')
-    parser.add_argument('--deps-volume', default='oc-web-nm',
-                        help='存放 web/node_modules 的 Docker 卷名')
     parser.add_argument('--refresh-deps', action='store_true',
-                        help='强制按当前 web/bun.lock 重装依赖卷（上游升级依赖后用）')
+                        help='强制按当前 web/bun.lock 重新安装前端依赖')
     parser.add_argument('--lineage', choices=('auto', 'main', 'dev'), default='auto',
                         help='安装包源码线，透传给 build.py；auto 按后端迁移计划识别')
     args = parser.parse_args()
@@ -208,23 +261,18 @@ def main():
     if 'base: "./"' not in vite_source:
         replace_once(vite_config, 'export default defineConfig({',
                      'export default defineConfig({\n    base: "./",')
-    digest = lock_digest(stage)
-    recorded = volume_marker(args.deps_volume)
-    if args.refresh_deps or (recorded and recorded != digest):
-        reason = '显式要求刷新' if args.refresh_deps else 'web/bun.lock 已变化'
-        print(f'依赖卷与当前锁文件不一致（{reason}）')
-        install_dependencies(stage, args.deps_volume)
-    elif not recorded:
-        print(f'依赖卷 {args.deps_volume} 没有锁文件标记，先沿用现有依赖；构建报缺依赖时加 --refresh-deps')
+    bound_vite_chunk_count(stage)
+    bound_typecheck_memory(stage)
+    bun = find_bun()
+    if not bun:
+        raise SystemExit('找不到 Bun：在线更新需要本机 Bun 1.x，请先安装 Bun 后重试（不再依赖 Docker）。')
+    if args.refresh_deps or not (stage / 'web' / 'node_modules').is_dir():
+        install_dependencies(stage, bun)
     metadata = {'commit': commit, 'ref': commit if args.source_root else args.ref,
                 'version': (stage / 'VERSION').read_text().strip(),
-                'adaptations': ['hash-router', 'host-cookie-auth', 'relative-assets', 'opaque-frame-locks']}
-    subprocess.run(['docker', 'run', '--rm', '--network', 'none',
-                    '-v', f'{stage}:/app', '-v', f'{args.deps_volume}:/app/web/node_modules:ro',
-                    '--tmpfs', '/app/web/node_modules/.vite-temp',
-                    '-w', '/app/web', '-e', f'CANVAS_BUILD_COMMIT={commit}',
-                    BUN_IMAGE, 'sh', '-c',
-                    'bun run build'], check=True)
+                'adaptations': ['hash-router', 'host-cookie-auth', 'relative-assets',
+                                'opaque-frame-locks', 'single-threaded-typecheck']}
+    build_frontend(stage, commit, bun)
     (stage / 'web/dist/dxos-build-source.json').write_text(json.dumps(metadata, indent=2) + '\n')
     if not args.no_package:
         package_script = Path(args.package_script) if args.package_script else REPO / 'dxos-app/build.py'

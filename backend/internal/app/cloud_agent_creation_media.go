@@ -183,6 +183,9 @@ func (s *Service) prepareCloudAgentCreationMedia(run *model.CloudAgentExecution,
 			if !ok || seen[id] {
 				return CreateTaskRequest{}, nil, BadAuthRequest("参考素材不在本轮授权附件中或重复")
 			}
+			if attachment.Kind == "file" {
+				return CreateTaskRequest{}, nil, BadAuthRequest("文本文档只能作为对话上下文，不能作为图片或视频生成参考素材")
+			}
 			seen[id] = true
 			resource, err := s.repo.ResourceForUser(run.UserID, id)
 			if err != nil || resource.Status != model.ResourceStatusReady || !strings.HasPrefix(strings.ToLower(resource.MimeType), attachment.Kind+"/") {

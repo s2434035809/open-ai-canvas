@@ -54,7 +54,7 @@ export const koKR: Messages = {
             toolboxImage: "이미지 생성",
             toolboxVideo: "동영상 생성",
             skills: "스킬",
-            design: "디자인",
+            design: "디자인 스튜디오",
             plugins: "플러그인",
             assets: "에셋",
             history: "창작 기록",

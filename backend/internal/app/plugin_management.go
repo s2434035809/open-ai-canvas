@@ -111,6 +111,12 @@ var systemPaymentPolicies = map[string]PluginManagementView{
 
 func pluginManagement(pluginID string, source string) PluginManagementView {
 	if strings.TrimSpace(source) == PluginOriginUploaded {
+		if isCreativeApplicationID(pluginID) {
+			return PluginManagementView{
+				Origin: PluginOriginUploaded, Kind: PluginKindApplication,
+				ActivationScope: PluginScopeUser, ConfigurationScope: PluginConfigurationNone,
+			}
+		}
 		return PluginManagementView{
 			Origin: PluginOriginUploaded, Kind: PluginKindProtocol,
 			ActivationScope: PluginScopeSystem, ConfigurationScope: PluginConfigurationSystem,
@@ -201,7 +207,7 @@ func (s *Service) pluginStateForUser(actor *model.User, pluginID string, items [
 	source := "bundled"
 	if hasRuntime {
 		source = runtimePlugin.Source
-	} else if !isKnownRuntimeOptionalPlugin(pluginID) {
+	} else if !isKnownRuntimeOptionalPlugin(pluginID) && !isCreativeApplicationID(pluginID) {
 		return PluginStateView{}, fmt.Errorf("插件 %q 不存在", pluginID)
 	}
 	policy := pluginManagement(pluginID, source)
@@ -216,6 +222,16 @@ func (s *Service) pluginStateForUser(actor *model.User, pluginID string, items [
 		}
 		if platformState != nil {
 			platformAvailable = platformState.Available
+		}
+	}
+	blockedReason := ""
+	if isCreativeApplicationID(pluginID) {
+		if !hasRuntime {
+			platformAvailable, blockedReason = false, "请先由管理员安装此应用插件"
+		} else if runtimePlugin.Status == "invalid" || runtimePlugin.Manifest.Application == nil {
+			platformAvailable, blockedReason = false, "应用插件安装包无效，请由管理员重新安装"
+		} else {
+			platformAvailable = platformAvailable && runtimePlugin.Status == "enabled"
 		}
 	}
 
@@ -235,10 +251,7 @@ func (s *Service) pluginStateForUser(actor *model.User, pluginID string, items [
 		// explicitly saves a personal choice. Other official applications were
 		// already controlled by each user's local installation state.
 		if !userConfigured {
-			// 设计工作台与媒体转换一样是随宿主一起交付的本地创作能力，
-			// 没有需要额外配置的外部依赖，所以首次默认启用；用户仍可在插件中心关闭。
-			// 用户反馈是上游 1.6.9.2 的宿主内置入口，同样无需外部依赖。
-			if pluginID == PluginMediaConversion || pluginID == PluginDesignStudio || pluginID == PluginUserFeedback {
+			if pluginID == PluginMediaConversion || pluginID == PluginUserFeedback {
 				userEnabled = true
 			} else if hasRuntime && pluginID == WorkflowPluginRunningHub {
 				userEnabled = runtimePlugin.Status == "enabled"
@@ -256,7 +269,9 @@ func (s *Service) pluginStateForUser(actor *model.User, pluginID string, items [
 		CanToggle:        policy.ActivationScope == PluginScopeUser && platformAvailable,
 		CanConfigure:     policy.ConfigurationScope == PluginConfigurationUser && platformAvailable,
 	}
-	if !platformAvailable {
+	if blockedReason != "" {
+		state.BlockedReason = blockedReason
+	} else if !platformAvailable {
 		state.BlockedReason = "管理员已停用该插件"
 	} else if policy.ActivationScope == PluginScopeSystem {
 		state.BlockedReason = "系统插件由管理员统一管理"
@@ -282,7 +297,7 @@ func (s *Service) SetUserPluginEnabled(actor *model.User, pluginID string, enabl
 		return PluginStateView{}, Forbidden("系统插件只能由管理员统一管理")
 	}
 	if !current.PlatformAvailable {
-		return PluginStateView{}, Forbidden("管理员已停用该插件")
+		return PluginStateView{}, Forbidden(current.BlockedReason)
 	}
 	if s.repo == nil {
 		return PluginStateView{}, fmt.Errorf("插件状态存储未初始化")
@@ -329,7 +344,7 @@ func (s *Service) SetPluginPlatformAvailability(actor *model.User, pluginID stri
 	policy := pluginManagement(pluginID, source)
 	previousRuntimeEnabled := false
 	runtimeChanged := false
-	if policy.ActivationScope == PluginScopeSystem && (hasRuntime || pluginID != PluginOfficialAssetLibrary) {
+	if (policy.ActivationScope == PluginScopeSystem || isCreativeApplicationID(pluginID)) && (hasRuntime || pluginID != PluginOfficialAssetLibrary) {
 		if !hasRuntime {
 			return AdminPluginStateView{}, fmt.Errorf("插件 %q 缺少运行时", pluginID)
 		}
@@ -358,6 +373,9 @@ func (s *Service) SetPluginPlatformAvailability(actor *model.User, pluginID stri
 }
 
 func isKnownRuntimeOptionalPlugin(pluginID string) bool {
+	if isCreativeApplicationID(pluginID) {
+		return false
+	}
 	if isSystemSMSPluginID(pluginID) {
 		return true
 	}

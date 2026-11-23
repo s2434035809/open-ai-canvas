@@ -40,7 +40,7 @@ func TestRegistryMatchesLegacyClassification(t *testing.T) {
 	}{
 		{"write", append(append([]string{}, legacyWrite...), MCPCallTool, DramaShotUpdate), Policy.Write},
 		{"cacheable", legacyCacheable, func(p Policy) bool { return p.Cacheable }},
-		{"readOnly", append(append([]string{}, legacyReadOnly...), MemorySearch, MCPListTools, DramaShotRead), Policy.ReadOnly},
+		{"readOnly", append(append([]string{}, legacyReadOnly...), MemorySearch, MCPListTools, DramaShotRead, DesignReadDocument), Policy.ReadOnly},
 		{"canvasRevision", legacyCanvasRev, func(p Policy) bool { return p.CacheScope == CacheCanvasRevision }},
 		{"offsetDefaults", legacyOffsetNorm, func(p Policy) bool { return len(p.OffsetDefaults) > 0 }},
 		{"media", legacyMedia, Policy.Media},

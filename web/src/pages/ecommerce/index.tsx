@@ -220,7 +220,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         if (incomingImageModel && imageModels.includes(incomingImageModel)) {
             const profile = modelCapabilityConfigFor(config, incomingImageModel).image;
             next.imageModel = incomingImageModel;
-            next.ratio = profile?.size.default || current.ratio;
+            next.ratio = profile && !profile.size.values.includes(current.ratio) ? profile.size.default || current.ratio : current.ratio;
             next.resolution = profile?.resolution.supported ? profile.resolution.default : profile?.quality.default || current.resolution;
         }
         return next;
@@ -2295,7 +2295,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                                 const profile = modelCapabilityConfigFor(config, value).image;
                                                 updateImage(image.id, {
                                                     imageModel: value,
-                                                    ratio: profile?.size.default || image.ratio,
+                                                    ratio: profile && image.ratio && profile.size.values.includes(image.ratio) ? image.ratio : profile?.size.default || image.ratio,
                                                     resolution: profile?.resolution.supported ? profile.resolution.default : profile?.quality.default || image.resolution,
                                                 });
                                             }}
@@ -2611,7 +2611,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     setDraft((current) => ({
                                         ...current,
                                         imageModel: model,
-                                        ratio: profile?.size.default || "1:1",
+                                        ratio: profile && current.ratio && profile.size.values.includes(current.ratio) ? current.ratio : profile?.size.default || "1:1",
                                         resolution: profile?.resolution.supported ? profile.resolution.default : profile?.quality.default || "auto",
                                         ...(current.imageType === "marketing"
                                             ? { typeOptions: { ...current.typeOptions, materialPlan: JSON.stringify(automaticMarketingSelections(parseMarketingSelections(current), profile?.size.values || [], profile?.size.default)) } }

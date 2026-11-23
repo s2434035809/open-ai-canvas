@@ -8,6 +8,8 @@ UPSTREAM_REF="${DXOS_UPSTREAM_REF:-upstream/main}"
 
 step() { printf "\n\033[1m== %s ==\033[0m\n" "$1"; }
 fail() { echo "错误：$*" >&2; exit 1; }
+[[ "$SOURCE_REF" == origin/main && "$UPSTREAM_REF" == upstream/main ]] \
+  || fail "main 构建入口仅允许 origin/main 与 upstream/main"
 
 step "1/4 拉取 fork main 与上游"
 git fetch origin --prune
@@ -50,6 +52,8 @@ python3 dxos-app/rebuild.py \
   --source-root "$SOURCE_DIR" \
   --ref "$SOURCE_REF" \
   --commit "$COMMIT" \
+  --lineage main \
+  --refresh-deps \
   --package-script "$PWD/dxos-app/build.py" \
   --backend-bin "$BACKEND_DIR/yingce-backend"
 
@@ -63,6 +67,10 @@ import json, sys, zipfile
 path, expected = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(path) as bundle:
     metadata = json.loads(bundle.read("dxos-build-source.json"))
+    lineage = json.loads(bundle.read("mcp/lineage.json"))
+    connector = json.loads(bundle.read("mcp/mcp.json"))
+if lineage.get("lineage") != "main" or connector["mcpServers"]["yingce-local"]["env"].get("YINGCE_SOURCE_LINEAGE") != "main":
+    raise SystemExit("包内源码线不是 main，拒绝安装")
 if metadata.get("commit") != expected:
     raise SystemExit(f"包内源码提交 {metadata.get('commit')} 与目标 {expected} 不一致")
 print("包内源码提交：", metadata["commit"])

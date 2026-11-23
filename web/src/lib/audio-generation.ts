@@ -76,6 +76,18 @@ export const openAIAudioFormatOptions = [
     { value: "pcm", label: "PCM" },
 ];
 
+export const elevenLabsDefaultAudioVoice = "21m00Tcm4TlvDq8ikWAM";
+export const elevenLabsDefaultAudioFormat = "mp3_44100_128";
+
+export const elevenLabsAudioVoiceOptions = [{ value: elevenLabsDefaultAudioVoice, label: "Rachel" }];
+
+export const elevenLabsAudioFormatOptions = [
+    { value: "mp3_44100_128", label: "MP3 44.1kHz 128kbps" },
+    { value: "mp3_44100_192", label: "MP3 44.1kHz 192kbps" },
+    { value: "wav_44100", label: "WAV 44.1kHz" },
+    { value: "pcm_44100", label: "PCM 44.1kHz" },
+];
+
 export const doubaoAudioFormatOptions = [
     { value: "mp3", label: "MP3" },
     { value: "wav", label: "WAV" },
@@ -87,17 +99,40 @@ export function isDoubaoAudioConfig(config: AiConfig) {
     return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "doubao-streaming-tts";
 }
 
+export function isElevenLabsAudioConfig(config: AiConfig) {
+    const interfaceType = resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType;
+    return interfaceType === "elevenlabs-tts" || interfaceType === "elevenlabs-sts";
+}
+
+export function isElevenLabsStsAudioConfig(config: AiConfig) {
+    return resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType === "elevenlabs-sts";
+}
+
+/** ElevenLabs separates TTS and STS by protocol; stale generic audio mode must not change it. */
+export function normalizeAudioModeForConfig(config: AiConfig, value = config.audioMode) {
+    const protocol = resolveModelRequestConfig(config, config.model || config.audioModel).interfaceType;
+    if (protocol === "elevenlabs-tts") return "tts";
+    if (protocol === "elevenlabs-sts") return "unified_edit";
+    return value;
+}
+
 export function audioVoiceOptionsForConfig(config: AiConfig) {
+    if (isElevenLabsAudioConfig(config)) return elevenLabsAudioVoiceOptions;
     return isDoubaoAudioConfig(config) ? doubaoAudioVoiceOptions : openAIAudioVoiceOptions;
 }
 
 export function audioFormatOptionsForConfig(config: AiConfig) {
+    if (isElevenLabsAudioConfig(config)) return elevenLabsAudioFormatOptions;
     return isDoubaoAudioConfig(config) ? doubaoAudioFormatOptions : openAIAudioFormatOptions;
 }
 
 export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
     const options = audioVoiceOptionsForConfig(config);
     const normalized = String(value || "").trim();
+    if (isElevenLabsAudioConfig(config)) {
+        if (!normalized || normalized === "alloy") return elevenLabsDefaultAudioVoice;
+        return normalized;
+    }
     if (isDoubaoAudioConfig(config)) {
         if (!normalized || normalized === "alloy") return "";
         return normalized;
@@ -107,6 +142,11 @@ export function normalizeAudioVoiceForConfig(config: AiConfig, value: string) {
 }
 
 export function normalizeAudioFormatForConfig(config: AiConfig, value: string) {
+    if (isElevenLabsAudioConfig(config)) {
+        const normalized = String(value || "").trim();
+        if (!normalized || normalized === "mp3" || normalized === "wav" || normalized === "pcm") return elevenLabsDefaultAudioFormat;
+        return normalized;
+    }
     const options = audioFormatOptionsForConfig(config);
     return options.some((item) => item.value === value) ? value : "mp3";
 }
@@ -118,7 +158,12 @@ export function audioVoiceLabelForConfig(config: AiConfig, value: string) {
 }
 
 export function canvasAudioSource(config: AiConfig, referenceLabels: string[]) {
-    const mode = config.audioMode === "tts" || config.audioMode === "unified_edit" ? config.audioMode : referenceLabels.length ? "unified_edit" : "tts";
+    const configuredMode = normalizeAudioModeForConfig(config);
+    const mode = configuredMode === "tts" || configuredMode === "unified_edit" ? configuredMode : referenceLabels.length ? "unified_edit" : "tts";
+    if (isElevenLabsAudioConfig(config)) {
+        const voice = audioVoiceLabelForConfig(config, config.audioVoice);
+        return { mode, label: mode === "unified_edit" ? `换声目标：${voice}` : `音色：${voice}` };
+    }
     if (mode === "unified_edit" && referenceLabels.length) {
         return { mode, label: referenceLabels.length === 1 ? `参考音色：${referenceLabels[0]}` : `参考音色：${referenceLabels.length} 段` };
     }

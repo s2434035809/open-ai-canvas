@@ -82,7 +82,8 @@ test("image loading reveals on load, stops on failure, and resets for a new resu
     await render(<CommerceResultImage key="b" src="/b.png" ratio={9 / 16} alt="作品" />);
     expect(host.querySelector(".is-loading")).not.toBeNull();
     await act(async () => host.querySelector("img")!.dispatchEvent(new Event("error")));
-    expect(host.textContent).toContain("图片加载失败");
+    expect(host.textContent).toContain("图片无法加载");
+    expect(host.textContent).toContain("结果链接可能已过期，请重新生成这张图");
     expect(host.querySelector(".commerce-progress-orbit")).toBeNull();
 });
 

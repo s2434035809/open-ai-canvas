@@ -237,7 +237,15 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 	if err := normalizeCloudAgentContextSelection(req); err != nil {
 		return err
 	}
-	mediaMessage := req.Surface == "creation" && len(req.Attachments) > 0 && req.AttachmentMode != "inherit"
+	mediaMessage := false
+	if req.Surface == "creation" && req.AttachmentMode != "inherit" {
+		for _, attachment := range req.Attachments {
+			if attachment.Kind == "image" || attachment.Kind == "video" || attachment.Kind == "audio" {
+				mediaMessage = true
+				break
+			}
+		}
+	}
 	if err := validateCloudAgentPrompt(req.Prompt, 16000, mediaMessage); err != nil {
 		return err
 	}
@@ -363,8 +371,8 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 		if attachment.StorageKey != "resource:"+attachment.ResourceID {
 			return BadAuthRequest("素材 storageKey 必须对应 resourceId")
 		}
-		if attachment.Kind != "image" && attachment.Kind != "video" && attachment.Kind != "audio" {
-			return BadAuthRequest("仅支持图片、视频、音频素材；文件和文档尚未接入")
+		if attachment.Kind != "image" && attachment.Kind != "video" && attachment.Kind != "audio" && attachment.Kind != "file" {
+			return BadAuthRequest("素材类型无效")
 		}
 		switch attachment.Role {
 		case "product", "person", "reference", "competitor", "style", "source":
@@ -642,6 +650,11 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	// 画布是可选绑定：有画布时必须属于当前用户且已保存；无画布时是平台级对话。
 	var canvas *model.CanvasProject
 	if req.CanvasID != "" {
+		if docID := cloudAgentDesignDocumentID(req.CanvasID); docID != "" {
+			if err := s.ensureCloudAgentDesignShell(userID, docID); err != nil {
+				return nil, err
+			}
+		}
 		canvas, err = s.repo.CanvasProjectForUser(userID, req.CanvasID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -657,7 +670,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	}
 	for _, attachment := range req.Attachments {
 		resource, err := s.repo.ResourceForUser(userID, attachment.ResourceID)
-		if err != nil || resource.Status != model.ResourceStatusReady || !strings.HasPrefix(strings.ToLower(resource.MimeType), attachment.Kind+"/") {
+		if err != nil || !cloudAgentCreationAttachmentResourceMatches(resource, attachment) {
 			return nil, BadAuthRequest("素材不存在、不属于当前用户、尚未就绪或类型不匹配")
 		}
 	}

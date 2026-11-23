@@ -28,6 +28,7 @@ for (const [key, value] of Object.entries({
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
+const { MemoryRouter, useNavigate } = await import("react-router");
 const agent = await import("@/services/api/agent");
 const history = await import("@/services/cloud-agent-conversations");
 const awaitImportHistory = await import("@/services/cloud-agent-history");
@@ -184,7 +185,11 @@ mock.module("@/components/canvas/canvas-cloud-agent-chat-ui", () => ({
     AgentSceneCapsules: () => null,
 }));
 mock.module("@/components/canvas/canvas-cloud-agent-panel-parts", () => ({
-    AgentLauncher: () => null,
+    AgentLauncher: ({ hidden, onOpen }: any) => (
+        <button type="button" data-testid="agent-launcher" hidden={hidden} onClick={onOpen}>
+            小影
+        </button>
+    ),
     AgentContextRing: () => null,
     ComposerControls: (props: any) => {
         controls = props;
@@ -261,7 +266,7 @@ async function mount(
     initialPending: CloudAgentPendingSubmission | null = null,
     target: AgentRequestTarget = { canvasId: "shared-canvas" },
     initialPrefill?: Omit<AgentPrefillRequest, "id">,
-    options: { draftCanvas?: boolean } = {},
+    options: { draftCanvas?: boolean; open?: boolean; route?: string } = {},
 ) {
     draftCanvasUntilPrepared = Boolean(options.draftCanvas);
     canvasPrepared = false;
@@ -283,7 +288,7 @@ async function mount(
     useUserStore.setState({ hydrated: true, user: { id: "sync-user", username: "test", displayName: "test", role: "user", status: "active" } });
     configureModels(false);
     useGlobalAgentStore.setState({
-        open: true,
+        open: options.open ?? true,
         canvas: target.canvasId ? { canvasId: target.canvasId, nodeCount: 2, selectedNodeIds: [], references: [] } : null,
         page: target.pageContext ? { context: target.pageContext, label: "第 1 集 · 镜头 1" } : null,
         prefillRequest: null,
@@ -292,13 +297,33 @@ async function mount(
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
+    let navigate: ReturnType<typeof useNavigate> | undefined;
+    function RoutedPanel() {
+        navigate = useNavigate();
+        return <CanvasCloudAgentPanel />;
+    }
     await act(async () => {
-        root.render(<CanvasCloudAgentPanel />);
+        root.render(
+            options.route ? (
+                <MemoryRouter initialEntries={[options.route]}>
+                    <RoutedPanel />
+                </MemoryRouter>
+            ) : (
+                <CanvasCloudAgentPanel />
+            ),
+        );
         await settle();
     });
     return {
         host,
         root,
+        navigate: async (path: string) => {
+            if (!navigate) throw new Error("测试面板未挂载 Router");
+            await act(async () => {
+                await navigate!(path);
+                await settle();
+            });
+        },
         close: async () => {
             await act(async () => root.unmount());
             host.remove();
@@ -1131,6 +1156,83 @@ test("手动重新打开当前云端历史时同步水位，旧 SSE 缓冲不会
         expect(conversationUI.messages.find((item: any) => item.id === "manual-history-answer")?.text).toBe("手动恢复的完整回复");
         await persist();
         expect(local.find((item) => item.id === activeId)?.lastEventSeq).toBe(6);
+        expect(generated).toBe(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("设计工作台根路由与模块路由都隐藏悬浮小影入口", async () => {
+    const mounted = await mount(chat("design-hidden", null), [], null, undefined, undefined, { open: false, route: "/plugins/design" });
+    try {
+        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        for (const path of ["/plugins/design/art", "/plugins/design/chat", "/plugins/design/audio/tts", "/plugins/design/ecommerce"]) {
+            await mounted.navigate(path);
+            expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        }
+        expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("SPA 进入设计页隐藏入口，离开后恢复且不影响相似路由前缀", async () => {
+    const mounted = await mount(chat("route-sync", null), [], null, undefined, undefined, { open: false, route: "/workspace" });
+    try {
+        expect(window.location.pathname).toBe("/");
+        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(false);
+        await mounted.navigate("/plugins/design/chat");
+        expect(window.location.pathname).toBe("/");
+        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        for (const path of ["/plugins/design-other", "/canvas/shared-canvas"]) {
+            await mounted.navigate(path);
+            expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(false);
+        }
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("无 Router 的独立面板安全读取浏览器路径并保留普通页入口", async () => {
+    const originalUrl = window.location.href;
+    try {
+        for (const [path, hidden] of [
+            ["/plugins/design/audio/tts", true],
+            ["/workspace", false],
+        ] as const) {
+            window.history.replaceState(null, "", path);
+            const mounted = await mount(chat("routerless", null), [], null, undefined, undefined, { open: false });
+            try {
+                expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(hidden);
+                expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+            } finally {
+                await mounted.close();
+            }
+        }
+    } finally {
+        window.history.replaceState(null, "", originalUrl);
+    }
+});
+
+test("设计页隐藏立绘后，宿主 openAgent 仍能打开并关闭同一个对话面板", async () => {
+    const initial = chat("design-panel", makeRun("design-result"));
+    const mounted = await mount(initial, [initial], null, undefined, undefined, { open: false, route: "/plugins/design/art" });
+    try {
+        expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+        await act(async () => {
+            useGlobalAgentStore.getState().openAgent();
+            await settle();
+        });
+        expect(useGlobalAgentStore.getState().open).toBe(true);
+        expect(mounted.host.querySelector(".canvas-agent-panel")).not.toBeNull();
+        expect(mounted.host.querySelector('[aria-label="草稿"]')).not.toBeNull();
+        expect(mounted.host.querySelector('[data-testid="conversation"]')?.textContent).toContain("结果-design-result");
+        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        await act(async () => {
+            useGlobalAgentStore.getState().closeAgent();
+        });
+        expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
         expect(generated).toBe(0);
     } finally {
         await mounted.close();

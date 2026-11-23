@@ -55,7 +55,7 @@ export const zhCN = {
             toolboxImage: "图片生成",
             toolboxVideo: "视频生成",
             skills: "技能",
-            design: "设计",
+            design: "设计工作台",
             plugins: "插件",
             assets: "资产",
             history: "创作历史",

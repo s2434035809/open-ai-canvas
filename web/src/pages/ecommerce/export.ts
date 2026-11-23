@@ -20,6 +20,7 @@ function deliverDownload(blob: Blob, fileName: string): EcommerceDownload {
 
 /** Browser downloads start in the click handler; large ZIPs stream from storage. */
 export function startEcommerceDownload(items: EcommerceExportItem[]): boolean {
+    if (typeof window !== "undefined" && ((window as any).__YINGCE_DXOS__ || (window as any).dx)) return false;
     if (!items.length || items.some((item) => !item.resourceId)) return false;
     if (items.length > 1) {
         const owner = getActiveUserScope();

@@ -1,6 +1,7 @@
 import { hasSkillLibraryAccess, useSkillLibraryAccess } from "@/lib/skill-access";
 import { createClientUUID } from "@/lib/client-id";
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent as ReactDragEvent } from "react";
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent as ReactDragEvent } from "react";
+import { UNSAFE_LocationContext as LocationContext } from "react-router";
 import { App, Button } from "antd";
 import { appQueryClient } from "@/lib/query-client";
 import { sameAgentRequestTarget, type AgentRequestTarget } from "@/lib/agent-page-context";
@@ -186,6 +187,10 @@ function approvalStateFromRun(nextRun: AgentRun | null): ApprovalState | null {
  * 页面通过 useGlobalAgentStore 发布画布或短剧上下文，发送时冻结当前目标。
  */
 export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
+    // 独立面板测试没有 Router；宿主内则订阅路由上下文，确保 SPA 导航后立即更新立绘可见性。
+    const routeLocation = useContext(LocationContext);
+    const pathname = routeLocation?.location.pathname ?? (typeof window === "undefined" ? "" : window.location.pathname);
+    const inDesignStudio = pathname === "/plugins/design" || pathname.startsWith("/plugins/design/");
     // 只订阅渲染要用的字段。画布每次选中、拖动或编辑都会重发上下文；订阅整份会让面板和全部消息跟着重渲染。
     // 选中节点只在发送时读取，审批目标节点状态只在有审批时订阅（见 approvalTargetGenerating）。
     const canvasId = useGlobalAgentStore((state) => state.canvas?.canvasId ?? "");
@@ -2554,7 +2559,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
 
     return (
         <>
-            <AgentLauncher theme={theme} statusColor={statusColor} approvalPending={Boolean(approval)} reducedMotion={Boolean(reducedMotion)} status={status} hidden={open} onOpen={onOpen} />
+            <AgentLauncher theme={theme} statusColor={statusColor} approvalPending={Boolean(approval)} reducedMotion={Boolean(reducedMotion)} status={status} hidden={open || inDesignStudio} onOpen={onOpen} />
             <AnimatePresence>
                 {open ? (
                     <motion.aside

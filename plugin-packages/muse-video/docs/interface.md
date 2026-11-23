@@ -233,6 +233,11 @@
               "$omitEmpty": {
                 "$ref": "request.resolution"
               }
+            },
+            "size": {
+              "$omitEmpty": {
+                "$ref": "request.aspectRatio"
+              }
             }
           }
         },
@@ -285,11 +290,23 @@
               },
               {
                 "$ref": "response.fail_reason"
+              },
+              {
+                "$ref": "response.error"
               }
             ]
           },
           "videos": {
             "$coalesce": [
+              {
+                "$ref": "response.result.url"
+              },
+              {
+                "$ref": "response.result.video_url"
+              },
+              {
+                "$ref": "response.data.result.url"
+              },
               {
                 "$ref": "response.url"
               },

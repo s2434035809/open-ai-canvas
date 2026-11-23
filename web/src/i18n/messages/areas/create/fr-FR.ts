@@ -165,6 +165,7 @@ export const frFR: DeepStringRecord<typeof zhCN> = {
         incomplete: "L'historique n'est pas encore entièrement chargé. Veuillez réessayer.",
         copyLink: "Copier le lien de la conversation",
         new: "Nouvelle création",
+        newHint: "Commencer une nouvelle conversation créative",
         listLabel: "Historique des conversations, de la plus récente à la plus ancienne",
         renameLabel: "Renommer la conversation",
         notStarted: "Rien de créé pour l'instant",

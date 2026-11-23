@@ -7,12 +7,14 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { RequireSkillAdmin } from "@/components/auth/require-skill-admin";
 // 功能开关守卫包在页面 Suspense 之外，懒加载会让整个工作区退回全屏加载页；体积很小，直接静态引入。
 import { RequireFeature } from "@/components/auth/require-feature";
+import { RequireApplicationPlugin } from "@/components/plugins/require-application-plugin";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import { AuthScene } from "@/pages/auth/auth-scene";
 import RouteErrorPage from "@/pages/route-error";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
+import { DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
 
 const AdminPage = lazy(() => import("@/pages/admin"));
 const EcommerceManagementPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-management-page"));
@@ -70,7 +72,15 @@ const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const NotFound = lazy(() => import("@/pages/not-found"));
-const DesignStudioPage = lazy(() => import("@/pages/design"));
+const DesignStudioPage = lazy(() => import("@/pages/design").then((module) => ({ default: module.DesignStudioPage })));
+const DesignArtModule = lazy(() => import("@/pages/design/modules/art").then((module) => ({ default: module.DesignArtModule })));
+const DesignChatModule = lazy(() => import("@/pages/design/modules/chat").then((module) => ({ default: module.ChatModuleScreen })));
+const DesignAudioModule = lazy(() => import("@/pages/design/modules/audio").then((module) => ({ default: module.DesignAudioModule })));
+const DesignEcommerceModule = lazy(() => import("@/pages/design/modules/ecommerce").then((module) => ({ default: module.DesignEcommerceModule })));
+const DesignEnhanceModule = lazy(() => import("@/pages/design/modules/enhance").then((module) => ({ default: module.DesignEnhanceModule })));
+const DesignTvModule = lazy(() => import("@/pages/design/modules/tv").then(({ DesignTvModule }) => ({ default: DesignTvModule })));
+const DesignSuiteModule = lazy(() => import("@/pages/design/modules/suite").then(({ DesignSuiteModule }) => ({ default: DesignSuiteModule })));
+const DesignLayersModule = lazy(() => import("@/pages/design/modules/layers").then((module) => ({ default: module.DesignLayersModule })));
 const SkillsPage = workspaceRoutePages.skills;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
 const PluginsPage = workspaceRoutePages.plugins;
@@ -90,6 +100,16 @@ function deferred(element: ReactNode) {
 
 function fullScreenDeferred(element: ReactNode) {
     return <Suspense fallback={<FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />}>{element}</Suspense>;
+}
+
+function applicationPlugin(pluginId: string, element: ReactNode) {
+    return (
+        <RequireAuth>
+            <RequireFeature feature="pluginCenterEnabled">
+                <RequireApplicationPlugin pluginId={pluginId}>{deferred(element)}</RequireApplicationPlugin>
+            </RequireFeature>
+        </RequireAuth>
+    );
 }
 
 function AuthenticatedWorkspaceLayout() {
@@ -201,12 +221,24 @@ const routes: RouteObject[] = [
                 ),
             },
             {
-                path: "/plugins/design",
-                element: (
-                    <RequireAuth>
-                        <RequireFeature feature="pluginCenterEnabled">{deferred(<DesignStudioPage />)}</RequireFeature>
-                    </RequireAuth>
-                ),
+                path: DESIGN_STUDIO_ROOT_PATH,
+                element: applicationPlugin(DESIGN_STUDIO_PLUGIN_ID, <DesignStudioPage />),
+                children: [
+                    { index: true, element: <Navigate to="art" replace /> },
+                    { path: "editor", element: <Navigate to={`${DESIGN_STUDIO_ROOT_PATH}/art`} replace /> },
+                    { path: "art/:documentId?", element: deferred(<DesignArtModule />) },
+                    { path: "chat/:conversationId?", element: deferred(<DesignChatModule />) },
+                    { path: "audio/:subView?", element: deferred(<DesignAudioModule />) },
+                    { path: "ecommerce", element: deferred(<DesignEcommerceModule />) },
+                    { path: "ecommerce/:categorySlug/:toolSlug", element: deferred(<DesignEcommerceModule />) },
+                    { path: "enhance", element: deferred(<DesignEnhanceModule />) },
+                    { path: "tv", element: <Navigate to={`${DESIGN_STUDIO_ROOT_PATH}/tv/drama`} replace /> },
+                    { path: "tv/:subApp/:projectId?", element: deferred(<DesignTvModule />) },
+                    { path: "suite", element: <Navigate to={`${DESIGN_STUDIO_ROOT_PATH}/suite/ai-apps`} replace /> },
+                    { path: "suite/:toolSlug/:itemId?", element: deferred(<DesignSuiteModule />) },
+                    { path: "layers/:projectId?", element: deferred(<DesignLayersModule />) },
+                    { path: "*", element: deferred(<NotFound />) },
+                ],
             },
             {
                 path: "/wallet",

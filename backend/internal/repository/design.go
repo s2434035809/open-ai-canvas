@@ -14,8 +14,28 @@ import (
 // 读写按业务语义直接实现，不抽象成泛型仓储：当前只有设计稿一种文档，
 // 过早泛化只会把差异塞进选项。
 
-// designDocumentListColumns 是列表查询的列白名单，显式排除 doc_json。
-const designDocumentListColumns = "id, user_id, title, description, cover_url, page_count, revision, created_at, updated_at"
+// DesignDocumentListItem 是设计稿列表的轻量投影。列表只取模块标记，不加载完整正文。
+type DesignDocumentListItem struct {
+	ID          string    `gorm:"column:id"`
+	Title       string    `gorm:"column:title"`
+	Description string    `gorm:"column:description"`
+	SubModule   string    `gorm:"column:sub_module"`
+	CoverURL    string    `gorm:"column:cover_url"`
+	PageCount   int       `gorm:"column:page_count"`
+	Revision    int64     `gorm:"column:revision"`
+	CreatedAt   time.Time `gorm:"column:created_at"`
+	UpdatedAt   time.Time `gorm:"column:updated_at"`
+}
+
+// designDocumentListColumns is the list projection, extracting only the module
+// marker from doc_json while excluding the potentially large document body.
+func designDocumentListColumns(driver string) string {
+	const columns = "id, title, description, cover_url, page_count, revision, created_at, updated_at"
+	if driver == "postgres" {
+		return columns + ", (doc_json::jsonb #>> '{metadata,subModule}') AS sub_module"
+	}
+	return columns + ", CASE WHEN json_valid(doc_json) THEN json_extract(doc_json, '$.metadata.subModule') ELSE '' END AS sub_module"
+}
 
 // DesignDocumentUpdate 是保存设计稿时可变字段的载体；Revision 由数据库自增，
 // 不从这里写入。
@@ -27,9 +47,9 @@ type DesignDocumentUpdate struct {
 	DocJSON     string
 }
 
-func (r *Repository) ListDesignDocuments(userID string) ([]model.DesignDocument, error) {
-	var documents []model.DesignDocument
-	err := r.db.Select(designDocumentListColumns).
+func (r *Repository) ListDesignDocuments(userID string) ([]DesignDocumentListItem, error) {
+	var documents []DesignDocumentListItem
+	err := r.db.Table("design_documents").Select(designDocumentListColumns(r.db.Dialector.Name())).
 		Where("user_id = ?", userID).
 		Order("updated_at DESC").
 		Find(&documents).Error

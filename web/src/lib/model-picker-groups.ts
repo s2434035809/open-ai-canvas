@@ -49,5 +49,14 @@ export function groupModelsForPicker(config: AiConfig, options: string[]): Model
             });
         }
     }
+    for (const group of groups.values()) {
+        if (group.kind !== "product") continue;
+        const counts = new Map<string, number>();
+        for (const option of group.models) counts.set(option.label, (counts.get(option.label) || 0) + 1);
+        for (const option of group.models) {
+            const name = modelOptionName(option.models[0]);
+            if ((counts.get(option.label) || 0) > 1 && name !== option.label) option.label += ` (${name})`;
+        }
+    }
     return Array.from(groups.values());
 }

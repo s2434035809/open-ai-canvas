@@ -1,12 +1,15 @@
 package outbound
 
 import (
+	"context"
 	"encoding/base64"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -224,4 +227,105 @@ func TestCustomRelayHTTPClientDoesNotFollowRedirects(t *testing.T) {
 	if redirected {
 		t.Fatal("redirect destination should not receive the request")
 	}
+}
+
+func TestOrderOutboundAddressesPrefersIPv4(t *testing.T) {
+	ipv6First := net.ParseIP("2606:4700:10::6816:1001")
+	ipv4First := net.ParseIP("104.22.16.1")
+	ipv6Second := net.ParseIP("2606:4700:10::6816:1002")
+	ipv4Second := net.ParseIP("104.22.16.2")
+
+	got := orderOutboundAddresses([]net.IP{ipv6First, ipv4First, ipv6Second, ipv4Second})
+	want := []net.IP{ipv4First, ipv4Second, ipv6First, ipv6Second}
+	if len(got) != len(want) {
+		t.Fatalf("orderOutboundAddresses() returned %d addresses, want %d", len(got), len(want))
+	}
+	for index := range want {
+		if !got[index].Equal(want[index]) {
+			t.Fatalf("orderOutboundAddresses()[%d] = %s, want %s", index, got[index], want[index])
+		}
+	}
+}
+
+func TestOutboundTransportDialContextFallsBackAcrossAddresses(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := newOutboundTransport(func(context.Context, string) ([]net.IP, error) {
+		return []net.IP{net.ParseIP("::1"), net.ParseIP("127.0.0.1")}, nil
+	})
+
+	conn, err := transport.DialContext(context.Background(), "tcp", net.JoinHostPort("outbound-fallback.test", parsed.Port()))
+	if err != nil {
+		t.Fatalf("DialContext() error = %v", err)
+	}
+	defer conn.Close()
+
+	remote, ok := conn.RemoteAddr().(*net.TCPAddr)
+	if !ok || !remote.IP.Equal(net.ParseIP("127.0.0.1")) {
+		t.Fatalf("DialContext() remote address = %v, want 127.0.0.1", conn.RemoteAddr())
+	}
+}
+
+func TestOutboundTransportDialTLSRetriesPreRequestHandshakeEOF(t *testing.T) {
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy"} {
+		t.Setenv(name, "")
+	}
+
+	var requests atomic.Int32
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	server.Listener = &eofFirstHandshakeListener{Listener: server.Listener}
+	server.StartTLS()
+	defer server.Close()
+
+	baseTLSConfig := server.Client().Transport.(*http.Transport).TLSClientConfig
+	transport := newOutboundTransportWithTLSConfig(func(context.Context, string) ([]net.IP, error) {
+		return []net.IP{net.ParseIP("127.0.0.1")}, nil
+	}, baseTLSConfig)
+	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+
+	response, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "ok" {
+		t.Fatalf("response = %d %q, want 200 %q", response.StatusCode, body, "ok")
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("handler requests = %d, want 1", got)
+	}
+}
+
+// eofFirstHandshakeListener closes the first accepted connection so the peer
+// observes io.EOF during the TLS handshake, before sending any HTTP bytes.
+type eofFirstHandshakeListener struct {
+	net.Listener
+	accepted atomic.Int32
+}
+
+func (listener *eofFirstHandshakeListener) Accept() (net.Conn, error) {
+	conn, err := listener.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	if listener.accepted.Add(1) == 1 {
+		_ = conn.Close()
+		return listener.Accept()
+	}
+	return conn, nil
 }

@@ -753,3 +753,47 @@ func TestEcommerceDetailDirectionsPromptStaysShortAndPlatformRouted(t *testing.T
 		}
 	}
 }
+
+func TestEcommerceDirectionsTaskUsesWorkbenchContractWhenAgentDisabled(t *testing.T) {
+	t.Setenv("AI_MODE", "disabled")
+	svc, db, _, _ := ecommerceCreationTestService(t)
+	project, err := svc.CreateEcommerceProject("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := EcommerceDraft{
+		ProductName: "蓝牙耳机",
+		Category:    "数码",
+		Platform:    "taobao",
+		Language:    "zh-CN",
+		ImageType:   "main",
+		Count:       1,
+		Ratio:       "1:1",
+	}
+	raw, err := json.Marshal(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(project).Update("draft_json", string(raw)).Error; err != nil {
+		t.Fatal(err)
+	}
+	input := map[string]any{"mode": "text", "metadata": map[string]any{
+		"source":             "ecommerce-agent",
+		"stage":              "creative-directions",
+		"ecommerceProjectId": project.ID,
+	}}
+	prompt, err := svc.prepareEcommerceWorkbenchTask("user", input, "分析商品")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata := input["metadata"].(map[string]any)
+	if metadata["ecommerceAgentAdapter"] != "workbench-v1" {
+		t.Fatalf("direction task did not opt into the workbench result contract: %#v", metadata)
+	}
+	if !strings.Contains(prompt, ecommerceagent.FastDirectionsSystemFor(ecommerceDirectionsContentType(draft))) {
+		t.Fatalf("direction task did not receive the structured workbench prompt: %s", prompt)
+	}
+	if input["mode"] != "text" {
+		t.Fatalf("disabled Agent mode changed the caller's provider mode: %#v", input["mode"])
+	}
+}

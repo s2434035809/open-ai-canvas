@@ -204,10 +204,16 @@ func (s *Service) InstallPluginForAdmin(actor *model.User, data []byte, fileName
 		return PluginView{}, err
 	}
 	if _, reserved := officialApplicationPolicies[parsed.Manifest.Metadata.ID]; reserved {
-		return PluginView{}, fmt.Errorf("插件 ID %q 由官方应用保留", parsed.Manifest.Metadata.ID)
+		if err := validateCreativeApplication(parsed.Manifest); err != nil {
+			return PluginView{}, fmt.Errorf("插件 ID %q 由官方应用保留：%w", parsed.Manifest.Metadata.ID, err)
+		}
 	}
 	if _, reserved := systemPaymentPolicies[parsed.Manifest.Metadata.ID]; reserved && !isPaymentPluginManifest(parsed.Manifest) {
 		return PluginView{}, fmt.Errorf("插件 ID %q 由系统支付插件保留", parsed.Manifest.Metadata.ID)
+	}
+	previousState, err := s.repo.PluginPlatformState(parsed.Manifest.Metadata.ID)
+	if err != nil {
+		return PluginView{}, fmt.Errorf("读取插件平台状态：%w", err)
 	}
 	plugin, err := s.InstallPlugin(data, fileName)
 	if err != nil {
@@ -216,6 +222,17 @@ func (s *Service) InstallPluginForAdmin(actor *model.User, data []byte, fileName
 	plugin.Management = pluginManagementFromView(plugin)
 	now := time.Now()
 	state := &model.PluginPlatformState{PluginID: plugin.Manifest.ID, Available: plugin.Status == "enabled", UpdatedBy: actor.ID, CreatedAt: now, UpdatedAt: now}
+	if isCreativeApplicationID(plugin.Manifest.ID) && previousState != nil {
+		state.Available = previousState.Available
+		state.CreatedAt = previousState.CreatedAt
+		if (plugin.Status == "enabled") != state.Available {
+			plugin, err = s.SetPluginEnabled(plugin.Manifest.ID, state.Available)
+			if err != nil {
+				return PluginView{}, err
+			}
+			plugin.Management = pluginManagementFromView(plugin)
+		}
+	}
 	if err := s.repo.SavePluginPlatformState(state); err != nil {
 		return PluginView{}, fmt.Errorf("保存插件平台状态：%w", err)
 	}

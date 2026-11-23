@@ -95,6 +95,7 @@ func cloudAgentToolScope(req CloudAgentRequest, profile bool) agenttool.Scope {
 		media = req.MediaSettings != nil && (req.MediaSettings.Image != nil || req.MediaSettings.Video != nil)
 	}
 	return agenttool.Scope{
+		Design: !creation && cloudAgentDesignDocumentID(req.CanvasID) != "",
 		Canvas: len(req.ContextScope) > 0, Creation: creation, Media: media,
 		Skills:   req.SkillsEnabled || len(req.SkillIDs) > 0 || len(req.PinnedSkillIDs) > 0,
 		Vision:   req.VisionEnabled,

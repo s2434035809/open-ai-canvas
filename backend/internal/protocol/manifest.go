@@ -109,6 +109,9 @@ func LoadInstalledProviders(data []byte, resolve AdapterResolver) ([]Adapter, er
 	if err != nil {
 		return nil, err
 	}
+	if manifest.Application != nil {
+		return nil, nil
+	}
 	if strings.HasPrefix(strings.TrimSpace(manifest.Runtime.Backend), "host:") {
 		if len(manifest.Contributes.Providers) != 1 {
 			return nil, fmt.Errorf("host-backed plugin must declare exactly one provider")
@@ -250,6 +253,9 @@ func decodeManifest(data []byte) (Manifest, error) {
 }
 
 func loadDeclarativeManifest(manifest Manifest) (Adapter, error) {
+	if manifest.Application != nil {
+		return nil, fmt.Errorf("application plugin does not provide an executable provider")
+	}
 	manifest.Runtime.Backend = "declarative"
 	if err := normalizeManifest(&manifest); err != nil {
 		return nil, err
@@ -287,6 +293,9 @@ func ValidateManifest(manifest Manifest) error {
 	}
 	if len(manifest.Metadata.Name) > 160 || len(manifest.Metadata.Vendor) > 120 {
 		return fmt.Errorf("protocol manifest metadata name or vendor is too long")
+	}
+	if manifest.Application != nil {
+		return validateApplicationManifest(manifest)
 	}
 	if len(manifest.Contributes.Providers) == 0 && !hasNonProviderContribution(manifest.Contributes) {
 		return fmt.Errorf("plugin must declare at least one contribution")
@@ -390,6 +399,25 @@ func ValidateManifest(manifest Manifest) error {
 		}
 	}
 	return validatePaymentProviderContributions(manifest)
+}
+
+func validateApplicationManifest(manifest Manifest) error {
+	if !validManifestIdentifier(manifest.Application.Entry) {
+		return fmt.Errorf("application plugin requires a valid application.entry")
+	}
+	if len(manifest.Surfaces) != 1 || manifest.Surfaces[0] != "fullscreen" {
+		return fmt.Errorf("application plugin requires only the fullscreen surface")
+	}
+	if manifest.Entry != "" || manifest.Runtime.Web != "declarative" || manifest.Runtime.Backend != "" || manifest.Runtime.BackendEntry != "" {
+		return fmt.Errorf("application plugin requires runtime.web declarative and no executable entry or backend")
+	}
+	if len(manifest.Permissions) != 0 || len(manifest.Configuration.Fields) != 0 {
+		return fmt.Errorf("application plugin cannot declare permissions or configuration fields")
+	}
+	if len(manifest.Contributes.Providers) != 0 || hasNonProviderContribution(manifest.Contributes) {
+		return fmt.Errorf("application plugin cannot declare protocol contributions")
+	}
+	return nil
 }
 
 func validatePaymentProviderContributions(manifest Manifest) error {

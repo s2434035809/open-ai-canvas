@@ -54,7 +54,7 @@ export const jaJP: Messages = {
             toolboxImage: "画像生成",
             toolboxVideo: "動画生成",
             skills: "スキル",
-            design: "デザイン",
+            design: "デザインスタジオ",
             plugins: "プラグイン",
             assets: "アセット",
             history: "作成履歴",

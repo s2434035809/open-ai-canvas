@@ -140,6 +140,9 @@ func readPluginPackage(data []byte, keep func(name string) bool) (PluginPackage,
 	if err := ValidateManifest(manifest); err != nil {
 		return PluginPackage{}, err
 	}
+	if manifest.Application != nil && (len(reader.File) != 1 || reader.File[0].Name != "manifest.json") {
+		return PluginPackage{}, fmt.Errorf("application plugin package may contain only manifest.json")
+	}
 	if err := validatePluginPackageRuntime(manifest, files); err != nil {
 		return PluginPackage{}, err
 	}
@@ -169,6 +172,15 @@ func isPackageMetadataEntry(name string) bool {
 }
 
 func validatePluginPackageRuntime(manifest Manifest, files map[string][]byte) error {
+	if manifest.Application != nil {
+		if len(files) != 1 {
+			return fmt.Errorf("application plugin package may contain only manifest.json")
+		}
+		if _, exists := files["manifest.json"]; !exists {
+			return fmt.Errorf("application plugin package must contain manifest.json")
+		}
+		return nil
+	}
 	backend := strings.TrimSpace(manifest.Runtime.Backend)
 	if backend == "rpc" || backend == "wasm" {
 		entry := strings.TrimSpace(manifest.Runtime.BackendEntry)

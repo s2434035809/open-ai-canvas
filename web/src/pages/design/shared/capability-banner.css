@@ -1,0 +1,39 @@
+.design-capability-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 13px;
+    border: 1px solid var(--user-border);
+    border-radius: 8px;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.design-capability-banner > svg {
+    flex: none;
+}
+
+.design-capability-banner > span {
+    flex: 1;
+    min-width: 0;
+}
+
+.design-capability-banner a {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    color: var(--user-ink);
+    text-decoration: none;
+}
+
+.design-capability-banner a:hover {
+    text-decoration: underline;
+}
+
+.design-capability-banner.is-compact {
+    padding: 7px 9px;
+    font-size: 12px;
+}

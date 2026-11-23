@@ -130,6 +130,9 @@ func (s *Service) cloudAgentVisionReferences(userID string, req CloudAgentReques
 // resource references. Re-inspection stays available; the per-run image budget
 // bounds cost without assuming an earlier textual observation is sufficient.
 func (s *Service) prepareCloudAgentImageInspection(userID, canvasID string, state *cloudAgentRuntime, call cloudAgentCall) (any, error) {
+	if call.Function.Name == "design_inspect_image" {
+		return s.prepareCloudAgentDesignInspection(userID, state, call)
+	}
 	var args struct {
 		NodeID  string   `json:"nodeId"`
 		NodeIDs []string `json:"nodeIds"`

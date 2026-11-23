@@ -35,7 +35,7 @@ test("a pending skills response cannot replace the cache after installation", as
     let reads = 0;
     const envelope = (skills: unknown[]) => ({ data: { code: 0, data: { skills }, msg: "ok" }, status: 200, headers: {} });
     apiClient.request = (async (config) => {
-        if (config.method === "post") return envelope([]);
+        if (config.method === "post" || config.url !== "/skills/added") return envelope([]);
         reads += 1;
         return reads === 1 ? staleResponse : envelope([{ skillId: "preset", isAdded: true }]);
     }) as typeof apiClient.request;

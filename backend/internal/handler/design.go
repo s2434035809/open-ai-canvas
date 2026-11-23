@@ -15,6 +15,8 @@ const designRequestBodyLimit = 12 << 20
 // RegisterDesignRoutes 注册「设计工作台」应用插件的数据接口。文档始终按登录用户
 // 归属读写，handler 只负责鉴权上下文、入参反序列化和响应投影。
 func RegisterDesignRoutes(r *gin.RouterGroup, svc *service.Service) {
+	RegisterDesignIntegrationRoutes(r, svc)
+
 	r.GET("/design/documents", func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {

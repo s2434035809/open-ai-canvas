@@ -10,7 +10,7 @@ ENV GOPROXY=$GOPROXY
 # pi 运行时要求 Node >= 22.19（backend/agent-runtime/pi/package.json engines），
 # Alpine 3.24 仓库里的 nodejs 满足该约束。
 RUN if [ -n "$ALPINE_MIRROR" ]; then sed -i "s#https://dl-cdn.alpinelinux.org#${ALPINE_MIRROR}#g" /etc/apk/repositories; fi \
-    && apk add --no-cache build-base git nodejs npm \
+    && apk add --no-cache build-base git nodejs npm ffmpeg \
     && go install github.com/air-verse/air@v1.63.0
 
 WORKDIR /workspace/backend

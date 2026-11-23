@@ -165,6 +165,7 @@ export const deDE: DeepStringRecord<typeof zhCN> = {
         incomplete: "Der Verlauf wurde noch nicht vollständig geladen. Bitte erneut versuchen.",
         copyLink: "Link zur Unterhaltung kopieren",
         new: "Neue Kreation",
+        newHint: "Eine neue kreative Unterhaltung beginnen",
         listLabel: "Unterhaltungsverlauf, zuletzt aktualisierte zuerst",
         renameLabel: "Unterhaltung umbenennen",
         notStarted: "Noch nichts erstellt",

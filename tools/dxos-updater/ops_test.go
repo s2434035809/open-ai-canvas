@@ -68,6 +68,8 @@ func TestSameAppVersionIgnoresDXOSBuildSuffix(t *testing.T) {
 		{expected: "v1.7.3.3+1793332510", actual: "1.7.3.3", ok: true},
 		{expected: "1.7.1+1793329132", actual: "1.7.3.3", ok: false},
 		{expected: "1.7.1", actual: "", ok: false},
+		{expected: "1.7.3+7+1793848633", actual: "v1.7.3.7", ok: true},
+		{expected: "1.7.3+7+1793848633", actual: "v1.7.3.6", ok: false},
 	}
 	for _, test := range tests {
 		if got := sameAppVersion(test.expected, test.actual); got != test.ok {

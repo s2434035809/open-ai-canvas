@@ -353,6 +353,9 @@ func (m *Manager) runUpdate(fromVersion, targetVersion string, sources Sources) 
 		m.failWithRollback(err, fromVersion, backup)
 		return
 	}
+	pruneCtx, pruneCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	_ = m.runner.Run(pruneCtx, "docker", []string{"image", "prune", "-a", "-f", "--filter", "until=24h"}, nil, io.Discard, io.Discard)
+	pruneCancel()
 	if updaterBinary != "" {
 		if err := replaceFile(updaterBinary, m.config.BinaryPath, 0o755); err != nil {
 			m.mu.Lock()

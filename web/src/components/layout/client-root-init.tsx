@@ -10,6 +10,7 @@ import { fetchPluginRuntimeState, setUserPluginEnabled } from "@/services/api/pl
 import { usePluginStore } from "@/stores/use-plugin-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { appQueryClient } from "@/lib/query-client";
+import { DESIGN_STUDIO_PLUGIN_ID } from "@/lib/plugins/design-studio-registry";
 
 export function ClientRootInit({ children }: { children: ReactNode }) {
     const { t } = useTranslation();
@@ -22,22 +23,28 @@ export function ClientRootInit({ children }: { children: ReactNode }) {
     const setPluginStates = usePluginStore((state) => state.setPluginStates);
     const pluginStoreHydrated = usePluginStore((state) => state.hydrated);
 
-    useEffect(() => () => {
-        usePluginStore.getState().setRuntimeStatuses({});
-        usePluginStore.getState().setPluginStates({});
-    }, []);
+    useEffect(
+        () => () => {
+            usePluginStore.getState().setRuntimeStatuses({});
+            usePluginStore.getState().setPluginStates({});
+        },
+        [],
+    );
 
     useEffect(() => {
+        setRuntimeStatuses({});
+        setPluginStates({});
         if (!userId || !pluginStoreHydrated) return;
         let cancelled = false;
-        void appQueryClient.fetchQuery({ queryKey: ["plugin-runtime", userId], queryFn: fetchPluginRuntimeState, staleTime: 30_000 })
+        void appQueryClient
+            .fetchQuery({ queryKey: ["plugin-runtime", userId], queryFn: ({ signal }) => fetchPluginRuntimeState({ signal }), staleTime: 0 })
             .then(async (runtime) => {
                 if (cancelled || useUserStore.getState().user?.id !== userId) return;
                 const statuses = { ...runtime.statuses };
                 const states = { ...runtime.states };
                 const legacyEnabledIds = usePluginStore
                     .getState()
-                    .installations.filter((installation) => installation.enabled && states[installation.manifest.id]?.canToggle && !states[installation.manifest.id]?.userConfigured)
+                    .installations.filter((installation) => installation.enabled && installation.manifest.id !== DESIGN_STUDIO_PLUGIN_ID && states[installation.manifest.id]?.canToggle && !states[installation.manifest.id]?.userConfigured)
                     .map((installation) => installation.manifest.id);
                 if (legacyEnabledIds.length) {
                     try {

@@ -138,9 +138,9 @@ func (s *Service) resumeDrama(productionRow *model.DramaProduction) error {
 	return nil
 }
 
-// reopenDrama 在用户修改已完成内容后让调度循环重新接手；只改内容不代表要开始花钱，暂停中的制作保持暂停。
+// reopenDrama 让自动制作接手已完成内容的修改；手工模式的编辑与素材采用保持制作状态。
 func (s *Service) reopenDrama(productionRow *model.DramaProduction) error {
-	if productionRow.Status == model.DramaStatusCompleted {
+	if productionRow.Status == model.DramaStatusCompleted && parseDramaSettings(productionRow.SettingsJSON).MediaMode != DramaMediaManual {
 		if err := s.repo.UpdateDramaProduction(productionRow.ProjectID, map[string]any{"status": model.DramaStatusRunning, "stage": model.DramaStageProduce}); err != nil {
 			return err
 		}
@@ -273,10 +273,10 @@ func (s *Service) RescriptDramaEpisode(userID string, projectID string, episodeI
 	return s.DramaEpisodeDetail(userID, projectID, episodeID)
 }
 
-// ComposeDramaEpisode 手动重新合成本集成片：各段视频就绪后按实测时长拼接。
+// ComposeDramaEpisode 手动重新合成本集成片：各段视频就绪后按实测时长拼接，不恢复 AI 制作流水线。
 // 已在合成中（stage=render 且无错误）则只唤醒调度，幂等不重复改版本；已有成片会标过期，新成片就绪前仍可预览旧片。
 func (s *Service) ComposeDramaEpisode(userID, projectID, episodeID string) (DramaEpisodeDetail, error) {
-	project, productionRow, err := s.dramaForUser(userID, projectID)
+	project, _, err := s.dramaForUser(userID, projectID)
 	if err != nil {
 		return DramaEpisodeDetail{}, err
 	}
@@ -298,9 +298,7 @@ func (s *Service) ComposeDramaEpisode(userID, projectID, episodeID string) (Dram
 	}
 	// 正在合成：只唤醒调度，避免 bump revision 让在途渲染结果失效。
 	if episode.Stage == model.DramaEpisodeRender && episode.Error == "" {
-		if err := s.requestDramaWork(productionRow); err != nil {
-			return DramaEpisodeDetail{}, err
-		}
+		s.wakeDramaScheduler()
 		return s.DramaEpisodeDetail(userID, projectID, episodeID)
 	}
 	fields := map[string]any{"stage": model.DramaEpisodeRender, "error": ""}
@@ -310,9 +308,7 @@ func (s *Service) ComposeDramaEpisode(userID, projectID, episodeID string) (Dram
 	if err := s.repo.UpdateDramaEpisodeUser(episode.ID, fields); err != nil {
 		return DramaEpisodeDetail{}, err
 	}
-	if err := s.requestDramaWork(productionRow); err != nil {
-		return DramaEpisodeDetail{}, err
-	}
+	s.wakeDramaScheduler()
 	return s.DramaEpisodeDetail(userID, projectID, episodeID)
 }
 

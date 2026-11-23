@@ -127,7 +127,7 @@ func (s *Service) dramaDispatchWaits(p *model.DramaProduction) (func(job DramaJo
 		if job.Status != model.DramaJobQueued || !ok {
 			return ""
 		}
-		if productionWait != "" {
+		if productionWait != "" && job.Kind != model.DramaJobRender {
 			return productionWait
 		}
 		if limit > 0 && active >= int64(limit) {

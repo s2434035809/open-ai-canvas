@@ -99,7 +99,8 @@ describe("administrator skill library access", () => {
     test("a role change drops cached data and an in-flight admin catalog", async () => {
         let resolveOld!: (value: unknown) => void;
         let reads = 0;
-        const request = spyOn(apiClient, "request").mockImplementation((() => {
+        const request = spyOn(apiClient, "request").mockImplementation(((config) => {
+            if (config.url !== "/skills/added") return Promise.resolve(envelope({ skills: [] }));
             reads += 1;
             return reads === 1
                 ? new Promise((resolve) => {

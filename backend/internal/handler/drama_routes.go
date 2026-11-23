@@ -178,6 +178,13 @@ func registerDramaRoutes(r *gin.RouterGroup, svc *service.Service) {
 	r.GET("/dramas/:id/episodes/:episodeId", dramaRoute(svc, 0, func(c *gin.Context, userID string) (any, error) {
 		return svc.DramaEpisodeDetail(userID, c.Param("id"), c.Param("episodeId"))
 	}))
+	r.PUT("/dramas/:id/episodes/:episodeId/storyboard", dramaRoute(svc, 4<<20, func(c *gin.Context, userID string) (any, error) {
+		var req service.SaveDramaStoryboardRequest
+		if err := bindDramaJSON(c, &req); err != nil {
+			return nil, err
+		}
+		return svc.SaveDramaStoryboard(userID, c.Param("id"), c.Param("episodeId"), req)
+	}))
 	// confirm 是用户输入的确认文字；本集生成过视频时必须是“第 N 集”。
 	r.DELETE("/dramas/:id/episodes/:episodeId", dramaRoute(svc, 0, func(c *gin.Context, userID string) (any, error) {
 		return gin.H{"deleted": true}, svc.DeleteDramaEpisode(userID, c.Param("id"), c.Param("episodeId"), c.Query("confirm"))

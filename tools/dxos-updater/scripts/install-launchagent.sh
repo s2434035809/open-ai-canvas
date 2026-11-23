@@ -130,6 +130,10 @@ cat > "$PLIST" <<PLISTEOF
     <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$HOME/.docker/bin:$HOME/.local/bin:$HOME/.local/toolchains/go/bin</string>
     <key>UPDATER_SOURCE_REPO_DIR</key>
     <string>$SOURCE_REPO</string>
+    <key>UPDATER_SOURCE_REF</key>
+    <string>origin/main</string>
+    <key>UPDATER_UPSTREAM_REF</key>
+    <string>upstream/main</string>
     <key>UPDATER_ADAPTER_DIR</key>
     <string>$ADAPTER</string>
     <key>UPDATER_CACHE_DIR</key>

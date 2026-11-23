@@ -54,7 +54,7 @@ export const deDE: Messages = {
             toolboxImage: "Bildgenerierung",
             toolboxVideo: "Videogenerierung",
             skills: "Skills",
-            design: "Design",
+            design: "Designstudio",
             plugins: "Plugins",
             assets: "Assets",
             history: "Verlauf",

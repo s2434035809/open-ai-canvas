@@ -9,16 +9,41 @@
  * 解析必须把畸形输入收窄成安全结构。
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import {
-    buildDesignAgentPrompt,
-    DESIGN_SHELL_CANVAS_PREFIX,
-    designShellCanvasId,
-    parseDesignLayoutOptions,
-} from "../src/lib/design/agent";
+import { buildDesignAgentPrompt, DESIGN_SHELL_CANVAS_PREFIX, designShellCanvasId, parseDesignLayoutOptions } from "../src/lib/design/agent";
 import { createDesignPage, createImageElement, createTextElement } from "../src/lib/design/document";
 import type { DesignPage } from "../src/lib/design/contracts";
+
+// Import a temporary copy with only the host API and model resolver replaced so
+// this test exercises the real request construction without making an API call.
+const adapterDir = mkdtempSync(join(fileURLToPath(new URL(".", import.meta.url)), ".design-agent-adapter-"));
+const apiStubPath = join(adapterDir, "agent-api.ts");
+const configStubPath = join(adapterDir, "config.ts");
+const agentSource = readFileSync(new URL("../src/lib/design/agent.ts", import.meta.url), "utf8");
+writeFileSync(
+    apiStubPath,
+    `export let capturedRequest: unknown;\nexport let cancelCalls = 0;\nlet subscriptionMode: "complete" | "error" | "approval" | "pending" = "complete";\nlet cancellationMode: "accepted" | "rejected" | "error" = "accepted";\nlet createdStatus = "running";\nlet createdApproval: unknown;\nexport const setSubscriptionMode = (mode: "complete" | "error" | "approval" | "pending") => { subscriptionMode = mode; };\nexport const setCancellationMode = (mode: "accepted" | "rejected" | "error") => { cancellationMode = mode; };\nexport const setCreatedRun = (status: string, approval?: unknown) => { createdStatus = status; createdApproval = approval; };\nexport const createAgentRun = async (input: unknown) => { capturedRequest = input; return { run: { id: "run-1", sessionId: "session-1", status: createdStatus, approval: createdApproval } }; };\nexport const subscribeAgentEvents = (_runId: string, onEvent: (event: unknown) => void, options?: { onError?: (error: unknown) => void }) => { if (subscriptionMode === "error") options?.onError?.(new Error("stream disconnected")); else if (subscriptionMode === "approval") { onEvent({ type: "approval_required", payload: { approval: { approvalId: "approval-1", reason: "请确认" } } }); onEvent({ type: "run_status", payload: { status: "waiting_approval" } }); } else if (subscriptionMode === "complete") { onEvent({ type: "tool_started", payload: { toolName: "design_read_document" } }); onEvent({ type: "run_status", payload: { status: "completed" } }); } return () => undefined; };\nexport const cancelAgentRun = async () => { cancelCalls += 1; if (cancellationMode === "error") throw new Error("cancel endpoint unavailable"); return { accepted: cancellationMode === "accepted" }; };`,
+);
+writeFileSync(
+    configStubPath,
+    `export const logicalModelIDForConfig = () => "";\nexport const modelOptionName = (model: string) => model.split("::").at(-1) || "";\nexport const resolveModelRequestConfig = () => ({ channelId: "channel-1", model: "managed-model" });`,
+);
+writeFileSync(join(adapterDir, "agent.ts"), agentSource.replace('"@/services/api/agent"', JSON.stringify(apiStubPath)).replace('"@/stores/use-config-store"', JSON.stringify(configStubPath)));
+const agentAdapter = (await import(pathToFileURL(join(adapterDir, "agent.ts")).href)) as {
+    runDesignAgent: typeof import("../src/lib/design/agent").runDesignAgent;
+};
+const agentApiStub = (await import(apiStubPath)) as {
+    capturedRequest?: Record<string, unknown>;
+    cancelCalls: number;
+    setSubscriptionMode: (mode: "complete" | "error" | "approval" | "pending") => void;
+    setCancellationMode: (mode: "accepted" | "rejected" | "error") => void;
+    setCreatedRun: (status: string, approval?: unknown) => void;
+};
+afterAll(() => rmSync(adapterDir, { recursive: true, force: true }));
 
 function pageWith(elements: DesignPage["elements"]): DesignPage {
     return { ...createDesignPage(), id: "page-1", name: "主视觉", width: 1080, height: 1080, elements };
@@ -31,6 +56,160 @@ describe("运行身份", () => {
 
     test("拼出的 canvasId 前缀正确且去掉空白", () => {
         expect(designShellCanvasId(" doc-1 ")).toBe("ds-doc-1");
+    });
+
+    test("设计稿 Agent 请求显式使用 canvas surface 和 ds- 壳画布", async () => {
+        await agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+        });
+
+        expect(agentApiStub.capturedRequest).toMatchObject({
+            surface: "canvas",
+            canvasId: "ds-doc-7",
+        });
+    });
+
+    test("设计稿 Agent 保留会话、附件、分支上下文和已选技能", async () => {
+        await agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            sessionId: "session-7",
+            attachments: [{ resourceId: "resource-1", storageKey: "resource:resource-1", kind: "image", role: "reference", name: "参考图" }],
+            creationContext: [{ role: "user", mode: "text", content: "前序要求" }],
+            pinnedSkillIds: ["skill-1"],
+        });
+
+        expect(agentApiStub.capturedRequest).toMatchObject({
+            sessionId: "session-7",
+            attachments: [{ resourceId: "resource-1", role: "reference" }],
+            creationContext: [{ content: "前序要求" }],
+            pinnedSkillIds: ["skill-1"],
+        });
+    });
+
+    test("保留工具开始事件，事件流中断时以失败状态结束", async () => {
+        const events: Array<{ kind: string; status?: string }> = [];
+        const completed = await agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            onEvent: (event) => events.push(event),
+        });
+        expect(events).toContainEqual(expect.objectContaining({ kind: "tool", status: "started" }));
+        expect(completed.status).toBe("completed");
+
+        agentApiStub.setSubscriptionMode("error");
+        const failedEvents: Array<{ kind: string; status?: string }> = [];
+        const failed = await agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            onEvent: (event) => failedEvents.push(event),
+        });
+        expect(failed.status).toBe("failed");
+        expect(failed.failureMessage).toBe("stream disconnected");
+        expect(failedEvents).toContainEqual(expect.objectContaining({ kind: "status", status: "failed" }));
+    });
+
+    test("画布审批事件和会话身份会从运行结果保留", async () => {
+        agentApiStub.setSubscriptionMode("approval");
+        const events: Array<{ kind: string; approval?: { approvalId: string } }> = [];
+        const result = await agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            onEvent: (event) => events.push(event),
+        });
+        expect(result.sessionId).toBe("session-1");
+        expect(result.approval?.approvalId).toBe("approval-1");
+        expect(events).toContainEqual(expect.objectContaining({ kind: "approval", approval: expect.objectContaining({ approvalId: "approval-1" }) }));
+        agentApiStub.setSubscriptionMode("complete");
+    });
+
+    test("创建运行时携带的审批状态会作为事件和结果保留", async () => {
+        const approval = { approvalId: "created-approval", reason: "等待确认" };
+        agentApiStub.setSubscriptionMode("pending");
+        agentApiStub.setCreatedRun("waiting_approval", approval);
+        const events: Array<{ kind: string; approval?: { approvalId: string } }> = [];
+        const result = await agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            onEvent: (event) => events.push(event),
+        });
+        expect(result.status).toBe("waiting_approval");
+        expect(result.approval?.approvalId).toBe("created-approval");
+        expect(events).toContainEqual(expect.objectContaining({ kind: "approval", approval: expect.objectContaining({ approvalId: "created-approval" }) }));
+        agentApiStub.setCreatedRun("running");
+        agentApiStub.setSubscriptionMode("complete");
+    });
+
+    test("停止成功后报告 cancelled，拒绝或失败时报告真实失败", async () => {
+        agentApiStub.setSubscriptionMode("pending");
+        const successfulController = new AbortController();
+        const successfulRun = agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            signal: successfulController.signal,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        successfulController.abort();
+        const cancelled = await successfulRun;
+        expect(cancelled.status).toBe("cancelled");
+        expect(agentApiStub.cancelCalls).toBe(1);
+
+        agentApiStub.setCancellationMode("error");
+        const failedController = new AbortController();
+        const failedRun = agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            signal: failedController.signal,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        failedController.abort();
+        const failed = await failedRun;
+        expect(failed.status).toBe("failed");
+        expect(failed.failureMessage).toContain("停止失败");
+        expect(failed.failureMessage).toContain("cancel endpoint unavailable");
+
+        agentApiStub.setCancellationMode("rejected");
+        const rejectedController = new AbortController();
+        const rejectedRun = agentAdapter.runDesignAgent({
+            documentId: "doc-7",
+            page: pageWith([]),
+            config: {} as never,
+            model: "channel-1::managed-model",
+            prompt: "提出版式方案",
+            signal: rejectedController.signal,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        rejectedController.abort();
+        const rejected = await rejectedRun;
+        expect(rejected.status).toBe("failed");
+        expect(rejected.failureMessage).toContain("后端未接受停止请求");
+        agentApiStub.setSubscriptionMode("complete");
+        agentApiStub.setCancellationMode("accepted");
     });
 });
 

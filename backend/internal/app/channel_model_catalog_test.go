@@ -132,6 +132,47 @@ func TestParseChannelModelCatalogPreservesExplicitEmptyEnvelope(t *testing.T) {
 	}
 }
 
+func TestParseElevenLabsModelCatalog(t *testing.T) {
+	items, err := parseChannelModelCatalogItems([]byte(`[{"model_id":"eleven_multilingual_v2","name":"Multilingual v2","can_do_text_to_speech":true}]`), "elevenlabs")
+	if err != nil {
+		t.Fatalf("ElevenLabs 目录解析失败：%v", err)
+	}
+	if len(items) != 1 || items[0].ID != "eleven_multilingual_v2" || items[0].DisplayName != "Multilingual v2" || items[0].ModelType != "audio" {
+		t.Fatalf("ElevenLabs 模型异常：%+v", items)
+	}
+}
+
+func TestFetchElevenLabsModelCatalogUsesOfficialAuthAndPath(t *testing.T) {
+	t.Setenv("CANVAS_ALLOW_PRIVATE_UPSTREAMS", "true")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			t.Errorf("请求路径 = %q，期望 /v1/models", r.URL.Path)
+		}
+		if got := r.Header.Get("xi-api-key"); got != "eleven-test-key" {
+			t.Errorf("xi-api-key = %q，期望 ElevenLabs API Key", got)
+		}
+		if got := r.Header.Get("Authorization"); got != "" {
+			t.Errorf("不应发送 Bearer Authorization，实际为 %q", got)
+		}
+		_, _ = w.Write([]byte(`[{"model_id":"eleven_multilingual_v2","name":"Multilingual v2"}]`))
+	}))
+	defer server.Close()
+
+	if !isElevenLabsAPIHost("https://api.elevenlabs.io") {
+		t.Fatal("应识别 ElevenLabs 官方 API Host")
+	}
+	if isElevenLabsAPIHost("https://not-elevenlabs.io") {
+		t.Fatal("不应将其他域名识别为 ElevenLabs")
+	}
+	items, err := fetchChannelModelCatalogUpstream(context.Background(), apiURL(server.URL, "/models"), "elevenlabs", "eleven-test-key", nil)
+	if err != nil {
+		t.Fatalf("读取 ElevenLabs 目录失败：%v", err)
+	}
+	if len(items) != 1 || items[0].ID != "eleven_multilingual_v2" {
+		t.Fatalf("模型目录异常：%+v", items)
+	}
+}
+
 func TestChannelModelCatalogRetryable(t *testing.T) {
 	live := context.Background()
 	if channelModelCatalogRetryable(live, nil) {

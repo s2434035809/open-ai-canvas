@@ -40,6 +40,8 @@ import { buildPortraitTexturePrompt } from "@/lib/canvas/canvas-portrait-texture
 import { resolveCanvasStyleExecution } from "@/lib/canvas/canvas-style-execution";
 import { generationFailureMetadata, unchangedModeratedPrompt } from "@/lib/generation-error";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { isElevenLabsStsAudioConfig } from "@/lib/audio-generation";
+import { audioReferenceCapacity } from "@/lib/model-selection";
 import { videoEnhanceSourceReference, videoEnhanceTaskInput, type VideoEnhanceParams } from "@/lib/canvas/canvas-video-enhance";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import type { Skill } from "@/services/api/skills";
@@ -369,10 +371,11 @@ export function useCanvasGenerationRetry({
                 const promptOnly = retryMode === "video";
                 const contextAssets = await loadPromptMentionedAssets(retryContextPrompt);
                 const baseContext = buildNodeGenerationContext(sourceNode.id, nodesRef.current, connectionsRef.current, retryContextPrompt, contextAssets, promptOnly);
+                const referenceLimits = retryMode === "audio" && isElevenLabsStsAudioConfig(generationConfig) ? { maxImages: 0, maxVideos: 0, maxAudios: audioReferenceCapacity(generationConfig, generationConfig.model) } : undefined;
                 rawContext =
                     hasSavedImageMetadata && !baseContext.characterReferences.length
                         ? null
-                        : await hydrateNodeGenerationContext(baseContext, projectId, domainProjectId, retryMode, retryMode === "video" && supportsVideoReferenceAudio(generationConfig), !promptOnly, undefined, false);
+                        : await hydrateNodeGenerationContext(baseContext, projectId, domainProjectId, retryMode, retryMode === "video" && supportsVideoReferenceAudio(generationConfig), !promptOnly, referenceLimits, false);
             } catch (error) {
                 const failure = generationFailureMetadata(error, retryPromptSource);
                 message.error(failure.errorDetails);
@@ -398,7 +401,8 @@ export function useCanvasGenerationRetry({
                 }
             }
             const prompt = (context?.characterReferences.length ? context.prompt : savedImageMetadata?.prompt || context?.prompt || "").trim();
-            if (!prompt) {
+            const canRetryEmptyPrompt = retryMode === "audio" && isElevenLabsStsAudioConfig(generationConfig) && Boolean(context?.referenceAudios.length);
+            if (!prompt && !canRetryEmptyPrompt) {
                 message.warning(translate("canvasPage.retry.promptMissing"));
                 return;
             }
@@ -583,6 +587,7 @@ export function useCanvasGenerationRetry({
                         mode: "audio",
                         prompt,
                         config: generationConfig,
+                        referenceAudios: context?.referenceAudios || [],
                         signal: controller.signal,
                         metadata: { retry: true, sourceNodeId: sourceNode.id, resolvedCharacterVersions: context?.resolvedCharacterVersions || [], resolvedCharacterVoiceKey: context?.resolvedCharacterVoices[0]?.voiceKey },
                     });

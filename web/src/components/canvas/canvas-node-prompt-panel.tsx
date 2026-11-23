@@ -16,6 +16,7 @@ import { modelQuoteDescription, modelQuoteRequest } from "@/lib/model-pricing";
 import { modelRequestOptions, defaultImageParamsForModel, type ModelRequirements } from "@/lib/model-selection";
 import { useGenerationBatchLimit, batchQuoteTotal } from "@/lib/generation-batch-limit";
 import { getGenerationCount } from "@/lib/canvas/canvas-project-generation";
+import { isElevenLabsStsAudioConfig } from "@/lib/audio-generation";
 import { referenceImageSizeSelection, type ImageDimensions } from "@/lib/canvas/canvas-reference-image-size";
 import { navigateToSettings } from "@/lib/settings-navigation";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
@@ -237,6 +238,7 @@ export function CanvasNodePromptPanel({
     const [routeQuote, setRouteQuote] = useState<LogicalModelQuote | null>(null);
     const credits = routeQuote ? batchQuoteTotal(routeQuote.amountMicrocredits, mode === "image" ? generationCount : 1) : configuredCredits;
     const activeReferenceCount = activeReferences.length;
+    const canSubmitEmptyPrompt = mode === "audio" && isElevenLabsStsAudioConfig(config) && activeReferences.some((item) => item.active && item.kind === "audio");
     const videoFrameOptions = resolvedMentionReferences.filter((item) => item.active && item.kind === "image").map((item) => ({ nodeId: item.nodeId, label: item.label, title: item.title, previewUrl: item.previewUrl }));
     const hasVideoPromptTools = mode === "video" && !simpleMode && videoFrameOptions.length > 0;
     const monochromeAccent = theme.node.activeStroke;
@@ -265,7 +267,7 @@ export function CanvasNodePromptPanel({
     const settingsError = mediaSettingIssues(config, mode)
         .map((item) => item.message)
         .join("；");
-    const isSubmitDisabled = Boolean(settingsError) || (!isRunning && !prompt.trim());
+    const isSubmitDisabled = Boolean(settingsError) || (!isRunning && !prompt.trim() && !canSubmitEmptyPrompt);
     const canExpandPrompt = mode === "image" || mode === "video";
     const canOptimizePrompt = Boolean(promptOptimizerProvider) && canExpandPrompt;
     const isPortraitTexture = mode === "image" && Boolean(node.metadata?.portraitTexture);
@@ -360,7 +362,7 @@ export function CanvasNodePromptPanel({
 
     const submit = () => {
         const text = prompt.trim();
-        if (!text || isRunning) return false;
+        if ((!text && !canSubmitEmptyPrompt) || isRunning) return false;
         if (mode === "text" && node.metadata?.listMode && onListGenerate) onListGenerate(node.id, text);
         else onGenerate(node.id, mode, text);
         return true;

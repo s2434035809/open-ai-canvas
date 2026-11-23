@@ -164,6 +164,7 @@ export const koKR: DeepStringRecord<typeof zhCN> = {
         incomplete: "대화 기록이 아직 완전히 로드되지 않았습니다. 다시 시도해 주세요.",
         copyLink: "대화 링크 복사",
         new: "새 창작",
+        newHint: "새 창작 대화 시작하기",
         listLabel: "대화 기록, 최근 업데이트 순",
         renameLabel: "대화 이름 바꾸기",
         notStarted: "아직 창작을 시작하지 않았습니다",

@@ -116,9 +116,7 @@ func cloudAgentToolResult(runID string, state *cloudAgentRuntime, call cloudAgen
 	}
 	if receipt, inspections, ok := cloudAgentImageInspectionResult(result); ok && err == nil {
 		// Pi 路径需要真实附图：按调用 ID 记录全部图片，单图仍写旧字段。
-		if state.PiModelTaskID != "" {
-			state.bindInspectedImages(call.ID, inspections)
-		}
+		state.bindInspectedImages(call.ID, inspections)
 		rawReceipt, _ := json.Marshal(receipt)
 		payload["result"] = receipt
 		state.event(runID, kind, payload)

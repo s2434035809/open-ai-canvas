@@ -1,0 +1,567 @@
+.craft-workbench {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    color: var(--user-ink);
+    background: var(--user-page-bg);
+}
+.craft-header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--user-border);
+    background: var(--user-surface);
+}
+.craft-heading {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+}
+.craft-heading h2 {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 0;
+}
+.craft-save-status,
+.craft-local-note,
+.craft-footnote,
+.craft-project-actions > span {
+    color: var(--user-ink-muted);
+    font-size: 12px;
+}
+.craft-project-title {
+    width: min(260px, 30%);
+}
+.craft-save-status {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.craft-local-note {
+    flex: 0 0 auto;
+    font-size: 11px;
+}
+.craft-mark {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+    font-weight: 650;
+    background: var(--user-surface-muted);
+}
+.craft-project-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 16px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    background: var(--user-surface);
+}
+.craft-project-actions > * {
+    flex-shrink: 0;
+}
+.craft-recent-projects {
+    width: 170px;
+}
+.craft-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-top: 1px solid var(--user-border);
+}
+.craft-editor > main {
+    min-width: 0;
+    min-height: 0;
+    padding: 16px;
+    overflow: auto;
+    scrollbar-width: thin;
+}
+.craft-ai,
+.craft-pdf-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+    padding: 20px 16px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-left: 1px solid var(--user-border);
+    background: var(--user-surface);
+}
+.craft-ai h3,
+.craft-pdf-notes h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.craft-ai p,
+.craft-ai pre,
+.craft-chart > p,
+.craft-runtime p {
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    line-height: 1.65;
+}
+.craft-ai pre {
+    white-space: pre-wrap;
+    max-height: 280px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+.craft-ai > p {
+    margin: 0;
+}
+.craft-ai > .ant-space {
+    align-self: stretch;
+}
+.craft-ai > .ant-space > .ant-space-item:first-child,
+.craft-ai > .ant-space > .ant-space-item:first-child > button {
+    width: 100%;
+}
+.craft-ai .ant-input {
+    resize: vertical;
+}
+.craft-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 0 0 auto;
+    padding-bottom: 12px;
+}
+.craft-toolbar label,
+.craft-properties label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--user-ink-muted);
+}
+.craft-toolbar input[type="color"],
+.craft-properties input[type="color"] {
+    width: 32px;
+    height: 28px;
+    background: var(--user-surface);
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-sm);
+}
+.craft-word-content {
+    min-height: 640px;
+    padding: 36px 48px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-sm);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--user-ink) 7%, transparent);
+    line-height: 1.8;
+    outline: none;
+    overflow-wrap: anywhere;
+}
+.craft-word-content:focus-visible {
+    outline: 2px solid var(--user-accent);
+    outline-offset: 2px;
+}
+.craft-word-content h1 {
+    font-size: 30px;
+    font-weight: 650;
+}
+.craft-word-content h2 {
+    font-size: 23px;
+    font-weight: 600;
+}
+.craft-word-content p {
+    margin: 0.6em 0;
+}
+.craft-word-content ul,
+.craft-word-content ol {
+    padding-left: 1.7em;
+}
+.craft-word-content ul {
+    list-style: disc;
+}
+.craft-word-content ol {
+    list-style: decimal;
+}
+.craft-word-content blockquote {
+    border-left: 3px solid var(--user-border);
+    padding-left: 16px;
+    color: var(--user-ink-muted);
+}
+.craft-word > main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--user-surface-muted);
+}
+.craft-word-paper-scroll {
+    flex: 1;
+    min-height: 0;
+    padding: 4px 8px 20px;
+    overflow: auto;
+    scrollbar-width: thin;
+}
+.craft-word-paper-scroll > div {
+    max-width: 800px;
+    margin: 0 auto;
+}
+.craft-word-status {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 0 0;
+    font-size: 11px;
+}
+.craft-word > div:last-child {
+    min-height: 0;
+    padding-top: 14px;
+    overflow: auto;
+    scrollbar-width: thin;
+    border-left: 1px solid var(--user-border);
+    background: var(--user-surface);
+}
+.craft-word > div:last-child > .ant-select {
+    margin: 0 18px;
+    width: calc(100% - 36px);
+}
+.craft-word > div:last-child .craft-ai {
+    border-left: 0;
+    overflow: visible;
+}
+.craft-ppt {
+    grid-template-columns: 160px minmax(0, 1fr) 260px;
+}
+.craft-pages {
+    padding: 14px 10px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-right: 1px solid var(--user-border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--user-surface);
+}
+.craft-pages > button:not(.ant-btn) {
+    padding: 7px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+    text-align: left;
+    font-size: 12px;
+    color: var(--user-ink-muted);
+}
+.craft-pages > button.is-active {
+    border-color: var(--control-selected-border);
+    background: var(--control-selected-bg);
+}
+.craft-slide-thumb {
+    display: block;
+    aspect-ratio: 16/9;
+    color: var(--user-ink);
+    padding: 8px;
+    font-size: 9px;
+    margin-bottom: 6px;
+    overflow: hidden;
+}
+.craft-ppt-main {
+    padding: 16px;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    background: var(--user-surface-muted);
+}
+.craft-slide-stage {
+    display: grid;
+    place-items: center;
+    min-height: 280px;
+    padding: 32px 20px;
+    background: var(--user-page-bg);
+    border: 1px solid var(--user-border);
+    overflow: hidden;
+    border-radius: var(--radius-md);
+}
+.craft-slide {
+    position: relative;
+    aspect-ratio: 16/9;
+    width: 100%;
+    container-type: inline-size;
+    box-shadow:
+        0 12px 32px color-mix(in srgb, var(--user-ink) 12%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--user-ink) 6%, transparent);
+}
+.craft-slide-element {
+    position: absolute;
+    white-space: pre-wrap;
+    overflow: hidden;
+    line-height: 1.35;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+.craft-slide-element.is-selected {
+    outline: 2px solid var(--user-accent);
+    outline-offset: 2px;
+}
+.craft-slide-element img {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.craft-properties {
+    padding-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.craft-properties .ant-input-number {
+    width: 76px;
+}
+.craft-formula-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 6px 8px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+    background: var(--user-surface);
+}
+.craft-formula-bar:focus-within {
+    border-color: var(--user-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--user-accent) 12%, transparent);
+}
+.craft-formula-bar strong {
+    min-width: 50px;
+    font-size: 12px;
+}
+.craft-formula-bar > span {
+    color: var(--user-ink-muted);
+    font-style: italic;
+}
+.craft-sheet-wrap {
+    max-height: clamp(240px, 42vh, 400px);
+    overflow: auto;
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+}
+.craft-sheet {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: max-content;
+    min-width: 100%;
+}
+.craft-sheet th {
+    position: sticky;
+    top: 0;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    font-weight: 500;
+    z-index: 1;
+    min-width: 36px;
+}
+.craft-sheet th,
+.craft-sheet td {
+    border-right: 1px solid var(--user-border);
+    border-bottom: 1px solid var(--user-border);
+    height: 33px;
+}
+.craft-sheet tbody th {
+    position: sticky;
+    left: 0;
+}
+.craft-sheet td.is-active {
+    position: relative;
+    box-shadow: inset 0 0 0 2px var(--user-accent);
+    background: color-mix(in srgb, var(--user-accent) 8%, var(--user-surface));
+}
+.craft-sheet td input {
+    display: block;
+    width: 130px;
+    padding: 5px 8px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--user-ink);
+    font-size: 12px;
+}
+.craft-chart {
+    border-top: 1px solid var(--user-border);
+    padding-top: 18px;
+}
+.craft-chart-stage {
+    height: 240px;
+    margin-top: 18px;
+}
+.craft-pdf {
+    grid-template-columns: minmax(0, 1fr) 320px;
+}
+.craft-pdf-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 220px;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+.craft-pdf-viewport iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+.craft-pdf-viewport svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+.craft-pdf-assets {
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    margin-bottom: 12px;
+}
+.craft-pdf-assets > .ant-select {
+    width: 100%;
+}
+.craft-pdf-assets p {
+    font-size: 12px;
+    color: var(--user-ink-muted);
+}
+.craft-pdf > main {
+    display: flex;
+    flex-direction: column;
+}
+.craft-pdf > main > .craft-footnote {
+    flex: 0 0 auto;
+    margin: 0 0 12px;
+    font-size: 11px;
+    line-height: 1.6;
+}
+.craft-pdf-notes {
+    gap: 10px;
+    padding-top: 16px;
+}
+.craft-pdf-notes > .craft-ai {
+    padding: 12px 0;
+    border: 0;
+    overflow: visible;
+}
+.craft-pdf-notes > .ant-input {
+    flex-shrink: 0;
+    resize: vertical;
+}
+.craft-empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    min-height: 200px;
+    padding: 24px;
+    color: var(--user-ink-muted);
+    font-size: 14px;
+}
+.craft-runtime {
+    margin: auto;
+    max-width: 640px;
+    padding: 48px;
+    color: var(--user-ink);
+}
+.craft-runtime h2 {
+    font-size: 24px;
+    margin: 16px 0;
+}
+.craft-runtime a {
+    color: var(--user-accent);
+    text-decoration: underline;
+}
+.craft-runtime iframe {
+    width: 100%;
+    min-height: 600px;
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md);
+}
+@media (max-width: 1250px) {
+    .craft-editor {
+        grid-template-columns: minmax(0, 1fr) 240px;
+    }
+    .craft-ppt {
+        grid-template-columns: 112px minmax(0, 1fr) 220px;
+    }
+    .craft-slide-stage {
+        padding: 24px 12px;
+    }
+    .craft-local-note {
+        display: none;
+    }
+}
+@media (max-width: 760px) {
+    .craft-editor,
+    .craft-pdf {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+    }
+    .craft-editor > main {
+        flex: 0 0 auto;
+        min-height: 480px;
+    }
+    .craft-ai,
+    .craft-pdf-notes {
+        flex-shrink: 0;
+        overflow: visible;
+    }
+    .craft-ai,
+    .craft-pdf-notes {
+        border-left: 0;
+        border-top: 1px solid var(--user-border);
+    }
+    .craft-ppt {
+        display: grid;
+        grid-template-columns: 100px minmax(0, 1fr);
+    }
+    .craft-ppt > .craft-ai {
+        grid-column: 1 / -1;
+    }
+    .craft-word-content {
+        padding: 24px;
+    }
+    .craft-header {
+        flex-wrap: wrap;
+    }
+    .craft-project-title {
+        flex: 1;
+        width: auto;
+        min-width: 120px;
+    }
+    .craft-save-status {
+        flex-basis: 100%;
+    }
+    .craft-word-status {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+    }
+}

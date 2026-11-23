@@ -144,6 +144,22 @@ func (s *Service) tickDrama(productionRow *model.DramaProduction) error {
 		if err := run.syncJobs(); err != nil {
 			return err
 		}
+		// stage=render 是已采用视频的持久化合成意图；草稿、暂停和已完成项目仅执行本地合成，不能进入 plan。
+		episodes, err := s.repo.DramaEpisodes(project.ID)
+		if err != nil {
+			return err
+		}
+		for _, episode := range episodes {
+			if episode.Stage == model.DramaEpisodeRender && episode.Error == "" {
+				run.enqueue(model.DramaJobRender, episode.ID, "", "", episodePriority(dramaRankRender, episode.Number), fmt.Sprintf("第 %d 集 合成成片", episode.Number), nil)
+			}
+		}
+		if err := s.repo.CreateDramaJobs(run.newJobs); err != nil {
+			return err
+		}
+		if err := run.dispatch(); err != nil {
+			return err
+		}
 		return s.repo.SaveDramaProductionProgress(run.production, status, run.production.Status != status)
 	}
 	if err := run.syncJobs(); err != nil {
@@ -803,7 +819,7 @@ func (r *dramaRun) dispatch() error {
 	// 预算按订单口径保守判断：流水线与画布精修的实收加上所有未结算订单的冻结额。每轮只汇总一次，
 	// 本轮新提交任务的冻结额逐项累加；同时把流水线实收回写到 spent_microcredits 缓存。
 	var committed int64
-	budgeted := r.production.BudgetMicrocredits > 0 && len(queued) > 0
+	budgeted := r.production.Status == model.DramaStatusRunning && r.production.BudgetMicrocredits > 0 && len(queued) > 0
 	if budgeted {
 		totals, err := r.s.dramaBillingTotals(r.production)
 		if err != nil {
@@ -814,6 +830,9 @@ func (r *dramaRun) dispatch() error {
 	}
 	for i := range queued {
 		job := &queued[i]
+		if r.production.Status != model.DramaStatusRunning && job.Kind != model.DramaJobRender {
+			continue
+		}
 		pool := dramaDispatchPool(job.Kind)
 		if r.running[pool] >= r.settings.Concurrency {
 			continue

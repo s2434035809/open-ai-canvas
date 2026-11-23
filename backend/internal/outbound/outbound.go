@@ -2,16 +2,19 @@ package outbound
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"yingce/backend/internal/kernel"
@@ -353,7 +356,15 @@ func blockedOutboundHeader(name string) bool {
 }
 
 func newOutboundTransport(resolveHost func(context.Context, string) ([]net.IP, error)) *http.Transport {
+	return newOutboundTransportWithTLSConfig(resolveHost, nil)
+}
+
+func newOutboundTransportWithTLSConfig(resolveHost func(context.Context, string) ([]net.IP, error), baseTLSConfig *tls.Config) *http.Transport {
 	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
+	var transportTLSConfig *tls.Config
+	if baseTLSConfig != nil {
+		transportTLSConfig = baseTLSConfig.Clone()
+	}
 	return &http.Transport{
 		Proxy: outboundProxyFromEnvironment,
 		DialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
@@ -369,15 +380,108 @@ func newOutboundTransport(resolveHost func(context.Context, string) ([]net.IP, e
 			if err != nil {
 				return nil, err
 			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(addresses[0].String(), port))
+			if len(addresses) == 0 {
+				return nil, fmt.Errorf("outbound: %s resolved to no addresses", host)
+			}
+			var lastErr error
+			for _, ip := range addresses {
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+				if ctx.Err() != nil {
+					return nil, err
+				}
+			}
+			return nil, lastErr
+		},
+		DialTLSContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			proxyHost := configuredProxyHost(host)
+			var addresses []net.IP
+			if !proxyHost {
+				addresses, err = resolveHost(ctx, host)
+				if err != nil {
+					return nil, err
+				}
+				if len(addresses) == 0 {
+					return nil, fmt.Errorf("outbound: %s resolved to no addresses", host)
+				}
+			}
+			tlsConfig := outboundTLSConfig(baseTLSConfig, host)
+			var lastErr error
+			for attempt := 0; attempt < 3; attempt++ {
+				target := address
+				if !proxyHost {
+					target = net.JoinHostPort(addresses[attempt%len(addresses)].String(), port)
+				}
+				conn, err := dialOutboundTLS(ctx, dialer, network, target, tlsConfig)
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+				if ctx.Err() != nil || !retryableOutboundDialError(err) {
+					return nil, err
+				}
+			}
+			return nil, lastErr
 		},
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   20,
-		IdleConnTimeout:       90 * time.Second,
+		IdleConnTimeout:       30 * time.Second,
 		TLSHandshakeTimeout:   15 * time.Second,
 		ExpectContinueTimeout: time.Second,
+		TLSClientConfig:       transportTLSConfig,
 	}
+}
+
+func outboundTLSConfig(baseTLSConfig *tls.Config, host string) *tls.Config {
+	config := &tls.Config{}
+	if baseTLSConfig != nil {
+		config = baseTLSConfig.Clone()
+	}
+	config.ServerName = host
+	config.MinVersion = tls.VersionTLS12
+	config.NextProtos = []string{"http/1.1"}
+	return config
+}
+
+func dialOutboundTLS(ctx context.Context, dialer *net.Dialer, network, address string, tlsConfig *tls.Config) (net.Conn, error) {
+	rawConn, err := dialer.DialContext(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	handshakeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	tlsConn := tls.Client(rawConn, tlsConfig.Clone())
+	if err := tlsConn.HandshakeContext(handshakeCtx); err != nil {
+		_ = rawConn.Close()
+		return nil, err
+	}
+	return tlsConn, nil
+}
+
+// 只有尚未发出任何 HTTP 字节的建连/握手中断才可重试，避免重复提交上游请求。
+func retryableOutboundDialError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	var temporary interface{ Temporary() bool }
+	return errors.As(err, &temporary) && temporary.Temporary()
 }
 
 func outboundProxyFromEnvironment(req *http.Request) (*url.URL, error) {
@@ -509,7 +613,25 @@ func resolveOutboundHostWithPolicy(ctx context.Context, host string, allowPrivat
 			}
 		}
 	}
-	return addresses, nil
+	return orderOutboundAddresses(addresses), nil
+}
+
+func orderOutboundAddresses(addresses []net.IP) []net.IP {
+	if len(addresses) < 2 {
+		return addresses
+	}
+	ordered := make([]net.IP, 0, len(addresses))
+	for _, ip := range addresses {
+		if ip.To4() != nil {
+			ordered = append(ordered, ip)
+		}
+	}
+	for _, ip := range addresses {
+		if ip.To4() == nil {
+			ordered = append(ordered, ip)
+		}
+	}
+	return ordered
 }
 
 func blockedOutboundIP(ip net.IP) bool {

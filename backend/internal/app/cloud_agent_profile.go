@@ -116,6 +116,11 @@ func (s *Service) UpdateCloudAgentProfile(userID string, req AgentProfileRequest
 		}
 	}
 	if req.Scope == model.AgentProfileScopeCanvas {
+		if docID := cloudAgentDesignDocumentID(canvasID); docID != "" {
+			if err := s.ensureCloudAgentDesignShell(userID, docID); err != nil {
+				return AgentProfileView{}, err
+			}
+		}
 		canvas, err := s.repo.CanvasProjectForUser(userID, canvasID)
 		if err != nil {
 			return AgentProfileView{}, err
@@ -166,6 +171,11 @@ func (s *Service) cloudAgentProfileView(userID, projectID, canvasID string) (Age
 		}
 	}
 	if canvasID != "" {
+		if docID := cloudAgentDesignDocumentID(canvasID); docID != "" {
+			if err := s.ensureCloudAgentDesignShell(userID, docID); err != nil {
+				return AgentProfileView{}, err
+			}
+		}
 		canvas, err := s.repo.CanvasProjectForUser(userID, canvasID)
 		if err != nil {
 			// 新建画布首次保存前只在浏览器里，这里查不到是正常状态，不是服务端故障。
@@ -258,7 +268,8 @@ func validateCloudAgentProfileSnapshot(profile cloudAgentProfileSnapshot, policy
 				return errors.New("Agent runtime project profile scope is invalid")
 			}
 		case model.AgentProfileScopeCanvas:
-			if layer.ProjectID == "" || layer.CanvasID == "" {
+			// Design shells belong to a document rather than a project.
+			if layer.CanvasID == "" || (layer.ProjectID == "" && cloudAgentDesignDocumentID(layer.CanvasID) == "") {
 				return errors.New("Agent runtime canvas profile scope is invalid")
 			}
 		}

@@ -6,6 +6,7 @@ type (
 	CreateDramaRequest             = app.CreateDramaRequest
 	UpdateDramaSettingsRequest     = app.UpdateDramaSettingsRequest
 	UpdateDramaShotRequest         = app.UpdateDramaShotRequest
+	SaveDramaStoryboardRequest     = app.SaveDramaStoryboardRequest
 	UpdateDramaSegmentRequest      = app.UpdateDramaSegmentRequest
 	DramaSegmentView               = app.DramaSegmentView
 	UpdateDramaCastRequest         = app.UpdateDramaCastRequest

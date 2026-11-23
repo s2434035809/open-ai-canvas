@@ -1,11 +1,5 @@
 package app
 
-import (
-	"strings"
-
-	"yingce/backend/internal/model"
-)
-
 // Resolve only the direct parent's effective set. Walking earlier turns would
 // resurrect references that a later turn explicitly replaced or cleared.
 // The request fingerprint is captured before this resolution so identical
@@ -52,7 +46,7 @@ func (s *Service) resolveCloudAgentCreationAttachments(userID string, req *Cloud
 	}
 	for _, attachment := range req.Attachments {
 		resource, err := s.repo.ResourceForUser(userID, attachment.ResourceID)
-		if err != nil || resource.Status != model.ResourceStatusReady || !strings.HasPrefix(strings.ToLower(resource.MimeType), attachment.Kind+"/") {
+		if err != nil || !cloudAgentCreationAttachmentResourceMatches(resource, attachment) {
 			return BadAuthRequest("当前有效素材不存在、不属于当前用户、尚未就绪或类型不匹配，请重新选择素材")
 		}
 	}

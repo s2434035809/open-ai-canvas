@@ -64,7 +64,8 @@ type Policy struct {
 	// RequiresMemory 只在用户没有关闭长期记忆时暴露。
 	RequiresMemory bool
 	// RequiresDrama 只在画布关联了当前用户的短剧作品时暴露。
-	RequiresDrama bool
+	RequiresDrama  bool
+	RequiresDesign bool
 	// RequiresDramaPageContext 只在当前 Agent 请求冻结了短剧页面对象身份时暴露。
 	RequiresDramaPageContext bool
 	// AlwaysApprove 让写入在 auto 模式下也先审批：写入会改变画布以外的业务对象（如短剧版本）。
@@ -83,7 +84,8 @@ type Scope struct {
 	ReadOnly       bool
 	IncludeProfile bool
 	// Drama 表示本轮画布关联了当前用户的短剧作品，由服务端建 run 时推导。
-	Drama bool
+	Drama  bool
+	Design bool
 	// DramaPageContext 表示本轮请求带有服务端校验所需的短剧页面身份。
 	DramaPageContext bool
 	// Memory 表示本轮长期记忆处于开启状态（自动生效或需确认），由服务端建 run 时冻结。
@@ -101,6 +103,7 @@ func (p Policy) Allowed(scope Scope) bool {
 		{p.RequiresSkills, scope.Skills},
 		{p.RequiresMemory, scope.Memory},
 		{p.RequiresDrama, scope.Drama},
+		{p.RequiresDesign, scope.Design},
 		{p.RequiresDramaPageContext, scope.DramaPageContext},
 		{p.Vision, scope.Vision},
 		{p.Write() || p.RequiresWriteMode, !scope.ReadOnly || p.SaveInReadOnly},
@@ -128,6 +131,9 @@ func (p Policy) ApprovalRequired(permissionMode string) bool {
 
 // 工具名常量。业务包引用这些常量而不是字符串字面量。
 const (
+	DesignReadDocument     = "design_read_document"
+	DesignInspectImage     = "design_inspect_image"
+	DesignProposeLayouts   = "design_propose_layouts"
 	AgentProfileRead       = "agent_profile_read"
 	PlanUpdate             = "plan_update"
 	AskUser                = "ask_user"
@@ -195,6 +201,9 @@ func init() {
 
 func policies() []Policy {
 	return []Policy{
+		{Name: DesignReadDocument, Kind: KindRead, RequiresDesign: true},
+		{Name: DesignInspectImage, Kind: KindPrepare, Vision: true, RequiresDesign: true},
+		{Name: DesignProposeLayouts, Kind: KindControl, RequiresDesign: true},
 		{Name: AgentProfileRead, Kind: KindRead, Cacheable: true},
 		{Name: MemorySearch, Kind: KindRead, RequiresMemory: true, OutsideTransaction: true},
 		{Name: MCPListTools, Kind: KindRead, OutsideTransaction: true},

@@ -137,6 +137,14 @@ def rewrite_public_refs(root):
                 text = text.replace(old, new)
         for prefix in ("assets", "images", "welcome", "live2d"):
             text = text.replace(api_guard + prefix + "/", "api/" + prefix + "/")
+        if path.suffix.lower() == ".css" and "/themes/" in text:
+            themes_target = relative("themes") + "/"
+            for old, new in (
+                ('url("/themes/', f'url("{themes_target}'),
+                ("url('/themes/", f"url('{themes_target}"),
+                ("url(/themes/", f"url({themes_target}"),
+            ):
+                text = text.replace(old, new)
         path.write_text(text, encoding="utf-8")
 
 def copy_dist_without_host_unsupported_assets(destination):
@@ -170,10 +178,39 @@ def stage_agent_runtime(root):
             f"期望 {expected}，实际 {recorded or '空'}；请重新安装目标源码的依赖。"
         )
     target = root / "mcp" / "agent-runtime.zip"
+    needle = (
+        '          const result = await bridge(request, "/model", {\n'
+        '            modelId: model.id,\n'
+        '            purpose,\n'
+        '            systemPrompt: context.systemPrompt,\n'
+        '            messages: context.messages,'
+    )
+    replacement = (
+        '          const filteredMessages = (context.messages ?? []).filter((msg) => {\n'
+        '            if (msg?.role !== "system") return true;\n'
+        '            if (typeof msg.content === "string") return msg.content.trim().length > 0;\n'
+        '            if (Array.isArray(msg.content)) {\n'
+        '              return msg.content.some((part) => typeof part?.text === "string" && part.text.trim().length > 0);\n'
+        '            }\n'
+        '            return false;\n'
+        '          });\n'
+        '          const result = await bridge(request, "/model", {\n'
+        '            modelId: model.id,\n'
+        '            purpose,\n'
+        '            systemPrompt: context.systemPrompt,\n'
+        '            messages: filteredMessages,'
+    )
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
         for name in ("agent-runtime.mjs", "package.json", "package-lock.json"):
             path = source / name
-            if path.is_file(): archive.write(path, name)
+            if path.is_file():
+                if name == "agent-runtime.mjs":
+                    text = path.read_text(encoding="utf-8")
+                    if needle in text:
+                        text = text.replace(needle, replacement, 1)
+                    archive.writestr(name, text.encode("utf-8"))
+                else:
+                    archive.write(path, name)
         if modules.is_dir():
             for path in sorted(modules.rglob("*")):
                 relative = path.relative_to(modules)
@@ -278,7 +315,16 @@ def detect_source_lineage():
     # dev 线的 v60 是 design_documents，上游 main 的 v60 是 user_feedbacks。
     # 不能再用 CurrentSchemaVersion==81 判定：迁移继续增加后会被误判成 main，
     # 安装包写出 lineage=main，连接器随即拒绝完整 dev 账本，后端无法启动。
-    return "dev" if re.search(r'version:\s*60,\s*name:\s*"design_documents"', text) else "main"
+    for lineage, migration in (("dev", "design_documents"), ("main", "user_feedbacks")):
+        if re.search(r'version:\s*60,\s*name:\s*"' + migration + r'"', text):
+            return lineage
+    raise SystemExit("无法识别源码线：缺少已知的 v60 迁移，拒绝推测 main")
+
+def resolve_source_lineage(requested):
+    detected = detect_source_lineage()
+    if requested != "auto" and requested != detected:
+        raise SystemExit(f"指定源码线 {requested} 与实际源码 {detected} 不一致，拒绝重新标记安装包")
+    return detected
 
 def mcp_manifest(mode, backend_url, lineage):
     # 两种模式都写显式 YINGCE_BACKEND_MODE：DX OS 升级时会沿用上一版 env 里用户没改过的键，
@@ -370,9 +416,11 @@ def stage_bundled_backend(root, binary, with_payment_plugins, expected_commit):
 def staged_bootstrap():
     """注入后端端口，让媒体元素能直连包内后端而不是落到宿主源。"""
     source = (APP / "assets" / "dxos-bootstrap.js").read_text(encoding="utf-8")
-    if BOOTSTRAP_PORT_TOKEN not in source:
+    if BOOTSTRAP_PORT_TOKEN in source:
+        return source.replace(BOOTSTRAP_PORT_TOKEN, str(BACKEND_PORT))
+    if not re.search(r"var BACKEND_PORT_BASE = " + str(BACKEND_PORT) + r";", source):
         raise SystemExit(f"assets/dxos-bootstrap.js 缺少 {BOOTSTRAP_PORT_TOKEN} 端口占位符")
-    return source.replace(BOOTSTRAP_PORT_TOKEN, str(BACKEND_PORT))
+    return source
 
 def manifest(version, build, channel, mode):
     description = ("直接在 DX OS 内运行的影策工作台，后端随包内置，无需另行安装 Docker 或启动本地服务。"
@@ -449,7 +497,7 @@ def main():
         SOURCE_ROOT = args.repo_dir.resolve()
         if not (SOURCE_ROOT / "plugin-packages").is_dir():
             raise SystemExit(f"--repo-dir 下缺少 plugin-packages：{SOURCE_ROOT}")
-    lineage = detect_source_lineage() if args.lineage == "auto" else args.lineage
+    lineage = resolve_source_lineage(args.lineage)
     channel = ("dev" if lineage == "dev" else "stable") if args.channel == "auto" else args.channel
 
     if not (DIST / "index.html").is_file(): raise SystemExit("web/dist 不存在，请先运行 cd web && bun run build")

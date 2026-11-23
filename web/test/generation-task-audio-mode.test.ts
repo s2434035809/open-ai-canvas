@@ -33,6 +33,11 @@ describe("audio mode reference delivery", () => {
             expect((prepared.input as { referenceAudios: unknown[] }).referenceAudios).toHaveLength(expectedCount);
             let submitted: CreateTaskInput | undefined;
             const dependencies = {
+                createId: () => `audio-mode-${audioMode}`,
+                submissionStore: {
+                    prepare: async () => {},
+                    submit: async (_operationId: string, _key: string, send: () => Promise<unknown>) => send(),
+                },
                 createTask: async (input: CreateTaskInput) => {
                     submitted = input;
                     throw new Error("captured submission");

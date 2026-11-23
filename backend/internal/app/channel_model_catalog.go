@@ -181,8 +181,17 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 	if apiFormat == "" {
 		apiFormat = "openai"
 	}
+	// ElevenLabs exposes its model catalog at /v1/models, but authenticates with
+	// xi-api-key and returns a top-level array whose identifier is model_id.
+	// Detect the official API host so existing channel setup can use Read Models
+	// without requiring an OpenAI-compatible directory setting.
+	if isElevenLabsAPIHost(baseURL) {
+		apiFormat = "elevenlabs"
+	}
 	if apiFormat != "openai" && apiFormat != "gemini" {
-		return nil, BadAuthRequest("接口协议不支持拉取模型")
+		if apiFormat != "elevenlabs" {
+			return nil, BadAuthRequest("接口协议不支持拉取模型")
+		}
 	}
 	headers, err := NormalizeOutboundHeaders(input.Headers)
 	if err != nil {
@@ -239,6 +248,15 @@ func (s *Service) FetchChannelModelCatalog(ctx context.Context, actor *model.Use
 		catalog = extendChannelModelCatalog(baseURL, apiFormat, headers, catalog)
 	}
 	return catalog, nil
+}
+
+func isElevenLabsAPIHost(baseURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	return host == "api.elevenlabs.io"
 }
 
 func normalizeCatalogModelType(value string) string {
@@ -409,9 +427,12 @@ func fetchChannelModelCatalogPages(ctx context.Context, target, apiFormat, apiKe
 		if err != nil {
 			return nil, BadAuthRequest("模型服务地址无效")
 		}
-		if apiFormat == "gemini" {
+		switch apiFormat {
+		case "gemini":
 			request.Header.Set("x-goog-api-key", apiKey)
-		} else {
+		case "elevenlabs":
+			request.Header.Set("xi-api-key", apiKey)
+		default:
 			request.Header.Set("Authorization", "Bearer "+apiKey)
 		}
 		ApplyOutboundHeaders(request, headers)
@@ -456,6 +477,24 @@ func parseChannelModelCatalogItems(data []byte, apiFormat string) ([]channelMode
 }
 
 func parseChannelModelCatalogPage(data []byte, apiFormat string) (channelModelsPayload, []channelModelItem, error) {
+	if apiFormat == "elevenlabs" {
+		var models []struct {
+			ModelID string `json:"model_id"`
+			Name    string `json:"name"`
+		}
+		if err := json.Unmarshal(data, &models); err != nil {
+			return channelModelsPayload{}, nil, WrapAppError(http.StatusBadGateway, "ElevenLabs 返回的模型目录无法识别", err)
+		}
+		items := make([]channelModelItem, 0, len(models))
+		for _, model := range models {
+			id := strings.TrimSpace(model.ModelID)
+			if id == "" {
+				continue
+			}
+			items = append(items, channelModelItem{ID: id, Name: strings.TrimSpace(model.Name), DisplayName: strings.TrimSpace(model.Name), ModelType: "audio"})
+		}
+		return channelModelsPayload{}, items, nil
+	}
 	var payload channelModelsPayload
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return payload, nil, WrapAppError(http.StatusBadGateway, "模型服务返回的模型目录无法识别", err)

@@ -115,7 +115,12 @@ export function SingleImageEditor({
                     showOptionPrices
                     onChange={(value) => {
                         const next = modelCapabilityConfigFor(config, value).image;
-                        setEdited({ ...edited, imageModel: value, ratio: next?.size.default || "1:1", resolution: next?.resolution.supported ? next.resolution.default : next?.quality.default || "auto" });
+                        setEdited({
+                            ...edited,
+                            imageModel: value,
+                            ratio: next && edited.ratio && next.size.values.includes(edited.ratio) ? edited.ratio : next?.size.default || "1:1",
+                            resolution: next?.resolution.supported ? next.resolution.default : next?.quality.default || "auto",
+                        });
                     }}
                 />
             </label>

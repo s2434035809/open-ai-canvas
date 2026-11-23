@@ -157,10 +157,9 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		}
 		input.Prompt = compiled.Content
 	}
-	// Agent dialogue is carried by canonical messages, including media-only
-	// user turns. Do not invent text to satisfy the ordinary generation guard.
-	hasAgentMessages := input.Mode == "text" && input.AgentRequests != nil && input.AgentRequests.Canonical != nil && len(input.AgentRequests.Canonical.Messages) > 0
-	if strings.TrimSpace(input.Prompt) == "" && !hasAgentMessages {
+	// Audio prompt requirements depend on the resolved protocol; other modes
+	// retain their prompt validation before provider configuration is resolved.
+	if input.Mode != "audio" && generationPromptRequired(input) {
 		return nil, errors.New("prompt is required")
 	}
 	// 将 @[tool:type:ID:label:icon] 令牌替换为对应工具的提示词文本
@@ -174,6 +173,9 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 		return nil, err
 	}
 	input.Config = config
+	if generationPromptRequired(input) {
+		return nil, errors.New("prompt is required")
+	}
 	ctx = s.withGenerationSnapshot(ctx, userID, input)
 	if input.Mode == "text" && input.Config.CapabilityConfig != nil && input.Config.CapabilityConfig.Text != nil {
 		// The same capability contract drives provider output limits, billing
@@ -584,4 +586,24 @@ func withSystemPrompt(config providerConfig, prompt string) string {
 
 func metadataString(metadata map[string]interface{}, key string) string {
 	return strings.TrimSpace(stringField(metadata, key))
+}
+
+func generationPromptRequired(input canvasGenerationInput) bool {
+	if strings.TrimSpace(input.Prompt) != "" {
+		return false
+	}
+	// Agent dialogue is carried by canonical messages, including media-only
+	// user turns. Do not invent text to satisfy the ordinary generation guard.
+	if input.Mode == "text" && input.AgentRequests != nil && input.AgentRequests.Canonical != nil && len(input.AgentRequests.Canonical.Messages) > 0 {
+		return false
+	}
+	if input.Mode != "audio" || input.Config.InterfaceType != "elevenlabs-sts" {
+		return true
+	}
+	for _, audio := range input.ReferenceAudios {
+		if strings.TrimSpace(audio.DataURL) != "" || strings.TrimSpace(audio.URL) != "" || strings.TrimSpace(audio.StorageKey) != "" {
+			return false
+		}
+	}
+	return true
 }

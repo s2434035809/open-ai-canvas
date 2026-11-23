@@ -89,11 +89,28 @@ func (m *Manager) prepareTargetCompose(targetVersion string, sources Sources) (s
 	if len(data) > 2<<20 {
 		return "", errors.New("目标 Compose 文件超过允许大小")
 	}
+	data = preserveComposeExtraHosts(m.composePath(), data)
 	path := filepath.Join(m.config.StateDir, "compose-"+strings.TrimPrefix(targetVersion, "v")+".next.yml")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return "", fmt.Errorf("保存目标 Compose：%w", err)
 	}
 	return path, nil
+}
+
+func preserveComposeExtraHosts(currentComposePath string, nextCompose []byte) []byte {
+	currentBytes, err := os.ReadFile(currentComposePath)
+	if err != nil {
+		return nextCompose
+	}
+	current := string(currentBytes)
+	next := string(nextCompose)
+	if !strings.Contains(current, "api.yingce.tv:103.242.14.110") || strings.Contains(next, "api.yingce.tv:103.242.14.110") {
+		return nextCompose
+	}
+	extraBlock := "    extra_hosts:\n      - \"api.yingce.tv:103.242.14.110\"\n      - \"api.ddcat.pronhubcn.com:103.242.14.110\"\n"
+	next = strings.Replace(next, "  yingce-agent:\n", "  yingce-agent:\n"+extraBlock, 1)
+	next = strings.Replace(next, "  backend:\n", "  backend:\n"+extraBlock, 1)
+	return []byte(next)
 }
 
 func (m *Manager) downloadReleaseCompose(targetVersion string, sources Sources) ([]byte, error) {
@@ -135,6 +152,9 @@ func (m *Manager) preflight(composePath, targetVersion string, sources Sources) 
 	if err := checkBackupDiskSpace(m.config.BackupDir); err != nil {
 		return err
 	}
+	pruneCtx, pruneCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	_ = m.runner.Run(pruneCtx, "docker", []string{"image", "prune", "-a", "-f", "--filter", "until=24h"}, nil, io.Discard, io.Discard)
+	pruneCancel()
 	if err := m.composeWithImages(composePath, targetVersion, sources.images(m.config.Repository, targetVersion), 2*time.Minute, nil, "config", "--quiet"); err != nil {
 		return fmt.Errorf("目标 Compose 校验失败：%w", err)
 	}
@@ -418,6 +438,8 @@ func ensureAgentToken(path string) error {
 }
 
 func (m *Manager) createBackup(version string) (Backup, error) {
+	// 创建新备份前先清理多余历史备份；若剩余空间不足 9 GiB 则连同旧备份一并腾退，避免写满磁盘。
+	m.pruneBackupsBeforeCreate()
 	now := time.Now().UTC()
 	id := "backup-" + now.Format("20060102-150405")
 	path := filepath.Join(m.config.BackupDir, id+".zip")
@@ -481,7 +503,40 @@ func (m *Manager) createBackup(version string) (Backup, error) {
 	if err := verifyZipBackup(path, checksum); err != nil {
 		return Backup{}, err
 	}
+	m.pruneOldBackups(path)
 	return Backup{ID: id, Path: path, Checksum: checksum, Size: stat.Size(), CreatedAt: now, Version: version}, nil
+}
+
+func (m *Manager) pruneBackupsBeforeCreate() {
+	entries, err := filepath.Glob(filepath.Join(m.config.BackupDir, "backup-*.zip"))
+	if err != nil || len(entries) == 0 {
+		return
+	}
+	sort.Strings(entries)
+	// 若磁盘可用空间低于 9 GiB，单份 ~6.4 GiB 备份加上迁移索引就会写满磁盘，此时优先腾空旧备份。
+	if checkBackupDiskSpaceMin(m.config.BackupDir, 9<<30) != nil {
+		for _, entry := range entries {
+			_ = os.Remove(entry)
+		}
+		return
+	}
+	// 空间充足时最多保留最新 1 份，直到新备份校验通过后再替换。
+	for _, entry := range entries[:len(entries)-1] {
+		_ = os.Remove(entry)
+	}
+}
+
+func (m *Manager) pruneOldBackups(keepPath string) {
+	entries, err := filepath.Glob(filepath.Join(m.config.BackupDir, "backup-*.zip"))
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if keepPath != "" && entry == keepPath {
+			continue
+		}
+		_ = os.Remove(entry)
+	}
 }
 
 func writeZipBytes(writer *zip.Writer, name string, data []byte) error {

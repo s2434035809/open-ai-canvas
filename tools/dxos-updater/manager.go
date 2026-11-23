@@ -103,6 +103,9 @@ func newDXOSManager() (*dxosManager, error) {
 		StepTimeout:     60 * time.Minute,
 		StableWindow:    15 * time.Second,
 	}
+	if err := config.validateMainRefs(); err != nil {
+		return nil, err
+	}
 	manager := &dxosManager{
 		config: config,
 		status: hostupdate.Status{
@@ -343,6 +346,9 @@ func (m *dxosManager) saveLocked() {
 // ---------------- 上游解析 ----------------
 
 func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, string, error) {
+	if err := m.config.validateMainRefs(); err != nil {
+		return nil, "", err
+	}
 	if out, err := m.git(ctx, m.config.SourceDir, "fetch", "origin", "--prune", "--no-tags"); err != nil {
 		return nil, "", fmt.Errorf("拉取 fork origin 失败：%s", strings.TrimSpace(out))
 	}
@@ -405,6 +411,13 @@ func (m *dxosManager) resolveTarget(ctx context.Context) (*hostupdate.Release, s
 	return release, source, nil
 }
 
+func (config dxosConfig) validateMainRefs() error {
+	if config.SourceRef != "origin/main" || config.UpstreamRef != "upstream/main" {
+		return errors.New("DXOS 在线更新仅允许 origin/main，以上游 upstream/main 为对照；拒绝 dev 或其它源码引用")
+	}
+	return nil
+}
+
 func parseAheadBehind(output string) (ahead, behind int, err error) {
 	fields := strings.Fields(output)
 	if len(fields) != 2 {
@@ -440,8 +453,7 @@ func (m *dxosManager) runUpdate(fromVersion, targetVersion string) {
 	}
 
 	m.setPhase(hostupdate.PhaseBackingUp, "备份 DXOS 数据目录")
-	// 影策数据目录约 600 MB，无上限保留会很快吃满磁盘；只留最近几份。
-	m.pruneBackups(3)
+	// 升级备份保留供用户恢复；磁盘不足由预检明确拒绝，不自动删除历史备份。
 	backup, err := m.createBackup(fromVersion)
 	if err != nil {
 		m.fail(hostupdate.PhaseFailed, err)

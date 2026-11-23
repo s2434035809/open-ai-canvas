@@ -54,8 +54,8 @@ export async function fetchSmartCreationPlugins(options?: { signal?: AbortSignal
     return result.plugins || [];
 }
 
-export async function fetchPluginRuntimeState() {
-    return http.get<{ statuses: Record<string, WorkflowPluginStatus>; states: Record<string, PluginState> }>("/plugins/status");
+export async function fetchPluginRuntimeState(options?: { signal?: AbortSignal }) {
+    return http.get<{ statuses: Record<string, WorkflowPluginStatus>; states: Record<string, PluginState> }>("/plugins/status", { signal: options?.signal });
 }
 
 export async function uploadPlugin(file: File) {

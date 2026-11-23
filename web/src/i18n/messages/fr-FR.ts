@@ -54,7 +54,7 @@ export const frFR: Messages = {
             toolboxImage: "Génération d'images",
             toolboxVideo: "Génération de vidéos",
             skills: "Compétences",
-            design: "Design",
+            design: "Studio de design",
             plugins: "Extensions",
             assets: "Ressources",
             history: "Historique",

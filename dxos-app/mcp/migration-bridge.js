@@ -71,6 +71,15 @@ const MAIN_V173_TAIL = [
 
 const MAIN_V173_LEDGER = [...MAIN_LEDGER, ...MAIN_V173_TAIL]
 
+// dev v82-v84 与 main v80-v82 内容完全一致；仅接受逐行匹配的已知账本。
+const DEV_V84_LEDGER = [
+  ...DEV_FULL_LEDGER,
+  { version: 82, name: 'payment_order_charge_method', checksum: 'sha256:payment-order-charge-method-v80-20261104' },
+  { version: 83, name: 'ark_portrait_assets', checksum: 'sha256:ark-portrait-assets-v81-20261104' },
+  { version: 84, name: 'token_cache_write_price', checksum: 'sha256:token-cache-write-price-v82-20261105' },
+]
+const MAIN_V82_LEDGER = DEV_V84_LEDGER.slice(2).map((row) => ({ ...row, version: row.version - 2 }))
+
 // 安装包内的 lineage.json 优先于宿主保存的 env：DXOS 升级会沿用旧连接器配置，
 // 只改 mcp.json 无法让已安装实例拿到新标记。
 function resolveSourceLineage(dir = __dirname) {
@@ -245,14 +254,16 @@ COMMIT;
 `
 }
 
-function migrationSqlFull() {
-  const values = DEV_FULL_LEDGER
+function migrationSqlFull(devLedger = DEV_FULL_LEDGER, mainLedger = MAIN_V173_LEDGER) {
+  const maxDev = devLedger.at(-1).version
+  const maxMain = mainLedger.at(-1).version
+  const values = devLedger
     .map((row) => `(${row.version},${quoteSql(row.name)},${quoteSql(row.checksum)})`)
     .join(',\n')
-  const shifts = DEV_FULL_LEDGER.slice(2)
+  const shifts = devLedger.slice(2)
     .map((row) => `UPDATE schema_migrations SET version=${row.version - 2} WHERE version=${row.version} AND name=${quoteSql(row.name)} AND checksum=${quoteSql(row.checksum)};`)
     .join('\n')
-  const expectedMain = MAIN_V173_LEDGER
+  const expectedMain = mainLedger
     .map((row) => `(${row.version},${quoteSql(row.name)},${quoteSql(row.checksum)})`)
     .join(',\n')
   return `
@@ -268,7 +279,7 @@ ${values};
 CREATE TEMP TABLE __yingce_guard (valid INTEGER NOT NULL CHECK (valid = 1));
 INSERT INTO __yingce_guard(valid)
 SELECT CASE WHEN
-  (SELECT count(*) FROM schema_migrations WHERE version BETWEEN 60 AND 81) = 22
+  (SELECT count(*) FROM schema_migrations WHERE version BETWEEN 60 AND ${maxDev}) = ${devLedger.length}
   AND NOT EXISTS (
     SELECT 1
     FROM __yingce_expected e
@@ -279,9 +290,9 @@ SELECT CASE WHEN
     SELECT 1
     FROM schema_migrations m
     LEFT JOIN __yingce_expected e ON e.version=m.version
-    WHERE m.version BETWEEN 60 AND 81 AND e.version IS NULL
+    WHERE m.version BETWEEN 60 AND ${maxDev} AND e.version IS NULL
   )
-  AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version > 81)
+  AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version > ${maxDev})
 THEN 1 ELSE 0 END;
 DELETE FROM schema_migrations WHERE version IN (60,61);
 ${shifts}
@@ -295,7 +306,7 @@ ${expectedMain};
 CREATE TEMP TABLE __yingce_post_guard (valid INTEGER NOT NULL CHECK (valid = 1));
 INSERT INTO __yingce_post_guard(valid)
 SELECT CASE WHEN
-  (SELECT count(*) FROM schema_migrations WHERE version BETWEEN 60 AND 79) = 20
+  (SELECT count(*) FROM schema_migrations WHERE version BETWEEN 60 AND ${maxMain}) = ${mainLedger.length}
   AND NOT EXISTS (
     SELECT 1
     FROM __yingce_main_expected e
@@ -306,7 +317,7 @@ SELECT CASE WHEN
     SELECT 1
     FROM schema_migrations m
     LEFT JOIN __yingce_main_expected e ON e.version=m.version
-    WHERE m.version BETWEEN 60 AND 79 AND e.version IS NULL
+    WHERE m.version BETWEEN 60 AND ${maxMain} AND e.version IS NULL
   )
 THEN 1 ELSE 0 END;
 COMMIT;
@@ -317,11 +328,11 @@ COMMIT;
  * 兼容检查/修正迁移账本。
  *
  * dev 包：后端自己就是 dev 迁移计划，完整 dev 账本只读放行，不做任何改写。
- * main 包：把 dev v60-v73 调整为 main v60-v71，或把完整 dev v60-v81 调整为 main v60-v79。
+ * main 包：把精确匹配的 dev v73/v81/v84 账本前移两位；业务表保持不变。
  * 只在账本逐行完全匹配时执行；其它状态明确拒绝启动。
- * 返回值 status: missing | noop | migrated。
+ * 返回值 status: missing | noop | migrated | migration_required（只读预检）。
  */
-function reconcileMainMigrationLedger(dataDir, { log = () => {}, lineage = resolveSourceLineage() } = {}) {
+function reconcileMainMigrationLedger(dataDir, { log = () => {}, lineage = resolveSourceLineage(), checkOnly = false } = {}) {
   const dbPath = path.join(dataDir, DATABASE_NAME)
   const rows = readLedger(dbPath)
   if (rows === null) return { status: 'missing', backupPath: '' }
@@ -340,33 +351,41 @@ function reconcileMainMigrationLedger(dataDir, { log = () => {}, lineage = resol
 
   if (isMainLedger(rows)) return { status: 'noop', backupPath: '' }
   const fullDev = isDevFullLedger(rows)
-  if (!isDevLedger(rows) && !fullDev) {
+  const devV84 = sameLedger(rows, DEV_V84_LEDGER)
+  if (!isDevLedger(rows) && !fullDev && !devV84) {
     throw new Error(
-      '数据库迁移账本既不是纯上游 main，也不是可识别的 dev v60-v73/v60-v81；' +
+      '数据库迁移账本既不是纯上游 main，也不是可识别的 dev v60-v73/v60-v81/v60-v84；' +
       '为避免损坏数据，拒绝启动。当前账本：' + ledgerSummary(rows)
     )
   }
 
+  if (checkOnly) return { status: 'migration_required', backupPath: '' }
   const backupPath = backupDatabase(dbPath, dataDir, rows)
   log(`检测到 dev 迁移账本，已备份到 ${backupPath}`)
-  sqlite(dbPath, fullDev ? migrationSqlFull() : migrationSql())
+  const expected = devV84 ? MAIN_V82_LEDGER : fullDev ? MAIN_V173_LEDGER : MAIN_LEDGER
+  sqlite(dbPath, devV84 ? migrationSqlFull(DEV_V84_LEDGER, MAIN_V82_LEDGER) : fullDev ? migrationSqlFull() : migrationSql())
   const migrated = readLedger(dbPath)
-  if (!(fullDev ? isMainV173Ledger(migrated) : isMainLedger(migrated))) {
+  if (!sameLedger(migrated, expected)) {
     throw new Error('迁移账本修正后校验失败，请使用备份恢复并检查数据库')
   }
-  log(fullDev
-    ? '迁移账本已对齐纯上游 main v60-v79；业务表未改动'
-    : '迁移账本已对齐纯上游 main v60-v71；业务表未改动')
+  log(`迁移账本已对齐纯上游 main v60-v${expected.at(-1).version}；业务表未改动`)
   return { status: 'migrated', backupPath }
 }
 
+function checkMainMigrationLedger(dataDir) {
+  return reconcileMainMigrationLedger(dataDir, { lineage: 'main', checkOnly: true })
+}
+
 module.exports = {
+  checkMainMigrationLedger,
   DATABASE_NAME,
   DEV_LEDGER,
   DEV_FULL_LEDGER,
+  DEV_V84_LEDGER,
   LINEAGE_FILE_NAME,
   MAIN_LEDGER,
   MAIN_V173_LEDGER,
+  MAIN_V82_LEDGER,
   readLedger,
   reconcileMainMigrationLedger,
   resolveSourceLineage,

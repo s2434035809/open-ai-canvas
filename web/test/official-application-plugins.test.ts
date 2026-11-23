@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 import { OFFICIAL_APPLICATION_PLUGIN_IDS, isOfficialApplicationPluginId } from "../src/lib/plugins/official-applications";
 import { getRegisteredPlugin } from "../src/lib/plugins/plugin-registry";
+import { DESIGN_STUDIO_MODULES, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isDesignStudioPath } from "../src/lib/plugins/design-studio-registry";
 import "../src/lib/plugins/builtin";
 
 describe("official application plugin classification", () => {
@@ -15,7 +16,7 @@ describe("official application plugin classification", () => {
         expect(isOfficialApplicationPluginId("prompt-optimizer")).toBe(true);
         expect(isOfficialApplicationPluginId("eagle-asset-connector")).toBe(true);
         expect(isOfficialApplicationPluginId("runninghub-workflow-provider")).toBe(true);
-        expect(isOfficialApplicationPluginId("design-studio")).toBe(true);
+        expect(isOfficialApplicationPluginId("user-feedback")).toBe(true);
     });
 
     test("does not treat uploaded or unknown plugins as official applications", () => {
@@ -30,9 +31,35 @@ describe("official application plugin classification", () => {
     test("exposes a single de-duplicated id list", () => {
         const ids = [...OFFICIAL_APPLICATION_PLUGIN_IDS];
         expect(new Set(ids).size).toBe(ids.length);
-        expect(ids).toHaveLength(6);
-        expect(ids).toContain("design-studio");
+        expect(ids).toHaveLength(5);
         expect(ids).toContain("user-feedback");
+    });
+
+    test("discovers Design Studio from its installed package and removes the standalone creative applications", () => {
+        expect(DESIGN_STUDIO_PLUGIN_ID).toBe("design-studio");
+        for (const id of [DESIGN_STUDIO_PLUGIN_ID, "creative-art", "creative-chat", "creative-audio", "creative-commerce", "creative-upscale", "creative-tv", "creative-layers"]) {
+            expect(getRegisteredPlugin(id)).toBeUndefined();
+            expect(isOfficialApplicationPluginId(id)).toBe(false);
+        }
+    });
+
+    test("maps eight modules under one Design Studio host route", () => {
+        expect(DESIGN_STUDIO_ROOT_PATH).toBe("/plugins/design");
+        const modulePaths = Object.fromEntries(DESIGN_STUDIO_MODULES.map(({ id, path }) => [id, path]));
+        expect(modulePaths).toEqual({
+            art: "/plugins/design/art",
+            chat: "/plugins/design/chat",
+            audio: "/plugins/design/audio",
+            ecommerce: "/plugins/design/ecommerce",
+            enhance: "/plugins/design/enhance",
+            tv: "/plugins/design/tv/drama",
+            suite: "/plugins/design/suite/ai-apps",
+            layers: "/plugins/design/layers",
+        });
+        expect(isDesignStudioPath(DESIGN_STUDIO_ROOT_PATH)).toBe(true);
+        for (const path of Object.values(modulePaths)) expect(isDesignStudioPath(path)).toBe(true);
+        expect(isDesignStudioPath("/plugins/design-draft")).toBe(false);
+        expect(isDesignStudioPath("/plugins/creative/art")).toBe(false);
     });
 
     test("both plugin pages consume the shared list instead of a local copy", () => {

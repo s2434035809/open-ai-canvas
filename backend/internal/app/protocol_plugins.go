@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -47,6 +48,7 @@ type PluginManifestView struct {
 	Name          string                         `json:"name"`
 	Version       string                         `json:"version"`
 	Entry         string                         `json:"entry,omitempty"`
+	Application   *protocol.ManifestApplication  `json:"application,omitempty"`
 	Surfaces      []string                       `json:"surfaces,omitempty"`
 	Description   string                         `json:"description,omitempty"`
 	Documentation string                         `json:"documentation,omitempty"`
@@ -380,6 +382,10 @@ func (c *pluginRuntime) reload() error {
 		if strings.TrimSpace(metadata.ID) == "" {
 			return fmt.Errorf("plugin %s has no metadata id", storedRecord.ID)
 		}
+		// Retire previously installed application entries at the host allowlist boundary.
+		if manifest.Application != nil && !isCreativeApplicationID(metadata.ID) {
+			continue
+		}
 		if _, exists := plugins[metadata.ID]; exists {
 			return fmt.Errorf("duplicate installed protocol %q", metadata.ID)
 		}
@@ -397,6 +403,17 @@ func (c *pluginRuntime) reload() error {
 		var manifest protocol.Manifest
 		if err := json.Unmarshal(record.Raw, &manifest); err != nil {
 			record.Error = err.Error()
+			plugins[id] = record
+			continue
+		}
+		if isCreativeApplicationID(id) {
+			if err := c.validateCreativeApplicationRecord(record); err != nil {
+				record.Status, record.Error = "invalid", err.Error()
+			} else if record.Metadata.Enabled {
+				record.Status = "enabled"
+			} else {
+				record.Status = "disabled"
+			}
 			plugins[id] = record
 			continue
 		}
@@ -717,7 +734,15 @@ func (c *pluginRuntime) list() []PluginView {
 	defer c.mu.RUnlock()
 	items := make([]PluginView, 0, len(c.plugins))
 	for _, item := range c.plugins {
-		items = append(items, PluginView{Manifest: pluginManifestView(item.Raw, item.Metadata, item.Source), Source: item.Source, FileName: item.FileName, Package: protocol.PluginPackageFormat, SHA256: item.SHA256, InstalledAt: item.InstalledAt, UpdatedAt: item.UpdatedAt, Status: item.Status, Error: item.Error})
+		manifest := pluginManifestView(item.Raw, item.Metadata, item.Source)
+		if isCreativeApplicationID(item.Metadata.ID) {
+			if err := c.validateCreativeApplicationRecord(item); err != nil {
+				item.Status, item.Error = "invalid", err.Error()
+			} else {
+				manifest.Trusted = true
+			}
+		}
+		items = append(items, PluginView{Manifest: manifest, Source: item.Source, FileName: item.FileName, Package: protocol.PluginPackageFormat, SHA256: item.SHA256, InstalledAt: item.InstalledAt, UpdatedAt: item.UpdatedAt, Status: item.Status, Error: item.Error})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Manifest.ID < items[j].Manifest.ID })
 	return items
@@ -746,10 +771,15 @@ func (c *pluginRuntime) install(data []byte, fileName string) (PluginView, error
 		return PluginView{}, err
 	}
 	manifest := pkg.Manifest
+	if isCreativeApplicationID(manifest.Metadata.ID) || manifest.Application != nil {
+		if err := validateCreativeApplication(manifest); err != nil {
+			return PluginView{}, err
+		}
+	}
 	if strings.HasPrefix(strings.TrimSpace(manifest.Runtime.Backend), "host:") {
 		return PluginView{}, errors.New("上传插件不能使用宿主内置执行器")
 	}
-	if len(manifest.Contributes.PaymentProviders) == 0 {
+	if manifest.Application == nil && len(manifest.Contributes.PaymentProviders) == 0 {
 		if _, err := protocol.LoadInstalledProviders(pkg.ManifestRaw, nil); err != nil {
 			return PluginView{}, err
 		}
@@ -771,36 +801,42 @@ func (c *pluginRuntime) install(data []byte, fileName string) (PluginView, error
 		packageName = manifest.Metadata.ID + ".yingce-plugin"
 	}
 	packagePath := filepath.Join(c.packageDir, hash+".yingce-plugin")
-	if err := writePluginFile(packagePath, data); err != nil {
-		return PluginView{}, fmt.Errorf("保存插件包失败：%w", err)
-	}
 	stored, err := c.readRegistry()
 	if err != nil {
-		_ = os.Remove(packagePath)
 		return PluginView{}, err
+	}
+	_, statErr := os.Stat(packagePath)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return PluginView{}, statErr
+	}
+	removeNewPackage := func() {
+		if errors.Is(statErr, os.ErrNotExist) {
+			_ = os.Remove(packagePath)
+		}
+	}
+	if err := writePluginFile(packagePath, data); err != nil {
+		return PluginView{}, fmt.Errorf("保存插件包失败：%w", err)
 	}
 	previousStored := append([]pluginRegistryRecord(nil), stored...)
 	now := time.Now().UTC()
 	newRecord := pluginRegistryRecord{ID: manifest.Metadata.ID, Raw: manifestData, Source: "uploaded", FileName: packageName, PackagePath: filepath.Base(packagePath), PackageSHA256: hash, InstalledAt: now, UpdatedAt: now}
 	if exists {
 		newRecord.InstalledAt = existing.InstalledAt
-		for index := range stored {
-			if stored[index].ID == manifest.Metadata.ID {
-				stored[index] = newRecord
-				break
-			}
-		}
-	} else {
+	}
+	index := slices.IndexFunc(stored, func(record pluginRegistryRecord) bool { return record.ID == newRecord.ID })
+	if index == -1 {
 		stored = append(stored, newRecord)
+	} else {
+		stored[index] = newRecord
 	}
 	if err := c.writeRegistry(stored); err != nil {
-		_ = os.Remove(packagePath)
+		removeNewPackage()
 		return PluginView{}, fmt.Errorf("保存插件失败：%w", err)
 	}
 	if err := c.reload(); err != nil {
 		_ = c.writeRegistry(previousStored)
 		_ = c.reload()
-		_ = os.Remove(packagePath)
+		removeNewPackage()
 		return PluginView{}, err
 	}
 	if exists && existing.PackagePath != "" && existing.PackagePath != filepath.Base(packagePath) {
@@ -831,6 +867,11 @@ func (c *pluginRuntime) setEnabled(id string, enabled bool) (PluginView, error) 
 	var manifest protocol.Manifest
 	if err := json.Unmarshal(record.Raw, &manifest); err != nil {
 		return PluginView{}, err
+	}
+	if enabled && isCreativeApplicationID(record.Metadata.ID) {
+		if err := c.validateCreativeApplicationRecord(record); err != nil {
+			return PluginView{}, err
+		}
 	}
 	manifest.Metadata.Enabled = enabled
 	data, err := json.Marshal(manifest)
@@ -867,11 +908,15 @@ func pluginManifestView(raw []byte, metadata protocol.Metadata, source string) P
 	if manifest.Metadata.ID == "" {
 		manifest.Metadata = metadata
 	}
+	permissions := manifest.Permissions
+	if permissions == nil {
+		permissions = []string{}
+	}
 	return PluginManifestView{
 		ID: metadata.ID, Name: metadata.Name, Version: metadata.Version, APIVersion: "yingce.plugin/v1", Entry: manifest.Entry, Surfaces: manifest.Surfaces,
 		Description: metadata.Description, Documentation: metadata.Documentation, Author: metadata.Vendor,
-		Permissions: manifest.Permissions, Trusted: isBuiltInPluginSource(source), Runtime: manifest.Runtime,
-		Configuration: manifest.Configuration, Contributes: manifest.Contributes,
+		Permissions: permissions, Trusted: isBuiltInPluginSource(source), Runtime: manifest.Runtime,
+		Configuration: manifest.Configuration, Contributes: manifest.Contributes, Application: manifest.Application,
 	}
 }
 

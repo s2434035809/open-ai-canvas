@@ -7,6 +7,7 @@ description: 从产品功能快速定位主要代码入口
 
 ## 首页 Agent 完整链路
 
+- 设计稿 Agent：`app/design_agent.go` 校验文档归属并惰性创建 `ds-` 壳画布，读取设计稿、通过既有资源看图管线检查图片，并发出 `design_layouts_proposed` 版式提案事件。工具统一注册在 `agent/tool/policy.go`、`app/cloud_agent_tool_bindings.go` 与 `app/cloud_agent_tools.go`；提案由前端选择后保存，不直接改写设计稿。
 - 私有会话链接与普通历史：`pages/create/use-creation-conversation-route.ts`、`creation-conversation-history.ts` 和 `services/api/creation-history.ts`；后端 `app/creation_history.go` 校验权限及资源，`repository/creation_history.go` 关联任务和并发准入，`app/creation_history_retention.go` 清理过期索引，策略入口在 `platform/runtime_policy.go`。
 - 首页与交付 UI：`web/src/pages/create/index.tsx`、`creation-workspace.tsx`、`creation-workspace-messages.tsx`；图库规则同时依赖 `web/src/styles/globals.css` 与页面 CSS。
 - 账号偏好：`lib/user-session.ts` 的初始化/停止接线 → `services/creation-preferences-sync.ts` → `services/api/creation-preferences.ts`；后端 `handler/creation_preferences.go` → `app/creation_preferences.go` → `repository/creation_preferences.go`。
@@ -238,7 +239,7 @@ description: 从产品功能快速定位主要代码入口
 | 技能工作台（`/skills/:skillId/edit`） | `web/src/pages/skills/workbench/` | `index.tsx` 导出 `SkillWorkbench`（接口适配器 `SkillWorkbenchApi`，用户端与后台共用）并管工作副本、保存与离开保护；`skill-workbench-explorer.tsx` 文件树与键盘导航；`skill-code-editor.tsx` 单 EditorView + 每标签 EditorState；`skill-quick-open.tsx`；样式 `skill-workbench.css`；纯函数 `lib/skills/skill-workbench-model.ts`（文件树、路径校验、批量操作折叠） |
 | 画布列表 | `web/src/pages/canvas/index.tsx` | `stores/canvas/use-canvas-store.ts` |
 | 画布编辑器 | `web/src/pages/canvas/project.tsx` | `pages/canvas/canvas-project-*`、`pages/canvas/use-canvas-*`、`components/canvas/`、`lib/canvas/`、`stores/canvas/` |
-| 设计工作台 | `web/src/pages/design/index.tsx` | `components/design/`（画布、Agent 面板、版式缩略图）、`lib/design/`（文档契约、store、Agent 适配）；后端 `app/design.go` 文档 CRUD 与 Agent 工具、`handler/design.go` 为 HTTP 边界 |
+| 设计工作台 | `web/src/pages/design/index.tsx`、`router.tsx` | `pages/design/shell/` 统一外壳；`shared/` 管能力、受管系统生成任务、素材、透明图层校验、工程串行保存与跨模块交接；`modules/{art,chat,audio,ecommerce,enhance,tv,suite,layers}/` 管八个子模块。`audio/` 包含协议音色适配、录音、章节工程与 Web Audio 混音；`ecommerce/` 包含生成式目录注册、七种表单原型、Canvas 工具和批次持久化；`tv/` 管短剧五步、抽帧复刻、字幕剪辑和 Three.js 关键帧片场；`suite/` 管应用目录、RunningHub、实时绘制、工作流，`suite/color/` 管着色数学、WebGL2／Canvas2D 与 LUT，`suite/craft/` 管账号隔离本机工程及四类编辑器。`lib/design/` 管文档契约、store 与 Agent 适配；`services/api/design.ts` 管云端工程。后端 `app/design.go` 管文档 CRUD，`app/drama_storyboard_edit.go` 与 `repository/drama_storyboard_edit.go` 管共享短剧分镜的版本化保存，`handler/drama_routes.go` 为 HTTP 边界 |
 | 公开分享 | `web/src/pages/canvas/shared.tsx` | `components/canvas/canvas-viewport.tsx`、`services/api/canvas-share.ts` |
 | 管理后台 | `web/src/pages/admin/`、`router.tsx` | `admin-context.tsx`、`users/`、`channels/`、`logs/`、`storyboard-prompts/`、`settings/`、`components/agent-lessons-panel.tsx` |
 | 支付 CSV 导出 | `web/src/pages/admin/payments/payments-page.tsx` | `services/api/payments.ts`、`AdminExportButton`；后端 `handler/payment_export.go`、`app/payment_export.go`、`repository/payment_export.go`（共享筛选、只读快照） |

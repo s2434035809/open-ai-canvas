@@ -1,3 +1,4 @@
+import { normalizeAudioModeForConfig } from "@/lib/audio-generation";
 import { modelCapabilityConfigFor, normalizeImageValue, videoDurationAllowed, videoDurationConfigForResolution, type ImageCapabilityConfig, type VideoCapabilityConfig } from "@/lib/model-capabilities";
 import { imageHostControls, imageParameterAccepts, type ImageParameter } from "@/lib/image-parameters";
 import { resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
@@ -271,6 +272,7 @@ export function mediaSettingIssues(config: AiConfig, capability: string, model =
 export function resolvedMediaConfig(config: AiConfig, capability: string, model = config.model): AiConfig {
     const profile = modelCapabilityConfigFor(config, model);
     const protocol = resolveModelRequestConfig(config, model).interfaceType;
+    if (capability === "audio") return { ...config, model, audioMode: normalizeAudioModeForConfig({ ...config, model }) };
     if (capability === "video" && profile.video?.processing) return config;
     if (capability === "image" && profile.image) {
         const adapted = preserveImageSettings(profile.image, config, resolveModelRequestConfig(config, model).interfaceType);

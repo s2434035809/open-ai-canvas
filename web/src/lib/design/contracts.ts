@@ -10,7 +10,7 @@
  */
 
 /** 元素类型。设计工作台从一开始就含形状，不止图片与文字。 */
-export type DesignElementKind = "text" | "image" | "rect" | "ellipse" | "line";
+export type DesignElementKind = "text" | "image" | "video" | "rect" | "ellipse" | "line";
 
 export type DesignTextAlign = "left" | "center" | "right";
 
@@ -18,6 +18,7 @@ export type DesignImageFit = "cover" | "contain" | "fill";
 
 type DesignElementBase = {
     id: string;
+    name?: string;
     kind: DesignElementKind;
     x: number;
     y: number;
@@ -26,6 +27,7 @@ type DesignElementBase = {
     rotation: number;
     opacity: number;
     locked: boolean;
+    hidden?: boolean;
     /** 图层顺序：数字越大越靠上。 */
     zIndex: number;
     /** 填充色，形状与文字共用。 */
@@ -57,11 +59,23 @@ export type DesignImageElement = DesignElementBase & {
     fit: DesignImageFit;
 };
 
+export type DesignVideoElement = DesignElementBase & {
+    kind: "video";
+    src: string;
+    assetId: string;
+    naturalWidth: number;
+    naturalHeight: number;
+    fit: DesignImageFit;
+};
+
 export type DesignShapeElement = DesignElementBase & {
     kind: "rect" | "ellipse" | "line";
 };
 
-export type DesignElement = DesignTextElement | DesignImageElement | DesignShapeElement;
+export type DesignElement = DesignTextElement | DesignImageElement | DesignVideoElement | DesignShapeElement;
+
+export type DesignCanvasComment = { id: string; pageId: string; x: number; y: number; text: string; createdAt: string };
+export type DesignDoodleStroke = { id: string; pageId: string; points: Array<{ x: number; y: number }>; color: string; width: number };
 
 export type DesignPage = {
     id: string;
@@ -80,6 +94,8 @@ export type DesignDocument = {
     /** 社媒尺寸预设标签，如 "1:1"；仅用于回显，真实尺寸在 page 上。 */
     preset: string;
     pages: DesignPage[];
+    /** Design-studio-only extensions kept inside the versioned document payload. */
+    metadata?: { subModule?: string; comments?: DesignCanvasComment[]; doodles?: DesignDoodleStroke[]; defaultStyle?: string; [key: string]: unknown };
 };
 
 /** 社媒常用尺寸。 */

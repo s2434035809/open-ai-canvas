@@ -464,6 +464,15 @@ html:not(.dark) .creation-home .creation-user-message-copy-wrap { box-shadow: 0 
     --workspace-reference-row: 40px;
     --workspace-reference-page-bg: #ffffff;
     background: var(--workspace-reference-page-bg);
+    /* 手机端适配：预留刘海/底部 Home 指示条的安全区，避免顶栏与底部操作栏被遮挡。
+       依赖 index.html 的 viewport-fit=cover 才会让 env(safe-area-*) 取到真实值（否则恒为 0）。 */
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 内部 shell 改为贴合带安全区内边距的容器高度，避免底部操作区被 home 指示条遮挡或被 overflow 裁切。 */
+.app-user-workspace .app-workspace-shell {
+    height: 100%;
 }
 
 .app-user-workspace .app-workspace-sidebar {

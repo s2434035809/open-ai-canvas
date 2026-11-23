@@ -1,3 +1,5 @@
+import { isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
+
 const PAGE_TITLE_KEYS: Record<string, string> = {
     create: "nav.pageTitles.home",
     projects: "nav.pageTitles.projects",
@@ -17,6 +19,7 @@ const TOOLBOX_TITLE_KEYS: Record<string, string> = {
 
 /** 工作台路由对应的页面名称文案键：顶栏面包屑和浏览器标签页标题共用。未知路由返回 undefined。 */
 export function workspacePageTitleKey(pathname: string) {
+    if (isDesignStudioPath(pathname)) return "nav.sidebar.design";
     const [slug, subSlug] = pathname.split("/").filter(Boolean);
     if (!slug) return "nav.pageTitles.home";
     // /toolbox/image 和 /toolbox/video 共用 toolbox 首段，标题按第二段区分。

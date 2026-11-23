@@ -1,0 +1,114 @@
+{
+  "apiVersion": "yingce.plugin/v2",
+  "id": "elevenlabs-tts",
+  "name": "ElevenLabs Text to Speech",
+  "version": "2.1.0",
+  "author": "ElevenLabs / 影策",
+  "description": "ElevenLabs Text to Speech 独立请求协议插件。",
+  "documentation": "# ElevenLabs Text to Speech\n\n该目录是独立官方协议插件源码。后端从生成的 `elevenlabs-tts.yingce-plugin` 包加载，不依赖系统内置 `host:` 适配器。\n\n完整接口见 [docs/interface.md](docs/interface.md)。\n\n---\n\n# ElevenLabs Text to Speech 接口字段\n\n## 协议身份\n\n- 插件 ID：`elevenlabs-tts`。\n- Provider ID：`elevenlabs-tts`。\n- 能力：`audio`。\n- 默认 Base URL：`https://api.elevenlabs.io`。\n- 鉴权驱动：`header`。\n- 创建：`POST /v1/text-to-speech/{{request.extra.audioVoice}}`。\n- 生命周期：同步响应。\n\n## 配置字段\n\n| 字段 | 类型 | 必填 | 含义 |\n| --- | --- | --- | --- |\n| `apiKey` | secret | 是 | API Key |\n\n## 统一字段映射\n\n| 统一字段 | 类型 | 必填 | 上游映射 | 说明 |\n| --- | --- | --- | --- | --- |\n| `model` | string | 是 | `model` | 音频模型 ID。 |\n| `prompt` | string | 是 | `input` | 待合成文本。 |\n| `providerOptions` | object | 否 | `provider-specific fields` | 插件命名空间内的厂商扩展字段。 |\n\n## 上游请求模板逐字段清单\n\n下表由插件请求模板生成，覆盖 body、query、headers 和 multipart 文件声明中的每个字段。\n\n| 上游位置 | 值或转换表达式 |\n| --- | --- |\n| `create.method` | `\"POST\"` |\n| `create.path` | `\"/v1/text-to-speech/{{request.extra.audioVoice}}\"` |\n| `create.contentType` | `\"application/json\"` |\n| `create.body.text` | `{\"$ref\":\"request.prompt\"}` |\n| `create.body.model_id` | `{\"$coalesce\":[{\"$ref\":\"request.model\"},\"eleven_multilingual_v2\"]}` |\n| `create.body.language_code` | `{\"$omitEmpty\":{\"$ref\":\"request.providerOptions.elevenlabs-tts.language_code\"}}` |\n| `create.body.voice_settings` | `{\"$omitEmpty\":{\"$ref\":\"request.providerOptions.elevenlabs-tts.voice_settings\"}}` |\n| `create.query.output_format` | `{\"$coalesce\":[{\"$ref\":\"request.providerOptions.elevenlabs-tts.output_format\"},\"mp3_44100_128\"]}` |\n\n## Provider 扩展键\n\n- `providerOptions.elevenlabs-tts.language_code`\n- `providerOptions.elevenlabs-tts.output_format`\n- `providerOptions.elevenlabs-tts.voice_settings`\n\n动态模型或工作流允许使用文档声明的完整 `parameters/input/extra_body` 对象；该对象是协议本身的开放 schema，不会被宿主裁剪。\n\n## 响应映射逐字段清单\n\n| 映射位置 | 上游路径或转换表达式 |\n| --- | --- |\n| `response.binaryPayload` | `true` |\n| `response.resultKind` | `\"audio\"` |\n| `response.status` | `\"succeeded\"` |\n\n## 响应与错误\n\n插件把上游 task/status/text/media/usage 映射为统一结果。临时媒体 URL 标记为 ephemeral，由宿主立即下载持久化。HTTP 错误、业务 code 和 error object 保持失败语义，不包装成成功。\n\n## 兼容边界\n\n同步 /v1/text-to-speech/{voice_id} 返回原始音频流。voice_id 使用影策音色字段；API Key 通过 xi-api-key 请求头发送。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"elevenlabs-tts\",\n  \"name\": \"ElevenLabs Text to Speech\",\n  \"version\": \"2.1.0\",\n  \"author\": \"ElevenLabs / 影策\",\n  \"description\": \"ElevenLabs Text to Speech 独立请求协议插件。\",\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"API Key\",\n        \"required\": true\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"elevenlabs-tts\",\n        \"label\": \"ElevenLabs Text to Speech\",\n        \"capabilities\": [\n          \"audio\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\",\n          \"agent\"\n        ],\n        \"baseUrl\": \"https://api.elevenlabs.io\",\n        \"requiresPublicMediaUrls\": false,\n        \"auth\": {\n          \"type\": \"header\",\n          \"field\": \"apiKey\",\n          \"header\": \"xi-api-key\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"model\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"model\",\n            \"description\": \"音频模型 ID。\"\n          },\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"input\",\n            \"description\": \"待合成文本。\"\n          },\n          {\n            \"name\": \"providerOptions\",\n            \"type\": \"object\",\n            \"required\": false,\n            \"mapping\": \"provider-specific fields\",\n            \"description\": \"插件命名空间内的厂商扩展字段。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/v1/text-to-speech/{{request.extra.audioVoice}}\",\n          \"contentType\": \"application/json\",\n          \"query\": {\n            \"output_format\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.providerOptions.elevenlabs-tts.output_format\"\n                },\n                \"mp3_44100_128\"\n              ]\n            }\n          },\n          \"body\": {\n            \"text\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"model_id\": {\n              \"$coalesce\": [\n                {\n                  \"$ref\": \"request.model\"\n                },\n                \"eleven_multilingual_v2\"\n              ]\n            },\n            \"language_code\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.providerOptions.elevenlabs-tts.language_code\"\n              }\n            },\n            \"voice_settings\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.providerOptions.elevenlabs-tts.voice_settings\"\n              }\n            }\n          }\n        },\n        \"response\": {\n          \"binaryPayload\": true,\n          \"resultKind\": \"audio\",\n          \"status\": \"succeeded\"\n        }\n      }\n    ]\n  }\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n",
+  "permissions": [
+    "generation.run",
+    "media.read"
+  ],
+  "configuration": {
+    "fields": [
+      {
+        "name": "apiKey",
+        "type": "secret",
+        "label": "API Key",
+        "required": true
+      }
+    ]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "elevenlabs-tts",
+        "label": "ElevenLabs Text to Speech",
+        "capabilities": [
+          "audio"
+        ],
+        "scopes": [
+          "admin.system-channel",
+          "user.custom-channel",
+          "canvas",
+          "creation",
+          "agent"
+        ],
+        "baseUrl": "https://api.elevenlabs.io",
+        "requiresPublicMediaUrls": false,
+        "auth": {
+          "type": "header",
+          "field": "apiKey",
+          "header": "xi-api-key"
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "type": "string",
+            "required": true,
+            "mapping": "model",
+            "description": "音频模型 ID。"
+          },
+          {
+            "name": "prompt",
+            "type": "string",
+            "required": true,
+            "mapping": "input",
+            "description": "待合成文本。"
+          },
+          {
+            "name": "providerOptions",
+            "type": "object",
+            "required": false,
+            "mapping": "provider-specific fields",
+            "description": "插件命名空间内的厂商扩展字段。"
+          }
+        ],
+        "create": {
+          "method": "POST",
+          "path": "/v1/text-to-speech/{{request.extra.audioVoice}}",
+          "contentType": "application/json",
+          "query": {
+            "output_format": {
+              "$coalesce": [
+                {
+                  "$ref": "request.providerOptions.elevenlabs-tts.output_format"
+                },
+                "mp3_44100_128"
+              ]
+            }
+          },
+          "body": {
+            "text": {
+              "$ref": "request.prompt"
+            },
+            "model_id": {
+              "$coalesce": [
+                {
+                  "$ref": "request.model"
+                },
+                "eleven_multilingual_v2"
+              ]
+            },
+            "language_code": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.elevenlabs-tts.language_code"
+              }
+            },
+            "voice_settings": {
+              "$omitEmpty": {
+                "$ref": "request.providerOptions.elevenlabs-tts.voice_settings"
+              }
+            }
+          }
+        },
+        "response": {
+          "binaryPayload": true,
+          "resultKind": "audio",
+          "status": "succeeded"
+        }
+      }
+    ]
+  }
+}

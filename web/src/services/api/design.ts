@@ -11,6 +11,7 @@ export type DesignDocumentSummary = {
     id: string;
     title: string;
     description: string;
+    subModule: string;
     coverUrl: string;
     pageCount: number;
     revision: number;

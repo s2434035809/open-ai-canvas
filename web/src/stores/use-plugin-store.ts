@@ -54,7 +54,14 @@ export const usePluginStore = create<PluginStore>()(
                 set((state) => ({
                     installations: state.installations.map((item) => (item.manifest.id === pluginId ? { ...item, lastError: error, updatedAt: now() } : item)),
                 })),
-            removePlugin: (pluginId) => set((state) => ({ installations: state.installations.filter((item) => item.manifest.id !== pluginId) })),
+            removePlugin: (pluginId) =>
+                set((state) => {
+                    const runtimeStatuses = { ...state.runtimeStatuses };
+                    const pluginStates = { ...state.pluginStates };
+                    delete runtimeStatuses[pluginId];
+                    delete pluginStates[pluginId];
+                    return { installations: state.installations.filter((item) => item.manifest.id !== pluginId), runtimeStatuses, pluginStates };
+                }),
         }),
         {
             name: PLUGIN_STORE_KEY,

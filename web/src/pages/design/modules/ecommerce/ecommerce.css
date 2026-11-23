@@ -1,0 +1,1352 @@
+.design-ecommerce {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #0a0a0c;
+    color: #f5f5f7;
+    font-size: var(--fs-caption);
+}
+
+.design-ecommerce.decom-unavailable {
+    display: grid;
+    grid-template-columns: 1fr;
+    place-items: center;
+}
+.design-ecommerce .decom-rail {
+    flex: 0 0 230px;
+    width: 230px;
+}
+.design-ecommerce.is-rail-collapsed .decom-rail {
+    flex: 0 0 56px;
+    width: 56px;
+}
+.design-ecommerce .decom-rail .design-studio-side-rail-content {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.design-ecommerce .decom-rail .design-studio-side-rail-content[hidden] {
+    display: none;
+}
+.decom-rail-section-label {
+    padding: 4px 10px 4px;
+    color: #71717a;
+    font-size: 11px;
+    font-weight: 500;
+}
+.decom-rail-search {
+    display: grid;
+    gap: 6px;
+    padding: 4px 0 8px;
+}
+.decom-favorites-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+}
+.decom-favorites-filter span {
+    margin-left: auto;
+    font-size: 11px;
+    color: #71717a;
+}
+.decom-favorites-filter.is-active,
+.decom-tool-link.is-active {
+    background: rgba(37, 99, 235, 0.16) !important;
+    color: #60a5fa !important;
+    box-shadow: none;
+    font-weight: 500;
+}
+.decom-tool-link.is-active svg {
+    color: #60a5fa;
+}
+.decom-catalog {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 0 10px;
+    scrollbar-width: thin;
+}
+.decom-catalog-caption,
+.decom-favorites-pinned h3 {
+    margin: 0;
+    padding: 6px 8px;
+    color: #6e6e77;
+    font-size: 11px;
+    font-weight: 500;
+}
+.decom-favorites-pinned {
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.decom-category + .decom-category {
+    margin-top: 2px;
+}
+.decom-category-heading,
+.decom-tool-link {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #a1a1aa;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+}
+.decom-category-heading {
+    min-height: 32px;
+    color: #e4e4e7;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+.decom-category-heading > span,
+.decom-tool-link > span {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+}
+.decom-category-heading small {
+    color: #6e6e77;
+    font-size: 11px;
+    font-weight: 400;
+}
+.decom-category-tools {
+    display: grid;
+    gap: 2px;
+    padding-left: 10px;
+    margin-top: 2px;
+}
+.decom-tool-link {
+    min-height: 30px;
+    font-size: 12.5px;
+    color: #d4d4d8;
+}
+.decom-tool-link:hover,
+.decom-category-heading:hover,
+.decom-favorites-filter:hover {
+    background: #1b1b20;
+    color: #ffffff;
+}
+.decom-search-empty {
+    margin: 12px 8px;
+    color: #71717a;
+    line-height: 1.7;
+}
+.decom-rail-bottom {
+    padding: 8px 0 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.decom-rail-bottom > button {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+.decom-rail-bottom > button:hover {
+    background: #1b1b20;
+    color: #ffffff;
+}
+.decom-rail-bottom > button svg:last-child {
+    margin-left: auto;
+}
+.decom-shell-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: #0a0a0c;
+}
+.decom-topbar {
+    display: flex;
+    flex: 0 0 48px;
+    height: 48px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: #0a0a0c;
+}
+.decom-topbar nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    color: #a1a1aa;
+    font-size: 13px;
+}
+.decom-topbar nav strong {
+    color: #f5f5f7;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.decom-topbar-history {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #d4d4d8;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+.decom-topbar-history:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+.decom-mobile-tabs {
+    display: none;
+}
+.decom-workspace-cards {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    gap: 12px;
+    padding: 12px;
+    background: #0a0a0c;
+    overflow: hidden;
+}
+
+.decom-form-panel {
+    display: flex;
+    flex: 0 0 388px;
+    width: 388px;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    background: #111114;
+    overflow: hidden;
+}
+.decom-form-heading {
+    flex: none;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.decom-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.decom-title-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.decom-title-row h1 {
+    margin: 0;
+    color: #f5f5f7;
+    font-size: 15px;
+    font-weight: 600;
+}
+.decom-title-row .is-favorite {
+    color: #60a5fa;
+    background: rgba(37, 99, 235, 0.16);
+}
+.decom-new-task {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #d4d4d8;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+.decom-new-task:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+.decom-form-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-4) var(--space-5);
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+}
+.decom-archetype {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-bottom: var(--space-4);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-archetype > span {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.decom-fields {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+.decom-fields[disabled] {
+    pointer-events: none;
+}
+.decom-form-section {
+    display: grid;
+    gap: var(--space-3);
+    padding-bottom: var(--space-5);
+}
+.decom-section-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.decom-section-label h2,
+.decom-fields label > span,
+.decom-local-controls label > span {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+.decom-section-label > span {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+    white-space: nowrap;
+}
+.decom-section-label > button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-micro);
+    white-space: nowrap;
+}
+.decom-section-label > button:disabled {
+    opacity: 0.45;
+}
+.decom-upload {
+    position: relative;
+    display: grid;
+    min-height: 164px;
+    overflow: hidden;
+    border: 1px dashed var(--user-border-strong);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+}
+.decom-upload.is-dragging {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.decom-upload > button:not(.decom-upload-remove) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-5) var(--space-3);
+    color: var(--user-ink-muted);
+}
+.decom-upload strong {
+    font-weight: 500;
+}
+.decom-upload span,
+.decom-upload small {
+    font-size: var(--fs-micro);
+}
+.decom-upload > button > svg {
+    margin-bottom: var(--space-1);
+}
+.decom-upload.has-image {
+    border-style: solid;
+}
+.decom-upload > img {
+    width: 100%;
+    height: 184px;
+    object-fit: contain;
+}
+.decom-upload-caption {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-top: 1px solid var(--user-border);
+    background: var(--user-surface);
+}
+.decom-upload-caption span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--user-ink-muted);
+}
+.decom-upload-caption small {
+    color: var(--user-ink-soft);
+}
+.decom-upload .decom-upload-remove {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    background: var(--user-surface-raised);
+}
+.decom-upload-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.decom-upload-actions > button,
+.decom-text-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-micro);
+}
+.decom-upload-actions > button:last-child {
+    margin-left: auto;
+}
+.decom-reference-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+.decom-reference,
+.decom-reference-add {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+}
+.decom-reference img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.decom-reference > button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--user-surface-raised);
+}
+.decom-reference-add {
+    display: grid;
+    place-items: center;
+    border-style: dashed;
+    color: var(--user-ink-muted);
+}
+.decom-fields label,
+.decom-local-controls label {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-2);
+}
+.decom-fields .ant-select,
+.decom-local-controls .ant-select,
+.decom-local-controls .ant-input-number {
+    width: 100%;
+}
+.decom-form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+.decom-muted {
+    margin: 0;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+    line-height: 1.6;
+}
+.decom-video-reference {
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+}
+.decom-video-reference video {
+    display: block;
+    width: 100%;
+    max-height: 160px;
+    background: var(--user-surface-muted);
+}
+.decom-video-reference > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-2);
+}
+.decom-video-reference > div span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.decom-slot-list {
+    display: grid;
+    gap: var(--space-3);
+}
+.decom-slot {
+    display: grid;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--user-border);
+}
+.decom-slot > div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.decom-slot-number {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+}
+.decom-add-slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: 1px dashed var(--user-border-strong);
+    border-radius: var(--r-md);
+    color: var(--user-ink-muted);
+}
+.decom-creation-kind {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--user-surface-muted);
+    border-radius: var(--r-md);
+    color: var(--user-ink-muted);
+}
+.decom-creation-kind small {
+    margin-left: auto;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-disclosure {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    text-align: left;
+}
+.decom-disclosure > svg {
+    transform: rotate(-90deg);
+}
+.decom-disclosure > svg.is-open {
+    transform: rotate(0);
+}
+.decom-options-body,
+.decom-per-slot,
+.decom-local-controls {
+    display: grid;
+    gap: var(--space-4);
+}
+.decom-per-slot > div {
+    display: grid;
+    gap: var(--space-2);
+}
+.decom-per-slot strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-micro);
+    font-weight: 500;
+}
+.decom-feedback {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-micro);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.decom-feedback > svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+.decom-feedback.is-error {
+    background: color-mix(in srgb, var(--status-error) 8%, var(--user-surface));
+}
+.decom-feedback.is-error > svg {
+    color: var(--status-error);
+}
+.decom-feedback.is-warning {
+    background: color-mix(in srgb, var(--status-warning) 8%, var(--user-surface));
+}
+.decom-feedback.is-warning > svg {
+    color: var(--status-warning);
+}
+.decom-submit {
+    display: grid;
+    flex: none;
+    gap: 10px;
+    padding: 12px 18px 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    background: #111114;
+}
+.decom-primary-cta.ant-btn-primary {
+    height: 42px;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    color: #09090b !important;
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: none !important;
+}
+.decom-primary-cta.ant-btn-primary:hover:not(:disabled) {
+    background: #e4e4e7 !important;
+    color: #09090b !important;
+}
+.decom-primary-cta.ant-btn-primary:disabled {
+    background: rgba(255, 255, 255, 0.22) !important;
+    color: rgba(9, 9, 11, 0.72) !important;
+}
+.decom-model-control {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.decom-model-control legend {
+    margin-bottom: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-micro);
+}
+.decom-model-control .canvas-composer-model-picker {
+    max-width: 100%;
+}
+.decom-model-control:disabled {
+    opacity: 0.55;
+}
+.decom-submit-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+
+.decom-stage {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    background: #111114;
+    overflow: hidden;
+}
+.decom-stage-toolbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 18px;
+    height: 46px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.decom-underline-tabs {
+    display: inline-flex;
+    align-items: stretch;
+    height: 100%;
+    gap: 20px;
+}
+.decom-underline-tabs button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    padding: 0 2px;
+    border: 0;
+    background: transparent;
+    color: #8b8b96;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 120ms ease;
+}
+.decom-underline-tabs button:hover {
+    color: #e4e4e7;
+}
+.decom-underline-tabs button.is-active {
+    color: #ffffff;
+}
+.decom-underline-tabs button.is-active::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    border-radius: 2px;
+    background: #ffffff;
+}
+.decom-stage-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+.decom-stage-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--space-5) var(--space-5);
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+}
+.decom-results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    align-items: start;
+    gap: var(--space-4);
+}
+.decom-result-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+}
+.decom-result-card > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3);
+}
+.decom-result-card > header > div {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+}
+.decom-result-card > header > div > span {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+    font-variant-numeric: tabular-nums;
+}
+.decom-result-card > header strong {
+    overflow: hidden;
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.decom-result-card > header small {
+    flex: 0 0 auto;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-result-card.is-error > header small {
+    color: var(--status-error);
+}
+.decom-result-card.is-completed > header small {
+    color: var(--user-ink-muted);
+}
+.decom-result-media {
+    display: grid;
+    aspect-ratio: 1;
+    background: var(--user-surface-muted);
+}
+.decom-result-media > video,
+.decom-result-media > button,
+.decom-result-media img {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+}
+.decom-result-media > button {
+    position: relative;
+    overflow: hidden;
+}
+.decom-result-media > button > span {
+    position: absolute;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    left: var(--space-2);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface-raised);
+    color: var(--user-ink);
+    opacity: 0;
+    font-size: var(--fs-micro);
+}
+.decom-result-media > button:hover > span,
+.decom-result-media > button:focus-visible > span {
+    opacity: 1;
+}
+.decom-result-pending {
+    display: flex;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    color: var(--user-ink-muted);
+    text-align: center;
+}
+.decom-result-pending strong {
+    font-weight: 500;
+}
+.decom-result-pending p {
+    margin: 0;
+    font-size: var(--fs-micro);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.decom-result-pending small {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-result-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-result-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2) var(--space-2);
+}
+.decom-result-actions > button:last-child {
+    margin-left: auto;
+}
+.decom-result-handoff {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-top: 1px solid var(--user-border);
+}
+.decom-result-handoff button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-micro);
+}
+.decom-result-handoff button:hover {
+    color: var(--user-ink);
+}
+.decom-agent-approval,
+.decom-analysis {
+    padding: var(--space-5);
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+}
+.decom-agent-approval h2,
+.decom-analysis h2 {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+.decom-agent-approval p {
+    color: var(--user-ink-muted);
+    line-height: 1.7;
+}
+.decom-agent-approval pre {
+    max-height: 220px;
+    overflow: auto;
+    padding: var(--space-3);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-micro);
+    white-space: pre-wrap;
+}
+.decom-agent-approval > div {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+.decom-analysis > header,
+.decom-analysis > header > div {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+.decom-analysis > header {
+    justify-content: space-between;
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--user-border);
+}
+.decom-analysis-body {
+    padding: var(--space-5) 0;
+    color: var(--user-ink);
+    line-height: 1.9;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.decom-examples {
+    display: flex;
+    min-height: 100%;
+    max-width: 880px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin: 0 auto;
+    padding: var(--space-6) 0;
+    text-align: center;
+}
+.decom-examples-intro {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    max-width: 530px;
+}
+.decom-examples-icon {
+    display: grid;
+    width: 62px;
+    height: 62px;
+    place-items: center;
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+}
+.decom-eyebrow {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-examples-intro h2 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    line-height: 1.5;
+    font-weight: 500;
+    text-wrap: balance;
+}
+.decom-examples-intro p {
+    max-width: 420px;
+    margin: 0;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-caption);
+    line-height: 1.8;
+}
+.decom-example-board {
+    display: grid;
+    width: 100%;
+    max-width: 640px;
+    grid-template-columns: minmax(100px, 0.7fr) auto minmax(180px, 1fr);
+    align-items: center;
+    gap: var(--space-5);
+    margin-top: var(--space-4);
+}
+.decom-example-source {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+}
+.decom-example-source img {
+    display: block;
+    width: 100%;
+    height: 230px;
+    object-fit: contain;
+}
+.decom-example-source > span {
+    display: block;
+    padding: var(--space-2);
+    border-top: 1px solid var(--user-border);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-example-arrow {
+    color: var(--user-ink-soft);
+}
+.decom-example-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+}
+.decom-example-slot {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    color: var(--user-ink-soft);
+}
+.decom-example-artwork {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+}
+.decom-example-art-title {
+    fill: var(--user-ink);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 1px;
+}
+.decom-example-art-caption {
+    fill: var(--user-ink-soft);
+    font-size: 10px;
+}
+.decom-example-slot figcaption {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    background: var(--user-surface);
+    border-top: 1px solid var(--user-border);
+    font-size: var(--fs-micro);
+    line-height: 1.5;
+}
+.decom-example-slot strong {
+    min-width: 0;
+    font-size: var(--fs-micro);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+.decom-example-disclaimer {
+    max-width: 490px;
+    margin: 0;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+    line-height: 1.6;
+}
+.decom-example-tips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-example-tips > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.decom-history {
+    color: var(--user-ink);
+}
+.decom-history-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+.decom-history-toolbar p {
+    margin: 0;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-caption);
+}
+.decom-history-record {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--user-border);
+    text-align: left;
+}
+.decom-history-record > span {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-2);
+}
+.decom-history-record strong {
+    overflow: hidden;
+    color: var(--user-ink);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.decom-history-record small {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+.decom-compare figure {
+    min-width: 0;
+    margin: 0;
+}
+.decom-compare figcaption {
+    padding-bottom: var(--space-3);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+.decom-compare img,
+.decom-compare video {
+    width: 100%;
+    height: 65vh;
+    object-fit: contain;
+    background: var(--user-surface-muted);
+}
+
+.decom-roi {
+    padding-top: var(--space-6);
+}
+.decom-roi-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-bottom: var(--space-6);
+}
+.decom-roi-title h2 {
+    margin: 0 0 var(--space-1);
+    font-size: var(--fs-heading);
+    font-weight: 500;
+}
+.decom-roi-title p {
+    margin: 0;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-caption);
+}
+.decom-roi-layout {
+    display: grid;
+    grid-template-columns: minmax(170px, 0.8fr) minmax(200px, 1fr);
+    align-items: start;
+    gap: var(--space-6);
+}
+.decom-roi-inputs {
+    display: grid;
+    gap: var(--space-4);
+}
+.decom-roi-inputs label {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+.decom-roi-inputs .ant-input-number {
+    width: 100%;
+}
+.decom-roi-results dl {
+    margin: 0 0 var(--space-4);
+}
+.decom-roi-results dl > div {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--user-border);
+}
+.decom-roi-results dt {
+    margin-bottom: var(--space-1);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-micro);
+}
+.decom-roi-results dd {
+    margin: 0;
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-variant-numeric: tabular-nums;
+}
+.decom-roi-results dl > div:first-child dd {
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+.decom-roi-intro {
+    display: grid;
+    gap: var(--space-4);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.8;
+}
+.decom-roi-intro p {
+    margin: 0;
+}
+.decom-roi-intro-icon {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-4);
+    padding: var(--space-5) 0;
+}
+.decom-roi-intro-icon h2 {
+    margin: 0;
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+.design-ecommerce button:focus-visible,
+.decom-history-record:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+.design-ecommerce button:disabled {
+    cursor: not-allowed;
+}
+.decom-spinning {
+    animation: decom-spin 1.2s linear infinite;
+}
+@keyframes decom-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 1200px) {
+    .decom-form-panel {
+        flex: 0 0 340px;
+        width: 340px;
+    }
+    .decom-example-board {
+        grid-template-columns: minmax(100px, 0.7fr) minmax(150px, 1fr);
+        gap: var(--space-3);
+    }
+    .decom-example-arrow {
+        display: none;
+    }
+    .decom-roi-layout {
+        grid-template-columns: 1fr;
+    }
+}
+@media (max-width: 1000px) {
+    .decom-mobile-tabs {
+        display: block;
+        padding: var(--space-2) var(--space-3);
+        border-bottom: 1px solid var(--user-border);
+        background: #0a0a0c;
+    }
+    .decom-form-panel,
+    .decom-stage {
+        display: none;
+        flex: 1;
+        width: 100%;
+    }
+    .decom-form-panel.is-mobile-active,
+    .decom-stage.is-mobile-active {
+        display: flex;
+    }
+    .decom-example-board {
+        max-width: 600px;
+    }
+    .decom-roi-layout {
+        grid-template-columns: minmax(150px, 0.8fr) minmax(170px, 1fr);
+    }
+}
+@media (max-width: 600px) {
+    .decom-workspace-cards {
+        padding: 8px;
+    }
+    .decom-form-heading,
+    .decom-form-scroll,
+    .decom-submit,
+    .decom-stage-toolbar {
+        padding-left: var(--space-4);
+        padding-right: var(--space-4);
+    }
+    .decom-stage-scroll {
+        padding-left: var(--space-4);
+        padding-right: var(--space-4);
+    }
+    .decom-example-board {
+        gap: var(--space-3);
+    }
+    .decom-example-source img {
+        height: 185px;
+    }
+    .decom-example-grid {
+        gap: var(--space-2);
+    }
+    .decom-example-slot {
+        border-radius: var(--r-sm);
+    }
+    .decom-example-slot strong {
+        font-size: var(--fs-micro);
+    }
+    .decom-examples-intro h2 {
+        font-size: var(--fs-body);
+    }
+    .decom-example-tips {
+        gap: var(--space-2);
+    }
+    .decom-compare {
+        grid-template-columns: 1fr;
+    }
+    .decom-compare img,
+    .decom-compare video {
+        height: 36vh;
+    }
+    .decom-roi-layout {
+        grid-template-columns: 1fr;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .decom-spinning {
+        animation: none;
+    }
+    .decom-disclosure > svg {
+        transform: none;
+    }
+}

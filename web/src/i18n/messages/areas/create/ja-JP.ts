@@ -164,6 +164,7 @@ export const jaJP: DeepStringRecord<typeof zhCN> = {
         incomplete: "履歴が完全に読み込まれていません。再試行してください。",
         copyLink: "会話リンクをコピー",
         new: "新規作成",
+        newHint: "新しい創作の会話を始める",
         listLabel: "会話履歴（更新日時の新しい順）",
         renameLabel: "会話の名前を変更",
         notStarted: "まだ何も作成していません",

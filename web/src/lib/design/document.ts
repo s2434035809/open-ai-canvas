@@ -15,6 +15,7 @@ import {
     type DesignPage,
     type DesignShapeElement,
     type DesignTextElement,
+    type DesignVideoElement,
 } from "./contracts";
 
 export function createDesignId(prefix: string): string {
@@ -96,6 +97,21 @@ export function createImageElement(input: { src: string; x?: number; y?: number;
         naturalHeight,
         fit: "cover",
         // 图片自身不做填充，填充色只在形状上有意义。
+        fill: "transparent",
+    };
+}
+
+export function createVideoElement(input: { src: string; x?: number; y?: number; width?: number; height?: number; zIndex?: number; assetId?: string; naturalWidth?: number; naturalHeight?: number }): DesignVideoElement {
+    const naturalWidth = input.naturalWidth && input.naturalWidth > 0 ? input.naturalWidth : input.width ?? 600;
+    const naturalHeight = input.naturalHeight && input.naturalHeight > 0 ? input.naturalHeight : input.height ?? 600;
+    return {
+        ...elementBase({ x: input.x ?? 80, y: input.y ?? 80, width: input.width ?? 600, height: input.height ?? 600, zIndex: input.zIndex ?? 1 }),
+        kind: "video",
+        src: input.src,
+        assetId: input.assetId ?? "",
+        naturalWidth,
+        naturalHeight,
+        fit: "contain",
         fill: "transparent",
     };
 }

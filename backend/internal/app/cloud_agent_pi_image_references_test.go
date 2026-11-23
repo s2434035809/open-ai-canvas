@@ -42,3 +42,52 @@ func TestCloudAgentPiStepImageReferencesSatisfyPlaceholderPreflight(t *testing.T
 		t.Fatalf("text-only history: refs=%#v err=%v", refs, err)
 	}
 }
+
+func TestCloudAgentPiAttachInspectedImagesFromNativePiHistory(t *testing.T) {
+	callID := "inspect-cat-call"
+	inspection := cloudAgentImageInspection{
+		Receipt:  map[string]any{"nodeId": "cat", "title": "猫咪", "purpose": "查看细节"},
+		ImageURL: "resource:cat-resource-id",
+	}
+	state := cloudAgentRuntime{}
+	state.bindInspectedImages(callID, []cloudAgentImageInspection{inspection})
+
+	// Pi 原生会话历史只有 assistant tool_call 与 tool receipt 纯文本消息，不含图片
+	piNativeMessages := []map[string]any{
+		{"role": "user", "content": "帮我看看这张图"},
+		{"role": "assistant", "tool_calls": []map[string]any{{"id": callID, "type": "function", "function": map[string]any{"name": "canvas_inspect_image", "arguments": `{"nodeId":"cat"}`}}}},
+		{"role": "tool", "tool_call_id": callID, "content": `{"nodeId":"cat","title":"猫咪"}`},
+	}
+	canonical := canonicalAgentRequest{ToolChoice: "auto", Messages: piNativeMessages}
+
+	// 执行补齐
+	cloudAgentPiAttachInspectedImages(&state, &canonical)
+	if len(canonical.Messages) != 4 {
+		t.Fatalf("messages count = %d, want 4", len(canonical.Messages))
+	}
+	lastMsg := canonical.Messages[3]
+	if lastMsg["role"] != "user" {
+		t.Fatalf("last message role = %v, want user", lastMsg["role"])
+	}
+	nodes := cloudAgentImageMessageNodeIDs(lastMsg)
+	if len(nodes) != 1 || nodes[0] != "cat" {
+		t.Fatalf("inspected nodes = %#v, want ['cat']", nodes)
+	}
+
+	// 验证包含图片 URL
+	parts, ok := lastMsg["content"].([]any)
+	if !ok || len(parts) != 2 {
+		t.Fatalf("parts = %#v, want 2 parts", parts)
+	}
+	imgPart, _ := parts[1].(map[string]any)
+	imgUrl, _ := imgPart["image_url"].(map[string]any)
+	if imgUrl["url"] != "resource:cat-resource-id" {
+		t.Fatalf("image_url = %v, want resource:cat-resource-id", imgUrl["url"])
+	}
+
+	// 再次调用不会重复附加
+	cloudAgentPiAttachInspectedImages(&state, &canonical)
+	if len(canonical.Messages) != 4 {
+		t.Fatalf("duplicate attachment occurred: len = %d", len(canonical.Messages))
+	}
+}

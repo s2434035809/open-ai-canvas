@@ -195,11 +195,28 @@ function materializePlugins(dataDir) {
 // DX OS 限制 mcp/ 下的文件后缀和整包条目数。运行时打成一个 zip，首次启动时
 // 解压到数据目录；升级后 zip 变化会重新解压。显式设置 CANVAS_PI_RUNTIME_DIR
 // 时（外部运行时/开发模式）直接沿用。
+function patchAgentRuntimeEmptySystemMessages(runtimeFile) {
+  try {
+    if (!fs.existsSync(runtimeFile)) return
+    const src = fs.readFileSync(runtimeFile, 'utf8')
+    const needle = '          const result = await bridge(request, "/model", {\n            modelId: model.id,\n            purpose,\n            systemPrompt: context.systemPrompt,\n            messages: context.messages,'
+    if (!src.includes(needle)) return
+    const replacement = '          const filteredMessages = (context.messages ?? []).filter((msg) => {\n            if (msg?.role !== "system") return true;\n            if (typeof msg.content === "string") return msg.content.trim().length > 0;\n            if (Array.isArray(msg.content)) {\n              return msg.content.some((part) => typeof part?.text === "string" && part.text.trim().length > 0);\n            }\n            return false;\n          });\n          const result = await bridge(request, "/model", {\n            modelId: model.id,\n            purpose,\n            systemPrompt: context.systemPrompt,\n            messages: filteredMessages,'
+    fs.writeFileSync(runtimeFile, src.replace(needle, replacement), 'utf8')
+  } catch (_) { /* 忽略补丁失败，保持原文件可运行 */ }
+}
+
 function materializeAgentRuntime(dataDir) {
   const explicit = (process.env.CANVAS_PI_RUNTIME_DIR || '').trim()
-  if (explicit) return explicit
+  if (explicit) {
+    patchAgentRuntimeEmptySystemMessages(path.join(explicit, 'agent-runtime.mjs'))
+    return explicit
+  }
   const devDir = path.join(MCP_DIR, 'agent-runtime', 'pi')
-  if (fs.existsSync(path.join(devDir, 'agent-runtime.mjs'))) return devDir
+  if (fs.existsSync(path.join(devDir, 'agent-runtime.mjs'))) {
+    patchAgentRuntimeEmptySystemMessages(path.join(devDir, 'agent-runtime.mjs'))
+    return devDir
+  }
   if (!fs.existsSync(AGENT_RUNTIME_ZIP)) return ''
   const target = path.join(dataDir, 'agent-runtime', 'pi')
   const zipStat = fs.statSync(AGENT_RUNTIME_ZIP)
@@ -207,11 +224,15 @@ function materializeAgentRuntime(dataDir) {
   let stampPath = path.join(dataDir, 'agent-runtime', '.runtime-stamp')
   let current = null
   try { current = fs.readFileSync(stampPath, 'utf8') } catch (_) { current = null }
-  if (current === marker && fs.existsSync(path.join(target, 'agent-runtime.mjs'))) return target
+  if (current === marker && fs.existsSync(path.join(target, 'agent-runtime.mjs'))) {
+    patchAgentRuntimeEmptySystemMessages(path.join(target, 'agent-runtime.mjs'))
+    return target
+  }
   fs.rmSync(path.join(dataDir, 'agent-runtime'), { recursive: true, force: true })
   fs.mkdirSync(target, { recursive: true })
   try {
     execFileSync('unzip', ['-oq', AGENT_RUNTIME_ZIP, '-d', target], { stdio: 'ignore' })
+    patchAgentRuntimeEmptySystemMessages(path.join(target, 'agent-runtime.mjs'))
     fs.writeFileSync(stampPath, marker)
   } catch (e) {
     noteBackendOutput('\n[yingce] Agent 运行时解压失败：' + String(e?.message || e) + '\n')
@@ -288,7 +309,9 @@ function startBackend() {
         GIN_MODE: 'release',
         // 后端的 Agent 运行时通过 exec.Command("node") 启动；把当前 Node 所在目录
         // 放进 PATH，保证 DX OS 内置 Node 也能被找到。
-        PATH: path.dirname(process.execPath) + path.delimiter + (process.env.PATH || '')
+        PATH: [...new Set([path.dirname(process.execPath), ...(process.env.PATH || '').split(path.delimiter),
+          ...(process.platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'] : [])
+        ].filter(Boolean))].join(path.delimiter)
       }
       child = spawn(binary, [], { cwd: MCP_DIR, env, stdio: ['ignore', 'pipe', 'pipe'] })
       child.stdout.on('data', (chunk) => { logStream.write(chunk); noteBackendOutput(chunk) })
@@ -576,6 +599,32 @@ function serveDollMedia(request, response, cors, target) {
   response.end(buffer.subarray(entry.offset, entry.offset + entry.size))
 }
 
+function enrichSkillsWithLibraryCategory(list) {
+  try {
+    const dbFile = path.join(resolveDataDir(), 'open_ai_canvas.db')
+    if (!fs.existsSync(dbFile)) return
+    const { DatabaseSync } = require('node:sqlite')
+    const db = new DatabaseSync(dbFile, { readOnly: true })
+    const rows = db.prepare("SELECT skill_id, library_category_id FROM user_skill_states WHERE library_category_id IS NOT NULL AND library_category_id != ''").all()
+    db.close()
+    const catMap = new Map()
+    for (const row of rows) {
+      if (row.skill_id && row.library_category_id) {
+        catMap.set(row.skill_id, row.library_category_id)
+      }
+    }
+    for (const item of list) {
+      if (!item.libraryCategoryId && catMap.has(item.skillId)) {
+        item.libraryCategoryId = catMap.get(item.skillId)
+      }
+    }
+  } catch (err) {
+    if (typeof appendMediaLog === 'function') {
+      appendMediaLog('enrich error: ' + String(err?.message || err))
+    }
+  }
+}
+
 async function serveMedia(request, response) {
   const cors = mediaCorsHeaders(String(request.headers.origin || ''))
   if (request.method === 'OPTIONS') {
@@ -626,8 +675,65 @@ async function serveMedia(request, response) {
   // 前端断开（切换画布、关闭面板）时必须连带掐断上游，否则后端 SSE 会一直挂着。
   const upstreamAbort = new AbortController()
   response.on('close', () => { if (!response.writableFinished) upstreamAbort.abort() })
-  const upstream = await fetch(origin + target, { method: request.method, headers: forwarded, redirect: 'manual', signal: upstreamAbort.signal })
+  let upstream
+  try {
+    let url = new URL(origin + target)
+    let headers = forwarded
+    // CDN / 临时生成地址不一定支持 opaque CORS，必须在代理内跟随，再把字节返回页面。
+    // 跨源后只保留媒体读取头，不能把后端会话或 Authorization 带给图片服务。
+    for (let redirects = 0; ; redirects += 1) {
+      upstream = await fetch(url, { method: request.method, headers, redirect: 'manual', signal: upstreamAbort.signal })
+      if (![301, 302, 303, 307, 308].includes(upstream.status)) break
+      const location = upstream.headers.get('location')
+      if (upstream.body) await upstream.body.cancel()
+      if (!location) throw new Error('媒体跳转缺少目标地址')
+      if (redirects >= 5) throw new Error('媒体跳转次数超过限制')
+      let next
+      try { next = new URL(location, url) } catch (_) { throw new Error('媒体跳转地址无效') }
+      if (!['http:', 'https:'].includes(next.protocol) || next.username || next.password) {
+        throw new Error('媒体跳转地址不受支持')
+      }
+      if (next.origin !== url.origin) {
+        headers = Object.fromEntries(Object.entries(headers).filter(([name]) => ['range', 'if-none-match', 'if-modified-since', 'accept', 'accept-encoding'].includes(name)))
+      }
+      url = next
+    }
+  } catch (e) {
+    if (!upstreamAbort.signal.aborted) {
+      response.writeHead(502, { ...cors, 'content-type': 'text/plain; charset=utf-8' })
+      response.end(String(e?.message || e))
+    }
+    return
+  }
   appendMediaLog(request.method + ' ' + target.slice(0, 300) + ' -> ' + upstream.status + (request.headers.origin ? ' origin=' + String(request.headers.origin).slice(0, 40) : ''))
+  if ((target === '/api/skills/added' || target.startsWith('/api/skills/added?')) && request.method === 'GET' && upstream.status === 200) {
+    try {
+      const rawText = await upstream.text()
+      const parsed = JSON.parse(rawText)
+      const list = parsed?.data?.skills || parsed?.skills
+      if (Array.isArray(list) && list.length > 0) {
+        enrichSkillsWithLibraryCategory(list)
+        const enrichedBuf = Buffer.from(JSON.stringify(parsed), 'utf8')
+        response.writeHead(200, {
+          ...cors,
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': String(enrichedBuf.length)
+        })
+        response.end(enrichedBuf)
+        return
+      }
+      const rawBuf = Buffer.from(rawText, 'utf8')
+      response.writeHead(200, {
+        ...cors,
+        'content-type': 'application/json; charset=utf-8',
+        'content-length': String(rawBuf.length)
+      })
+      response.end(rawBuf)
+      return
+    } catch (e) {
+      appendMediaLog('enrich added skills error: ' + String(e?.message || e))
+    }
+  }
   const headers = { ...cors }
   // 第二道保险：万一上游仍返回压缩内容（自定义代理忽略 identity），解压后的字节数
   // 已经和 content-length 不符，此时绝不能把压缩长度透传出去，交给 Node 自行分块。
@@ -777,7 +883,17 @@ async function request(args) {
   const bytes = Buffer.from(await response.arrayBuffer())
   if (bytes.length > MAX_RESPONSE_BYTES) throw new Error('响应超过 MCP 代理 8 MB 限制，请使用影策项目文件接口')
   const type = response.headers.get('content-type') || 'application/octet-stream'
-  const body = type.includes('application/json') ? bytes.toString('utf8') : bytes.toString('base64')
+  let body = type.includes('application/json') ? bytes.toString('utf8') : bytes.toString('base64')
+  if ((requestPath === '/api/skills/added' || requestPath.startsWith('/api/skills/added?')) && method === 'GET' && response.status === 200 && type.includes('application/json')) {
+    try {
+      const parsed = JSON.parse(body)
+      const list = parsed?.data?.skills || parsed?.skills
+      if (Array.isArray(list) && list.length > 0) {
+        enrichSkillsWithLibraryCategory(list)
+        body = JSON.stringify(parsed)
+      }
+    } catch (_) {}
+  }
   return { status: response.status, headers: { 'content-type': type }, body, encoding: type.includes('application/json') ? 'utf8' : 'base64' }
 }
 

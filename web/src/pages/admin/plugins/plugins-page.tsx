@@ -4,7 +4,7 @@ import { AlipayCircleFilled, WechatFilled } from "@ant-design/icons";
 import { ZHIFUFM_LOGO_SRC } from "@/components/payment-brand-icons";
 import type { ColumnsType } from "antd/es/table";
 import { CloudUpload, FileText, PlugZap, RefreshCw, Search, Trash2, UsersRound } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PaginationBar } from "@/pages/admin/components/admin-ui";
 import "@/lib/plugins/builtin";
@@ -14,6 +14,8 @@ import { isOfficialApplicationPluginId } from "@/lib/plugins/official-applicatio
 import { listRegisteredPlugins } from "@/lib/plugins/plugin-registry";
 import { fetchAdminPlugins, setPluginPlatformAvailability, uninstallPlugin, uploadPlugin, type AdminPluginState, type BackendPlugin, type PluginManagement } from "@/services/api/plugins";
 import { UploadPluginModal } from "@/pages/plugins/plugin-documentation-modals";
+import { usePluginStore } from "@/stores/use-plugin-store";
+import { useUserStore } from "@/stores/use-user-store";
 
 import { AdminPageFrame } from "../components/admin-shell";
 import { AdminDataTable, AdminStatusBadge, AdminTableEmpty } from "../components/admin-ui";
@@ -24,6 +26,7 @@ type AdminPluginItem = AdminPluginDetail;
 
 export default function AdminPluginsPage() {
     const { message, modal } = App.useApp();
+    const userId = useUserStore((state) => state.user?.id);
     const [plugins, setPlugins] = useState<BackendPlugin[]>([]);
     const [states, setStates] = useState<Record<string, AdminPluginState>>({});
     const [loading, setLoading] = useState(true);
@@ -35,23 +38,59 @@ export default function AdminPluginsPage() {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [detailId, setDetailId] = useState("");
+    const reloadRequest = useRef(0);
+    const accountRequest = useRef(0);
+    const availabilityInFlight = useRef(false);
+
+    const currentAccount = () => {
+        const account = accountRequest.current;
+        const requestUserId = useUserStore.getState().user?.id;
+        return () => account === accountRequest.current && useUserStore.getState().user?.id === requestUserId;
+    };
 
     const reload = async () => {
+        const request = ++reloadRequest.current;
+        const isCurrentAccount = currentAccount();
+        const isCurrentRequest = () => isCurrentAccount() && request === reloadRequest.current;
         setLoading(true);
         try {
             const result = await fetchAdminPlugins();
+            if (!isCurrentRequest()) return;
             setPlugins(result.plugins);
             setStates(result.states);
+            const store = usePluginStore.getState();
+            for (const plugin of result.plugins) {
+                store.ensurePlugin(plugin.manifest);
+                store.setEnabled(plugin.manifest.id, result.states[plugin.manifest.id]?.userEnabled === true);
+            }
+            store.setPluginStates(result.states);
+            store.setRuntimeStatuses(Object.fromEntries(result.plugins.map((plugin) => [plugin.manifest.id, plugin.status === "invalid" ? "invalid" : result.states[plugin.manifest.id]?.effectiveEnabled ? "enabled" : "disabled"])));
         } catch (error) {
+            if (!isCurrentRequest()) return;
             message.error(error instanceof Error ? error.message : "读取插件管理数据失败");
+            setPlugins([]);
+            setStates({});
+            usePluginStore.getState().setPluginStates({});
+            usePluginStore.getState().setRuntimeStatuses({});
         } finally {
-            setLoading(false);
+            if (isCurrentRequest()) setLoading(false);
         }
     };
 
     useEffect(() => {
+        accountRequest.current += 1;
+        availabilityInFlight.current = false;
+        setSavingId("");
+        setPlugins([]);
+        setStates({});
+        setDetailId("");
+        setUploadOpen(false);
         void reload();
-    }, []);
+        return () => {
+            accountRequest.current += 1;
+            reloadRequest.current += 1;
+        };
+    }, [userId]);
 
     const items = useMemo(() => mergePlugins(plugins), [plugins]);
     // 按 ID 取当前数据：刷新或切换开关后详情跟着更新，卸载后自动关闭。
@@ -74,30 +113,42 @@ export default function AdminPluginsPage() {
     }, [filtered.length, pageSize]);
 
     const changeAvailability = async (item: AdminPluginItem, available: boolean) => {
+        if (availabilityInFlight.current) return;
+        availabilityInFlight.current = true;
+        const isCurrentAccount = currentAccount();
         setSavingId(item.manifest.id);
         try {
             const state = await setPluginPlatformAvailability(item.manifest.id, available);
+            if (!isCurrentAccount()) return;
+            reloadRequest.current += 1;
+            setLoading(false);
             setStates((current) => ({ ...current, [item.manifest.id]: state }));
+            const store = usePluginStore.getState();
+            store.setPluginStates({ ...store.pluginStates, [state.pluginId]: state });
+            store.setRuntimeStatuses({ ...store.runtimeStatuses, [state.pluginId]: state.effectiveEnabled ? "enabled" : "disabled" });
             message.success(`${item.manifest.name}${available ? "已开放" : "已停用"}`);
         } catch (error) {
+            if (!isCurrentAccount()) return;
             message.error(error instanceof Error ? error.message : "更新插件可用状态失败");
         } finally {
-            setSavingId("");
+            if (isCurrentAccount()) {
+                availabilityInFlight.current = false;
+                setSavingId("");
+            }
         }
     };
 
     const upload = async (file: File) => {
-        try {
-            await uploadPlugin(file);
-            setUploadOpen(false);
-            message.success("自定义插件已安装");
-            await reload();
-        } catch (error) {
-            message.error(error instanceof Error ? error.message : "安装插件失败");
-        }
+        const isCurrentAccount = currentAccount();
+        await uploadPlugin(file);
+        if (!isCurrentAccount()) return;
+        setUploadOpen(false);
+        message.success("自定义插件已安装");
+        await reload();
     };
 
     const remove = (item: AdminPluginItem) => {
+        const isCurrentAccount = currentAccount();
         modal.confirm({
             title: `卸载 ${item.manifest.name}？`,
             content: "插件包、平台状态和所有用户的启用记录都会删除。此操作不可撤销。",
@@ -105,11 +156,21 @@ export default function AdminPluginsPage() {
             okButtonProps: { danger: true },
             cancelText: "取消",
             onOk: async () => {
+                if (!isCurrentAccount()) return;
                 try {
                     await uninstallPlugin(item.manifest.id);
+                    if (!isCurrentAccount()) return;
+                    usePluginStore.getState().removePlugin(item.manifest.id);
+                    setPlugins((current) => current.filter((plugin) => plugin.manifest.id !== item.manifest.id));
+                    setStates((current) => {
+                        const next = { ...current };
+                        delete next[item.manifest.id];
+                        return next;
+                    });
                     message.success("自定义插件已卸载");
                     await reload();
                 } catch (error) {
+                    if (!isCurrentAccount()) return;
                     message.error(error instanceof Error ? error.message : "卸载插件失败");
                     throw error;
                 }
@@ -208,6 +269,7 @@ export default function AdminPluginsPage() {
                         <AdminStatusBadge label={available ? "已开放" : "已停用"} tone={available ? "success" : "neutral"} />
                         <Switch
                             className="plugin-state-switch"
+                            disabled={Boolean(savingId)}
                             loading={savingId === item.manifest.id}
                             checked={available}
                             aria-label={`${item.manifest.name}，当前${available ? "平台开放，点击停用" : "平台停用，点击开放"}`}
@@ -228,7 +290,7 @@ export default function AdminPluginsPage() {
                         详情
                     </Button>
                     {item.management.origin === "uploaded" ? (
-                        <Button danger type="text" size="small" aria-label={`卸载 ${item.manifest.name}`} icon={<Trash2 className="size-3.5" aria-hidden="true" />} onClick={() => remove(item)} />
+                        <Button danger type="text" size="small" disabled={Boolean(savingId)} aria-label={`卸载 ${item.manifest.name}`} icon={<Trash2 className="size-3.5" aria-hidden="true" />} onClick={() => remove(item)} />
                     ) : (
                         <span title="内置插件不可卸载">
                             <Button type="text" size="small" disabled aria-label={`${item.manifest.name}为内置插件，不可卸载`} icon={<Trash2 className="size-3.5" aria-hidden="true" />} />

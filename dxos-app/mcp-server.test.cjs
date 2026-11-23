@@ -116,6 +116,19 @@ test('后端二进制丢失可执行位时由连接器补回并尝试启动', as
   assert.match(log, /后端预启动失败：影策后端启动失败/);
 });
 
+test('受限宿主 PATH 下后端仍可找到 Homebrew 媒体工具并保留 Node 路径', async (t) => {
+  const runtime = makeRuntime({ backend: '#!/bin/sh\necho "media-path=$PATH" >&2\nexit 3\n' });
+  const server = startServer(runtime, { PATH: '/usr/bin:/bin', YINGCE_BACKEND_PORT: '39986' });
+  t.after(() => server.stop());
+  await server.request('tools/call', { name: 'request', arguments: { path: '/api/health' } });
+  const log = fs.readFileSync(path.join(runtime.dataDir, 'logs', 'backend.log'), 'utf8');
+  const entries = log.match(/media-path=([^\r\n]+)/)[1].split(path.delimiter);
+  for (const entry of [path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']) {
+    assert.ok(entries.includes(entry), '缺少工具路径 ' + entry);
+  }
+  assert.equal(entries.length, new Set(entries).size);
+});
+
 test('后端子进程默认不继承系统代理，需要时可用 YINGCE_USE_SYSTEM_PROXY 打开', async (t) => {
   const proxyEnv = { HTTP_PROXY: 'http://127.0.0.1:7897', HTTPS_PROXY: 'http://127.0.0.1:7897', ALL_PROXY: 'socks5://127.0.0.1:7897' };
   const script = 'echo "proxy=[$HTTP_PROXY][$HTTPS_PROXY][$ALL_PROXY]" >&2\nexit 3\n';
@@ -329,6 +342,132 @@ test('端口段里已有健康后端时直接接管，不再拉起第二个进�
   assert.equal(payload.data.path, '/api/health/ready');
   // 接管而不是启动：假二进制会立刻退出，如果被拉起就会报「影策后端启动失败」。
   assert.doesNotMatch(response.result.content[0].text, /影策后端启动失败/);
+});
+
+async function mediaRedirectHarness(t, respond) {
+  const runtime = makeRuntime();
+  const http = require('node:http');
+  const upstream = http.createServer(respond);
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  t.after(() => { upstream.closeAllConnections(); upstream.close(); });
+  const backendOrigin = 'http://127.0.0.1:' + upstream.address().port;
+  const server = startServer(runtime, { YINGCE_BACKEND_MODE: 'external', YINGCE_BACKEND_URL: backendOrigin });
+  t.after(() => server.stop());
+  const address = await server.request('tools/call', { name: 'request', arguments: { path: '/api/__dxos/backend-origin' } });
+  const mediaOrigin = JSON.parse(JSON.parse(address.result.content[0].text).body).origin;
+  return { server, backendOrigin, mediaOrigin };
+}
+
+test('媒体代理跟随资源跳转，原图、缩略图、下载和 HEAD 保留会话与响应头', async (t) => {
+  const bytes = Buffer.from('89504e470d0a1a0a', 'hex');
+  const delivered = [];
+  const { server, mediaOrigin } = await mediaRedirectHarness(t, (req, res) => {
+    if (req.url === '/api/session') {
+      res.writeHead(200, { 'set-cookie': 'sid=redirect-test; Path=/; HttpOnly' });
+      res.end('{}');
+    } else if (req.url.startsWith('/api/resources/demo/file')) {
+      res.writeHead(307, { location: '/bytes' + req.url.slice('/api/resources/demo/file'.length) });
+      res.end();
+    } else {
+      delivered.push({ method: req.method, cookie: req.headers.cookie, authorization: req.headers.authorization, range: req.headers.range, encoding: req.headers['accept-encoding'] });
+      const ranged = Boolean(req.headers.range);
+      res.writeHead(ranged ? 206 : 200, {
+        'content-type': 'image/png', 'content-length': ranged ? 4 : bytes.length,
+        'content-disposition': req.url.includes('download=1') ? 'attachment; filename="result.png"' : 'inline',
+        'accept-ranges': 'bytes', ...(ranged ? { 'content-range': 'bytes 0-3/8' } : {})
+      });
+      res.end(req.method === 'HEAD' ? undefined : ranged ? bytes.subarray(0, 4) : bytes);
+    }
+  });
+  await server.request('tools/call', { name: 'request', arguments: { path: '/api/session' } });
+  for (const query of ['', '?variant=thumbnail', '?download=1']) {
+    const response = await fetch(mediaOrigin + '/api/resources/demo/file' + query, { headers: { origin: 'null', authorization: 'Bearer test-only' } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), 'null');
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    if (query === '?download=1') assert.match(response.headers.get('content-disposition'), /^attachment;/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  }
+  const ranged = await fetch(mediaOrigin + '/api/resources/demo/file', { headers: { range: 'bytes=0-3' } });
+  assert.equal(ranged.status, 206);
+  assert.equal(ranged.headers.get('content-range'), 'bytes 0-3/8');
+  assert.deepEqual(Buffer.from(await ranged.arrayBuffer()), bytes.subarray(0, 4));
+  const head = await fetch(mediaOrigin + '/api/resources/demo/file', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-length'), '8');
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+  assert.equal(delivered.at(-1).method, 'HEAD');
+  assert.ok(delivered.every((entry) => entry.cookie === 'sid=redirect-test'));
+  assert.ok(delivered.every((entry) => entry.encoding.split(',').every((value) => value.trim() === 'identity')));
+  assert.equal(delivered[0].authorization, 'Bearer test-only');
+  assert.equal(delivered[3].range, 'bytes=0-3');
+});
+
+test('媒体代理在本机跟随外部跳转，不向跨源目标或回跳后端泄露凭据', async (t) => {
+  const http = require('node:http');
+  const externalSeen = [];
+  let backendOrigin;
+  const external = http.createServer((req, res) => {
+    externalSeen.push(req.headers);
+    if (req.url === '/start') res.writeHead(302, { location: 'image.png?signature=test-only' });
+    else if (req.url === '/back') res.writeHead(307, { location: backendOrigin + '/api/returned' });
+    else {
+      res.writeHead(206, { 'content-type': 'image/png', 'content-range': 'bytes 0-3/8' });
+      res.end('DATA');
+      return;
+    }
+    res.end();
+  });
+  await new Promise((resolve) => external.listen(0, '127.0.0.1', resolve));
+  t.after(() => { external.closeAllConnections(); external.close(); });
+  const externalOrigin = 'http://127.0.0.1:' + external.address().port;
+  let returnedHeaders;
+  const fixture = await mediaRedirectHarness(t, (req, res) => {
+    if (req.url === '/api/session') {
+      res.writeHead(200, { 'set-cookie': 'sid=private; Path=/; HttpOnly' });
+      res.end('{}');
+    } else if (req.url === '/api/returned') {
+      returnedHeaders = req.headers;
+      res.end('returned');
+    } else {
+      res.writeHead(307, { location: externalOrigin + (req.url.includes('back') ? '/back' : '/start') });
+      res.end();
+    }
+  });
+  backendOrigin = fixture.backendOrigin;
+  await fixture.server.request('tools/call', { name: 'request', arguments: { path: '/api/session' } });
+  const headers = { origin: 'null', authorization: 'Bearer private', range: 'bytes=0-3', 'x-canvas-scene': 'private-scene' };
+  const response = await fetch(fixture.mediaOrigin + '/api/resources/demo/file?download=1', { headers });
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get('access-control-allow-origin'), 'null');
+  assert.equal(response.headers.get('content-range'), 'bytes 0-3/8');
+  assert.equal(await response.text(), 'DATA');
+  const back = await fetch(fixture.mediaOrigin + '/api/resources/demo/file?back=1', { headers });
+  assert.equal(await back.text(), 'returned');
+  for (const entry of [...externalSeen, returnedHeaders]) {
+    for (const name of ['cookie', 'authorization', 'origin', 'x-canvas-scene']) assert.equal(entry[name], undefined, name);
+    assert.equal(entry.range, 'bytes=0-3');
+    assert.ok(entry['accept-encoding'].split(',').every((value) => value.trim() === 'identity'));
+  }
+});
+
+test('媒体代理拒绝无效跳转并限制循环次数，错误仍带 opaque CORS', async (t) => {
+  let attempts = 0;
+  const { mediaOrigin } = await mediaRedirectHarness(t, (req, res) => {
+    attempts++;
+    const target = req.url.split('/').at(-1);
+    const location = target === 'loop' ? '/api/loop' : target === 'invalid' ? 'file:///etc/passwd' : target === 'credentials' ? 'http://user:secret@127.0.0.1/private' : '';
+    res.writeHead(307, location ? { location } : {});
+    res.end();
+  });
+  for (const target of ['loop', 'invalid', 'credentials', 'missing']) {
+    attempts = 0;
+    const response = await fetch(mediaOrigin + '/api/' + target, { headers: { origin: 'null' } });
+    assert.equal(response.status, 502, target);
+    assert.equal(response.headers.get('access-control-allow-origin'), 'null');
+    assert.match(await response.text(), /跳转/);
+    assert.ok(attempts <= 6, '跳转次数必须有界');
+  }
 });
 
 // 上传通道：浏览器在 opaque 沙箱里没有会话 Cookie，FormData / 分片 PUT 必须由

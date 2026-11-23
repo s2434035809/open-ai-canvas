@@ -221,6 +221,15 @@ describe("store：添加元素", () => {
         expect(image.height).toBe(200);
     });
 
+    test("生成的视频可作为视频元素插入并保持自然宽高比", () => {
+        const store = storeWithDocument();
+        const id = store.getState().addVideo({ src: "https://example.test/render.mp4", naturalWidth: 1920, naturalHeight: 1080 });
+        const video = currentDesignPage(store.getState())!.elements.find((element) => element.id === id)!;
+        expect(video.kind).toBe("video");
+        expect(video.width / video.height).toBeCloseTo(16 / 9, 2);
+        expect(video.src).toBe("https://example.test/render.mp4");
+    });
+
     test("加形状走同一套图层递增", () => {
         const store = storeWithDocument();
         const first = store.getState().addShape("rect");
@@ -240,6 +249,37 @@ describe("store：添加元素", () => {
 });
 
 describe("store：撤销与重做", () => {
+    test("连续添加和复制保持独立撤销步骤", () => {
+        const store = storeWithDocument();
+        store.getState().addShape("rect");
+        store.getState().addShape("ellipse");
+        store.getState().duplicateSelected();
+        expect(currentDesignPage(store.getState())!.elements).toHaveLength(3);
+        for (const length of [2, 1, 0]) {
+            store.getState().undo();
+            expect(currentDesignPage(store.getState())!.elements).toHaveLength(length);
+        }
+    });
+
+    test("独立拖拽、背景修改及重新载入均保持撤销边界", () => {
+        const store = storeWithDocument();
+        const id = store.getState().addShape("rect")!;
+        store.getState().beginInteraction();
+        store.getState().updateElement(id, { x: 100 });
+        store.getState().updateElement(id, { x: 120 });
+        store.getState().beginInteraction();
+        store.getState().updateElement(id, { x: 200 });
+        store.getState().undo();
+        expect(currentDesignPage(store.getState())!.elements[0].x).toBe(120);
+        const background = currentDesignPage(store.getState())!.background;
+        store.getState().setBackground("#ff0000");
+        store.getState().undo();
+        expect(currentDesignPage(store.getState())!.background).toBe(background);
+        store.getState().loadDocument(createDesignDocument("另一个"));
+        store.getState().setBackground("#ff0000");
+        expect(store.getState().past).toHaveLength(1);
+    });
+
     test("一次添加可以撤销一步，再重做回来", () => {
         const store = storeWithDocument();
         store.getState().addText({ text: "a" });
@@ -300,6 +340,17 @@ describe("store：撤销与重做", () => {
 });
 
 describe("store：属性与图层", () => {
+    test("竖长图片按高度约束缩放且锁定图层不会被删除", () => {
+        const store = storeWithDocument();
+        const id = store.getState().addImage({ src: "data:x", naturalWidth: 1000, naturalHeight: 10000 })!;
+        const image = currentDesignPage(store.getState())!.elements[0];
+        expect(image.height).toBe(648);
+        expect(image.width).toBe(65);
+        store.getState().updateElement(id, { locked: true });
+        store.getState().removeSelected();
+        expect(currentDesignPage(store.getState())!.elements).toHaveLength(1);
+    });
+
     test("updateElement 只改目标元素", () => {
         const store = storeWithDocument();
         const a = store.getState().addText({ text: "a" })!;
@@ -346,6 +397,19 @@ describe("store：属性与图层", () => {
         store.getState().reorderSelected("back");
         const page = currentDesignPage(store.getState())!;
         expect(page.elements.find((item) => item.id === b)!.zIndex).toBe(1);
+    });
+
+    test("图层拖放到下方目标时仍插入目标上方", () => {
+        const store = storeWithDocument();
+        const bottom = store.getState().addShape("rect")!;
+        const middle = store.getState().addShape("ellipse")!;
+        const top = store.getState().addShape("line")!;
+        store.getState().reorderElement(top, bottom);
+        const topFirst = currentDesignPage(store.getState())!
+            .elements.slice()
+            .sort((left, right) => right.zIndex - left.zIndex)
+            .map((element) => element.id);
+        expect(topFirst).toEqual([middle, top, bottom]);
     });
 
     test("复制选中会错开位置并选中副本", () => {

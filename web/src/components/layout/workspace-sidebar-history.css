@@ -27,6 +27,12 @@
     color: var(--user-ink-soft);
 }
 
+@media (min-width: 1024px) {
+    .app-workspace-shell.is-design-studio {
+        --workspace-reference-collapsed: 56px;
+    }
+}
+
 .workspace-sidebar-history {
     padding-top: var(--space-2);
 }

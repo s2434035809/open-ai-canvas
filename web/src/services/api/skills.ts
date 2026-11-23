@@ -284,8 +284,26 @@ async function readAddedSkillsWithRetry(access: ReturnType<typeof captureSkillLi
         if (!isSkillLibraryAccessCurrent(access) || signal.aborted) return { skills: [] as Skill[] };
         try {
             const response = await http.get<{ skills: AddedSkillReference[] }>("/skills/added", { signal });
-            if (!isSkillLibraryAccessCurrent(access)) return { skills: [] as Skill[] };
-            return { skills: response.skills.map(normalizeAddedSkillReference) };
+            if (!isSkillLibraryAccessCurrent(access) || signal.aborted) return { skills: [] as Skill[] };
+            let skills = response.skills;
+            // 分类缺失时从个人技能列表回填；两次读取都遵守同一账号与取消边界。
+            if (skills.some((skill) => !skill.libraryCategoryId)) {
+                try {
+                    const mine = await http.get<{ skills: Array<{ skillId: string; libraryCategoryId?: string }> }>("/skills?scope=mine&pageSize=100", { signal });
+                    if (!isSkillLibraryAccessCurrent(access) || signal.aborted) return { skills: [] as Skill[] };
+                    if (mine?.skills) {
+                        const categories = new Map(mine.skills.map((skill) => [skill.skillId, skill.libraryCategoryId || ""]));
+                        skills = skills.map((skill) => {
+                            const libraryCategoryId = skill.libraryCategoryId || categories.get(skill.skillId);
+                            return libraryCategoryId && !skill.libraryCategoryId ? { ...skill, libraryCategoryId } : skill;
+                        });
+                    }
+                } catch {
+                    // 分类仅用于展示，回填失败时保留原始技能；取消或权限改变时不交付旧账号数据。
+                    if (!isSkillLibraryAccessCurrent(access) || signal.aborted) return { skills: [] as Skill[] };
+                }
+            }
+            return { skills: skills.map(normalizeAddedSkillReference) };
         } catch (cause) {
             if (!(cause instanceof ApiError) || !cause.retryable || attempt >= retryDelays.length) throw cause;
             await new Promise<void>((resolve) => globalThis.setTimeout(resolve, retryDelays[attempt]));
