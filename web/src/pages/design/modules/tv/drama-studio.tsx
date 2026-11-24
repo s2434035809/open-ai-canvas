@@ -510,14 +510,7 @@ export function DramaStudio({ projectId, inbox, removeInbox }: { projectId?: str
                                     <Link to={`/projects/${item.project.id}`} className="tv-muted">
                                         完整项目 ↗
                                     </Link>
-                                    <Button
-                                        size="small"
-                                        type="text"
-                                        danger
-                                        aria-label={`删除短剧 ${item.project.name}`}
-                                        icon={<Trash2 size={13} />}
-                                        onClick={() => setDeleteDramaTarget(item)}
-                                    />
+                                    <Button size="small" type="text" danger aria-label={`删除短剧 ${item.project.name}`} icon={<Trash2 size={13} />} onClick={() => setDeleteDramaTarget(item)} />
                                 </div>
                             ))
                         )}

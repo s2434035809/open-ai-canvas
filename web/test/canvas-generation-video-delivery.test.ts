@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Window } from "happy-dom";
 
 import { buildGenerationTaskNodeResult } from "@/lib/canvas/canvas-generation-task-sync";
 import { getActiveUserScope, setActiveUserScope } from "@/lib/user-scope";
@@ -13,6 +14,7 @@ import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 const originalAdapter = apiClient.defaults.adapter;
 const originalAssets = useAssetStore.getState().assets;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+let browser: Window;
 let cacheRead: ReturnType<typeof spyOn<typeof resourceCache, "getCachedResourceBlob">>;
 
 const node: CanvasNodeData = { id: "video-node", title: "视频", type: CanvasNodeType.Video, position: { x: 0, y: 0 }, width: 320, height: 180, metadata: { taskId: "video-task", status: "loading" } };
@@ -28,17 +30,21 @@ const task: GenerationTask = {
 };
 
 beforeEach(() => {
+    // Playback access uses a browser-relative API; SSR intentionally returns the fallback URL.
+    browser = new Window({ url: "https://canvas.example.test/" });
+    Object.defineProperty(globalThis, "window", { configurable: true, value: browser });
     clearResourceAccessCache();
     cacheRead = spyOn(resourceCache, "getCachedResourceBlob").mockRejectedValue(new DOMException("Download timed out", "TimeoutError"));
 });
 
-afterEach(() => {
+afterEach(async () => {
     cacheRead.mockRestore();
     apiClient.defaults.adapter = originalAdapter;
     clearResourceAccessCache();
     withAssetStorePersistenceSuppressed(() => useAssetStore.setState({ assets: originalAssets }));
     if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
     else delete (globalThis as { window?: unknown }).window;
+    await browser.happyDOM.close();
 });
 
 function playbackAdapter(onAccess?: () => void) {
@@ -120,8 +126,6 @@ describe("生成视频交付", () => {
     });
 
     test("播放地址解析期间切换账号会保留AbortError", async () => {
-        const values = new Map<string, string>();
-        Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) } } });
         setActiveUserScope("video-owner");
         playbackAdapter(() => setActiveUserScope("other-owner"));
         await expect(buildGenerationTaskNodeResult(node, task)).rejects.toMatchObject({ name: "AbortError" });

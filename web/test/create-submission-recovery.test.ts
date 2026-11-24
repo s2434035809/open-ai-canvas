@@ -150,6 +150,8 @@ function harness(mode: "video" | "image", behavior: "lost" | "offline" | "reject
         smartCreationProvider: null,
         prompt,
         busy,
+        referenceReplacementBusy: false,
+        referenceDropLock: { current: false },
         activeConversation: conversation,
         creationHasInput,
         conversationsRef: {

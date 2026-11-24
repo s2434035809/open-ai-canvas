@@ -35,7 +35,7 @@ func legacyCreationContractFixture(t *testing.T) (*Service, *gorm.DB, string) {
 	}
 	canvasReq := state.Request
 	canvasReq.Surface = "canvas"
-	system, policy, err := compileCloudAgentPolicies(canvasReq, defaultCanvasAppearance().AgentName, nil, "", state.Profile)
+	system, policy, err := compileCloudAgentPolicies(canvasReq, defaultCanvasAppearance().AgentName, "", state.Profile)
 	if err != nil {
 		t.Fatal(err)
 	}

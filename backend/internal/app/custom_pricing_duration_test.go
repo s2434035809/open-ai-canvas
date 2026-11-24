@@ -90,7 +90,7 @@ func TestCustomVideoDurationDefaultsFollowResolution(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := json.Marshal(profile)
-	defaults, err := channelModelDefaultOptions(model.ChannelModel{Capability: "video", Protocol: model.ChannelInterfaceMiniMaxVideo, CapabilityConfigJSON: string(data)}, spec)
+	defaults, err := channelModelDefaultOptions(model.ChannelModel{Capability: "video", Protocol: model.ChannelInterfaceMiniMaxVideo, CapabilityConfigJSON: string(data)}, spec, profile)
 	if err != nil || defaults["videoSeconds"] != 10 {
 		t.Fatalf("catalog defaults ignored resolution: %+v, %v", defaults, err)
 	}

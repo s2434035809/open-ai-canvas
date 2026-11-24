@@ -1,24 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
-import {
-    BookOpen,
-    Boxes,
-    Clapperboard,
-    Compass,
-    FileSpreadsheet,
-    FileText,
-    Film,
-    Image as ImageIcon,
-    Layers,
-    Palette,
-    PenTool,
-    Presentation,
-    SlidersHorizontal,
-    Sparkles,
-    Sun,
-    Workflow,
-    type LucideIcon,
-} from "lucide-react";
+import { BookOpen, Boxes, Clapperboard, Compass, FileSpreadsheet, FileText, Film, Image as ImageIcon, Layers, Palette, PenTool, Presentation, SlidersHorizontal, Sparkles, Sun, Workflow, type LucideIcon } from "lucide-react";
 import { getActiveUserScope } from "@/lib/user-scope";
 import { StudioSideRail } from "../../shell/studio-side-rail";
 import { SUITE_ROOT } from "./suite-catalog";

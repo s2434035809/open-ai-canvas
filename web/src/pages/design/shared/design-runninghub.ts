@@ -21,8 +21,7 @@ export function runningHubParameterDefault(config: AiConfig, field: WorkflowFiel
 
 export function designRunningHubConfig(config: AiConfig, mode: "text" | "image" | "video" | "audio", selection: DesignRunningHubRequest): AiConfig {
     const workflowId = selection.workflowId.trim();
-    const isSelected = (workflow: AiConfig["runningHub"]["workflows"][number]) =>
-        workflow.workflowId.trim() === workflowId && (workflow.kind === "app" ? "app" : "workflow") === selection.kind;
+    const isSelected = (workflow: AiConfig["runningHub"]["workflows"][number]) => workflow.workflowId.trim() === workflowId && (workflow.kind === "app" ? "app" : "workflow") === selection.kind;
     const saved = config.runningHub.workflows.find(isSelected);
     if (!workflowId || !saved || normalizeRunningHubCapability(saved.capability, config.runningHub.capability) !== mode) throw new Error("此 RunningHub 应用未配置对应生成能力。");
     const next = { ...config };
@@ -33,12 +32,29 @@ export function designRunningHubConfig(config: AiConfig, mode: "text" | "image" 
         if (value === undefined) return field;
         switch (field.source) {
             case "size":
-            case "aspectRatio": next.size = String(value); break;
-            case "width": sizes[0] = String(value); break;
-            case "height": sizes[1] = String(value); break;
-            case "count": case "quality": case "vquality": case "videoSeconds": case "videoGenerateAudio": case "videoWatermark":
-            case "audioVoice": case "audioFormat": case "audioSpeed": case "audioInstructions": case "audioLanguage": case "audioDialect":
-            case "transparentBackground": case "systemPrompt":
+            case "aspectRatio":
+                next.size = String(value);
+                break;
+            case "width":
+                sizes[0] = String(value);
+                break;
+            case "height":
+                sizes[1] = String(value);
+                break;
+            case "count":
+            case "quality":
+            case "vquality":
+            case "videoSeconds":
+            case "videoGenerateAudio":
+            case "videoWatermark":
+            case "audioVoice":
+            case "audioFormat":
+            case "audioSpeed":
+            case "audioInstructions":
+            case "audioLanguage":
+            case "audioDialect":
+            case "transparentBackground":
+            case "systemPrompt":
                 next[field.source] = String(value);
         }
         return { ...field, fieldValue: value };
@@ -47,6 +63,6 @@ export function designRunningHubConfig(config: AiConfig, mode: "text" | "image" 
     return {
         ...next,
         taskWorkflowProvider: "runninghub",
-        runningHub: { ...config.runningHub, selectedKind: selection.kind, workflowId, workflows: config.runningHub.workflows.map((entry) => isSelected(entry) ? { ...entry, fields } : entry) },
+        runningHub: { ...config.runningHub, selectedKind: selection.kind, workflowId, workflows: config.runningHub.workflows.map((entry) => (isSelected(entry) ? { ...entry, fields } : entry)) },
     };
 }

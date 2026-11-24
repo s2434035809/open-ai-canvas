@@ -314,6 +314,7 @@ describe("ecommerce long reference media", () => {
                     })),
                 });
             }
+            if (config.method === "post" && url === "/resources/uploads/direct") return respond({ fallbackReason: "local_storage" });
             if (config.method === "post" && url === "/resources") {
                 const key = String(config.headers.get("X-Idempotency-Key"));
                 uploadKeys.push(key);

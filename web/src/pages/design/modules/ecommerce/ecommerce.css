@@ -108,7 +108,9 @@
     color: #a1a1aa;
     text-align: left;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 .decom-category-heading {
     min-height: 32px;

@@ -81,7 +81,19 @@ export function TvProjectHeader(props: ProjectHeaderProps) {
                                                 e.stopPropagation();
                                                 setDeleteTarget(item);
                                             }}
-                                            style={{ flexShrink: 0, width: 24, height: 24, display: "inline-flex", alignItems: "center", justifyContent: "center", border: 0, borderRadius: 6, background: "transparent", color: "#a1a1aa", cursor: "pointer" }}
+                                            style={{
+                                                flexShrink: 0,
+                                                width: 24,
+                                                height: 24,
+                                                display: "inline-flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                border: 0,
+                                                borderRadius: 6,
+                                                background: "transparent",
+                                                color: "#a1a1aa",
+                                                cursor: "pointer",
+                                            }}
                                         >
                                             <Trash2 size={13} />
                                         </button>

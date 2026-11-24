@@ -147,9 +147,15 @@ export type CreationHistoryEntry = CreationConversation & { historyStatus?: "unl
 
 export const modeLabels: Record<CreationMode, string> = {
     agent: "Agent",
-    get text() { return translate("create.mode.text"); },
-    get image() { return translate("create.mode.image"); },
-    get video() { return translate("create.mode.video"); },
+    get text() {
+        return translate("create.mode.text");
+    },
+    get image() {
+        return translate("create.mode.image");
+    },
+    get video() {
+        return translate("create.mode.video");
+    },
 };
 export const defaultCreationMode: CreationMode = "agent";
 export const creationComposerModeOptions = [
@@ -165,29 +171,55 @@ export function creationHasInput(mode: CreationMode, prompt: string, attachments
 }
 export const shotScriptLabels: Record<CreationMode, string> = {
     agent: "创作思路",
-    get text() { return translate("create.shotScript.text"); },
-    get image() { return translate("create.shotScript.image"); },
-    get video() { return translate("create.shotScript.video"); },
+    get text() {
+        return translate("create.shotScript.text");
+    },
+    get image() {
+        return translate("create.shotScript.image");
+    },
+    get video() {
+        return translate("create.shotScript.video");
+    },
 };
 export const ratioOptions = [
-    { value: "1:1", get label() { return translate("create.ratio.square"); } },
-    { value: "16:9", get label() { return translate("create.ratio.landscape"); } },
-    { value: "9:16", get label() { return translate("create.ratio.portrait"); } },
-    { value: "4:3", get label() { return translate("create.ratio.standardLandscape"); } },
-    { value: "3:4", get label() { return translate("create.ratio.standardPortrait"); } },
-    { value: "21:9", get label() { return translate("create.ratio.widescreen"); } },
+    {
+        value: "1:1",
+        get label() {
+            return translate("create.ratio.square");
+        },
+    },
+    {
+        value: "16:9",
+        get label() {
+            return translate("create.ratio.landscape");
+        },
+    },
+    {
+        value: "9:16",
+        get label() {
+            return translate("create.ratio.portrait");
+        },
+    },
+    {
+        value: "4:3",
+        get label() {
+            return translate("create.ratio.standardLandscape");
+        },
+    },
+    {
+        value: "3:4",
+        get label() {
+            return translate("create.ratio.standardPortrait");
+        },
+    },
+    {
+        value: "21:9",
+        get label() {
+            return translate("create.ratio.widescreen");
+        },
+    },
 ];
-export const qualityOptions = [
-    { value: "auto", label: "自动", description: "由模型决定" },
-    { value: "low", label: "低", description: "更快生成" },
-    { value: "medium", label: "中", description: "均衡模式" },
-    { value: "high", label: "高", description: "优先细节" },
-    { value: "xhigh", label: "超高", description: "更高细节" },
-    { value: "max", label: "最高", description: "最高质量" },
-    // grok2api / xAI Imagine：quality 映射 resolution
-    { value: "1k", label: "1K", description: "标准清晰度" },
-    { value: "2k", label: "2K", description: "更高清晰度" },
-];
+export const qualityOptions = [...["auto", "low", "medium", "high", "xhigh", "max", "1k", "2k", "4k"].map((value) => ({ value, label: imageQualityLabel(value), description: imageQualityDescription(value) }))];
 export const resolutionOptions = VIDEO_RESOLUTION_OPTIONS.map((value) => ({ value: String(value), label: videoResolutionLabel(value) }));
 export const countOptions = ["1", "2", "3", "4"];
 export const conversationTimeFormatter = new Intl.DateTimeFormat(currentLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });

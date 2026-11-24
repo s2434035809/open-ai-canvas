@@ -269,7 +269,9 @@
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: background 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease;
 }
 .enhance-btn-dark:hover:not(:disabled) {
     background: #24242c;
@@ -299,7 +301,10 @@
     backdrop-filter: blur(14px);
     color: #e4e4e7;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease,
+        border-color 120ms ease;
 }
 .enhance-plus-dock:hover:not(:disabled) {
     background: #2a2a33;
@@ -435,7 +440,10 @@
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease,
+        border-color 120ms ease;
 }
 .enhance-mode-switch button:hover:not(:disabled) {
     background: #1e1e25;
@@ -547,7 +555,9 @@
     background: #141418;
     font-size: 12.5px;
     cursor: pointer;
-    transition: border-color 120ms ease, color 120ms ease;
+    transition:
+        border-color 120ms ease,
+        color 120ms ease;
 }
 .enhance-source-placeholder:hover {
     color: #e4e4e7;

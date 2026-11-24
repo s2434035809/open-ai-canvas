@@ -16,7 +16,11 @@ export function useApplicationPluginAdmission() {
 
 export function RequireApplicationPlugin({ pluginId, children }: { pluginId: string; children: ReactNode }) {
     const userId = useUserStore((state) => state.user?.id);
-    return <AccountPlugin key={`${userId || "guest"}:${pluginId}`} pluginId={pluginId}>{children}</AccountPlugin>;
+    return (
+        <AccountPlugin key={`${userId || "guest"}:${pluginId}`} pluginId={pluginId}>
+            {children}
+        </AccountPlugin>
+    );
 }
 
 function AccountPlugin({ pluginId, children }: { pluginId: string; children: ReactNode }) {
@@ -47,10 +51,43 @@ function AccountPlugin({ pluginId, children }: { pluginId: string; children: Rea
         };
         void refresh();
         window.addEventListener("focus", refresh);
-        return () => { disposed = true; controller?.abort(); window.removeEventListener("focus", refresh); };
+        return () => {
+            disposed = true;
+            controller?.abort();
+            window.removeEventListener("focus", refresh);
+        };
     }, [pluginId, revision]);
 
-    if (!state) return <WorkspacePage><WorkspaceLoadingState label="正在检查插件状态" /></WorkspacePage>;
-    if (!state.allowed) return <WorkspacePage><WorkspaceState kind="forbidden" title="暂时无法打开此插件" description={state.reason} action={<Link to="/plugins"><Button type="primary">前往插件中心</Button></Link>} secondaryAction={<Button onClick={() => { setState(null); setRevision((value) => value + 1); }}>重新检查</Button>} /></WorkspacePage>;
+    if (!state)
+        return (
+            <WorkspacePage>
+                <WorkspaceLoadingState label="正在检查插件状态" />
+            </WorkspacePage>
+        );
+    if (!state.allowed)
+        return (
+            <WorkspacePage>
+                <WorkspaceState
+                    kind="forbidden"
+                    title="暂时无法打开此插件"
+                    description={state.reason}
+                    action={
+                        <Link to="/plugins">
+                            <Button type="primary">前往插件中心</Button>
+                        </Link>
+                    }
+                    secondaryAction={
+                        <Button
+                            onClick={() => {
+                                setState(null);
+                                setRevision((value) => value + 1);
+                            }}
+                        >
+                            重新检查
+                        </Button>
+                    }
+                />
+            </WorkspacePage>
+        );
     return <PluginAdmission.Provider value={admission}>{children}</PluginAdmission.Provider>;
 }

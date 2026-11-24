@@ -126,13 +126,15 @@ test("assistant_message 空快照不覆盖已有流式内容", async () => {
     const texts: string[] = [];
     let job: Promise<unknown> | undefined;
     await act(async () => {
-        job = adapter.run({
-            prompt: "你好",
-            surface: "creation",
-            onEvent: (event) => {
-                if (event.kind === "assistant") texts.push(event.text);
-            },
-        }).catch((cause: unknown) => cause);
+        job = adapter
+            .run({
+                prompt: "你好",
+                surface: "creation",
+                onEvent: (event) => {
+                    if (event.kind === "assistant") texts.push(event.text);
+                },
+            })
+            .catch((cause: unknown) => cause);
     });
     await act(async () => {
         emit({ eventId: "e1", runId: "run-1", seq: 1, type: "assistant_delta", payload: { text: "流式内容" }, createdAt: "2026-11-22T01:00:01Z" });
@@ -147,13 +149,15 @@ test("reasoning_message 空快照不覆盖已有推理内容", async () => {
     const texts: string[] = [];
     let job: Promise<unknown> | undefined;
     await act(async () => {
-        job = adapter.run({
-            prompt: "你好",
-            surface: "creation",
-            onEvent: (event) => {
-                if (event.kind === "reasoning") texts.push(event.text);
-            },
-        }).catch((cause: unknown) => cause);
+        job = adapter
+            .run({
+                prompt: "你好",
+                surface: "creation",
+                onEvent: (event) => {
+                    if (event.kind === "reasoning") texts.push(event.text);
+                },
+            })
+            .catch((cause: unknown) => cause);
     });
     await act(async () => {
         emit({ eventId: "e1", runId: "run-1", seq: 1, type: "reasoning_delta", payload: { text: "推理中" }, createdAt: "2026-11-22T01:00:01Z" });

@@ -207,7 +207,7 @@ func TestDesignViewFallsBackToEmptyObject(t *testing.T) {
 func TestDesignSummaryProjectsSubModuleFromDocumentMetadata(t *testing.T) {
 	for _, tc := range []struct {
 		docJSON string
-		want        string
+		want    string
 	}{
 		{docJSON: `{"metadata":{"subModule":"art"}}`, want: "art"},
 		{docJSON: `{"metadata":{"subModule":"chat"}}`, want: "chat"},

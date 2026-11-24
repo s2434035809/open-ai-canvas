@@ -1,6 +1,8 @@
 import { describe, expect, test, beforeEach } from "bun:test";
 import { resolve } from "node:path";
 
+import { defaultModelCapabilityConfig, VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL } from "../src/lib/model-capabilities";
+
 import { defaultConfig, type AiConfig, type ModelChannel } from "../src/stores/use-config-store";
 import { designAgentModelSelection, designShellCanvasId } from "../src/lib/design/agent";
 import { designModelOptionLabel, designVideoUpscaleModels, isDesignModelRecentlyFailing, pickDefaultDesignModel, resolveDesignCapabilities } from "../src/pages/design/shared/capabilities";
@@ -21,6 +23,12 @@ function channel(id: string, model: string, capability: "text" | "image" | "vide
         models: [model],
         modelCosts: [{ model, capability, protocol, billingMode: "fixed_request", unitPriceMicrocredits: 0 }],
     };
+}
+
+function enhancementChannel(id: string): ModelChannel {
+    const entry = channel(id, "enhance-video", "video", VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL);
+    entry.modelCosts![0]!.capabilityConfig = defaultModelCapabilityConfig(VOLCENGINE_MEDIAKIT_ENHANCE_VIDEO_PROTOCOL);
+    return entry;
 }
 
 function configWith(...channels: ModelChannel[]): AiConfig {
@@ -176,8 +184,7 @@ describe("design shared adapters", () => {
     test("does not confuse ordinary video generation with configured video enhancement", () => {
         const ordinary = channel("video", "generate-video", "video");
         expect(resolveDesignCapabilities(configWith(ordinary), false).available["video-upscale"]).toBe(false);
-        const processing = channel("processing", "enhance-video", "video", "volcengine-mediakit-enhance-video");
-        processing.modelCosts![0]!.capabilityConfig = { video: { processing: { fpsPolicy: "keep_source" } } } as never;
+        const processing = enhancementChannel("processing");
         const config = configWith(ordinary, processing);
         const capabilities = resolveDesignCapabilities(config, false);
         expect(capabilities.models.video).toEqual(["video::generate-video"]);
@@ -188,9 +195,7 @@ describe("design shared adapters", () => {
     });
 
     test("disabled and non-system processing channels cannot supply video enhancement", () => {
-        const disabled = channel("disabled", "enhance-video", "video");
-        disabled.enabled = false;
-        disabled.modelCosts![0]!.capabilityConfig = { video: { processing: { fpsPolicy: "keep_source" } } } as never;
+        const disabled = { ...enhancementChannel("disabled"), enabled: false };
         const custom = { ...disabled, id: "custom", enabled: true, scope: "user" } as ModelChannel;
         expect(designVideoUpscaleModels(configWith(disabled, custom))).toEqual([]);
     });

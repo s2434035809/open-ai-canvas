@@ -22,8 +22,8 @@ import (
 // （支付实收与汇率、方舟真人素材、文本缓存写入价）整体顺延为 v82-v84。
 // 启动时会把上游库的账本记录归一化到本仓库的版本号。
 // 上游 v1.8.0 的 v83-v87 整体顺延为 v85-v89；v1.8.1 的 v88-v89 顺延为 v90-v91。
-// 上游 v1.8.2-v1.8.5 的 v90-v105 顺延为 v92-v107，既有 dev 账本身份保持不变。
-const CurrentSchemaVersion int64 = 107
+// 上游 v1.8.2-v1.8.5 的 v90-v105 顺延为 v92-v107，v1.8.6-v1.8.7.2 的 v106-v110 顺延为 v108-v112，既有 dev 账本身份保持不变。
+const CurrentSchemaVersion int64 = 112
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -407,6 +407,34 @@ var schemaMigrations = []migration{
 	{version: 105, name: "mcp_tenant_boundaries", checksum: "sha256:mcp-tenant-boundaries-v103", apply: migrateMCPTenantBoundaries},
 	{version: 106, name: "agent_storage_limits", checksum: "sha256:agent-storage-limits-v104", apply: migrateAgentStorageLimits},
 	{version: 107, name: "image_usage_billing", checksum: "sha256:image-usage-billing-v105", apply: migrateImageUsageBilling},
+	{version: 108, name: "team_workspaces", checksum: "sha256:team-workspaces-v106", apply: migrateTeamWorkspaces},
+	{version: 109, name: "company_workgroups", checksum: "sha256:company-workgroups-v107", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.Team{})
+	}},
+	{version: 110, name: "shared_workspace_content", checksum: "sha256:shared-workspace-content-v108", apply: migrateSharedWorkspaceContent},
+	{version: 111, name: "model_protocol_releases", checksum: "sha256:model-protocol-releases-v109", apply: func(tx *gorm.DB) error {
+		for _, column := range []struct {
+			entity any
+			name   string
+		}{{&model.ChannelModel{}, "ProtocolRelease"}, {&model.Task{}, "ProtocolBindingJSON"}, {&model.RouteAttempt{}, "ProtocolBindingJSON"}} {
+			if !tx.Migrator().HasTable(column.entity) || tx.Migrator().HasColumn(column.entity, column.name) {
+				continue
+			}
+			if err := tx.Migrator().AddColumn(column.entity, column.name); err != nil {
+				return err
+			}
+		}
+		if !tx.Migrator().HasTable(&model.ChannelModel{}) || tx.Migrator().HasIndex(&model.ChannelModel{}, "ProtocolRelease") {
+			return nil
+		}
+		return tx.Migrator().CreateIndex(&model.ChannelModel{}, "ProtocolRelease")
+	}},
+	{version: 112, name: "cloud_agent_history_archives", checksum: "sha256:cloud-agent-history-archives-v110-20261123", apply: func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(&model.CloudAgentExecution{}, &model.CloudAgentHistoryArchive{}); err != nil {
+			return err
+		}
+		return reconcileAgentStorageUsage(tx)
+	}},
 }
 
 func migrateAPILogGenerationContent(tx *gorm.DB) error {
@@ -1276,11 +1304,11 @@ const upstreamDramaMigrationOffset int64 = 2
 // 本仓库的 v72/v73 已被资源卸载任务与剧情段模式占用，必须整体后移。
 const upstreamV173MigrationOffset int64 = 2
 
-// normalizeUpstreamV173MigrationLedger 把上游 1.7.3 至 1.8.5 数据库里的
-// v72-v105 账本记录顺延到 v74-v107。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
+// normalizeUpstreamV173MigrationLedger 把上游 1.7.3 至 1.8.7.2 数据库里的
+// v72-v110 账本记录顺延到 v74-v112。必须在 v61-v71 的旧归一化之前执行，否则上游 v73 会先占用
 // dev 的 v73/drama_segment_mode。只搬运身份完全匹配的记录，其他占用保持原样。
 func normalizeUpstreamV173MigrationLedger(tx *gorm.DB) error {
-	for version := int64(105); version >= 72; version-- {
+	for version := int64(110); version >= 72; version-- {
 		target := version + upstreamV173MigrationOffset
 		item, ok := migrationPlanItem(target)
 		if !ok {

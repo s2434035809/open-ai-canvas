@@ -59,7 +59,14 @@ export function CraftPremiere({ data, onChange, file, registerExporter, active, 
     const videoRef = useRef<HTMLVideoElement>(null);
     const lastFileReq = useRef<number>(0);
 
-    const totalDuration = useMemo(() => Math.max(0.5, doc.clips.reduce((sum, c) => sum + c.duration, 0)), [doc.clips]);
+    const totalDuration = useMemo(
+        () =>
+            Math.max(
+                0.5,
+                doc.clips.reduce((sum, c) => sum + c.duration, 0),
+            ),
+        [doc.clips],
+    );
 
     const ranges = useMemo(() => {
         let cursor = 0;
@@ -293,7 +300,17 @@ export function CraftPremiere({ data, onChange, file, registerExporter, active, 
                 <div style={{ background: "#14151a", borderTop: border, padding: 12 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                         <Button type="primary" size="small" icon={playing ? <Pause size={14} /> : <Play size={14} />} onClick={() => setPlaying((p) => !p)} />
-                        <Slider style={{ flex: 1 }} min={0} max={totalDuration} step={0.05} value={Math.min(time, totalDuration)} onChange={(v) => { setPlaying(false); setTime(v); }} />
+                        <Slider
+                            style={{ flex: 1 }}
+                            min={0}
+                            max={totalDuration}
+                            step={0.05}
+                            value={Math.min(time, totalDuration)}
+                            onChange={(v) => {
+                                setPlaying(false);
+                                setTime(v);
+                            }}
+                        />
                         <span style={{ ...muted, fontFamily: "monospace", minWidth: 108 }}>
                             {time.toFixed(2)}s / {totalDuration.toFixed(2)}s
                         </span>
@@ -320,7 +337,9 @@ export function CraftPremiere({ data, onChange, file, registerExporter, active, 
                                 }}
                             >
                                 <div style={{ fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{clip.name}</div>
-                                <div style={{ fontSize: 11, color: "#d4d4d8" }}>{clip.duration.toFixed(1)}s · {clip.transition}</div>
+                                <div style={{ fontSize: 11, color: "#d4d4d8" }}>
+                                    {clip.duration.toFixed(1)}s · {clip.transition}
+                                </div>
                             </button>
                         ))}
                     </div>

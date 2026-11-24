@@ -55,7 +55,9 @@
     font-size: 13px;
     text-align: left;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 .audio-nav-group a svg,
 .audio-nav-action svg {
@@ -138,7 +140,9 @@
     background: transparent;
     color: #a1a1aa;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 .audio-topbar-icon:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.08);
@@ -410,7 +414,9 @@
     color: #f5f5f7;
     cursor: pointer;
     overflow: hidden;
-    transition: border-color 140ms ease, background 140ms ease;
+    transition:
+        border-color 140ms ease,
+        background 140ms ease;
 }
 .audio-voice-trigger:hover:not(:disabled) {
     border-color: rgba(255, 255, 255, 0.2);
@@ -427,9 +433,7 @@
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    background:
-        radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.92) 0%, rgba(191, 219, 254, 0.45) 26%, transparent 58%),
-        conic-gradient(from 40deg, #3730a3, #6366f1, #93c5fd, #e0e7ff, #818cf8, #312e81, #4f46e5, #3730a3);
+    background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.92) 0%, rgba(191, 219, 254, 0.45) 26%, transparent 58%), conic-gradient(from 40deg, #3730a3, #6366f1, #93c5fd, #e0e7ff, #818cf8, #312e81, #4f46e5, #3730a3);
     box-shadow:
         inset 0 1px 2px rgba(255, 255, 255, 0.55),
         inset 0 -4px 8px rgba(15, 23, 42, 0.55),

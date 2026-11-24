@@ -12,20 +12,7 @@ export type CraftDirectory = {
     name: string;
     getFileHandle: (name: string, options: { create: boolean }) => Promise<{ createWritable: () => Promise<{ write: (value: Blob | string) => Promise<void>; close: () => Promise<void>; abort: () => Promise<void> }> }>;
 };
-const tools: CraftWorkbenchTool[] = [
-    "craft-ppt",
-    "craft-word",
-    "craft-excel",
-    "craft-pdf",
-    "craft-cad",
-    "craft-indesign",
-    "craft-after-effects",
-    "craft-photoshop",
-    "craft-figma",
-    "craft-illustrator",
-    "craft-premiere",
-    "craft-audition",
-];
+const tools: CraftWorkbenchTool[] = ["craft-ppt", "craft-word", "craft-excel", "craft-pdf", "craft-cad", "craft-indesign", "craft-after-effects", "craft-photoshop", "craft-figma", "craft-illustrator", "craft-premiere", "craft-audition"];
 
 export function newCraftProject(tool: CraftWorkbenchTool): CraftProject {
     return { version: 1, id: crypto.randomUUID(), tool, title: "未命名工程", updatedAt: new Date().toISOString(), data: null };

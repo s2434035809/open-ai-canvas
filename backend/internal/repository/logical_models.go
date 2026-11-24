@@ -279,9 +279,9 @@ func (r *Repository) RouteAttempts(taskID string, routeRun int) ([]model.RouteAt
 
 // SwitchTaskLogicalRoute 同时更新任务执行目标和账单。跟随供应价格时会原子调整预留积分，
 // 保证明确未创建上游任务后的故障切线不会沿用上一条线路的价格快照。
-func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID string, routeID string, inputJSON string, billingOrderID string, channelID string, channelModelID string, replacement *model.BillingOrder, cost model.BillingCostSnapshot, directModel ...string) error {
+func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID string, routeID string, inputJSON string, billingOrderID string, channelID string, channelModelID string, replacement *model.BillingOrder, cost model.BillingCostSnapshot, binding string, directModel ...string) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		taskUpdates := map[string]any{"route_id": routeID, "channel_model_id": channelModelID, "input_json": inputJSON, "updated_at": time.Now()}
+		taskUpdates := map[string]any{"route_id": routeID, "channel_model_id": channelModelID, "input_json": inputJSON, "protocol_binding_json": binding, "updated_at": time.Now()}
 		query := tx.Model(&model.Task{}).Where("id = ? AND status = ? AND route_id = ?", taskID, model.TaskStatusRunning, expectedRouteID)
 		if len(directModel) > 0 {
 			if len(directModel) != 1 || directModel[0] == "" {
@@ -343,7 +343,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 			}
 			delta := replacement.AmountMicrocredits - reserved
 			accountUpdates := map[string]any{"version": gorm.Expr("version + 1"), "updated_at": now}
-			accountQuery := tx.Model(&model.CreditAccount{}).Where("user_id = ?", order.UserID)
+			accountQuery := billingAccountQuery(tx, order)
 			if delta > 0 {
 				accountQuery = accountQuery.Where("available_microcredits >= ?", delta)
 				accountUpdates["available_microcredits"] = gorm.Expr("available_microcredits - ?", delta)
@@ -366,7 +366,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 					return errors.New("reserved credit balance is inconsistent")
 				}
 				var account model.CreditAccount
-				if err := tx.First(&account, "user_id = ?", order.UserID).Error; err != nil {
+				if err := billingAccountQuery(tx, order).First(&account).Error; err != nil {
 					return err
 				}
 				entryType := model.CreditLedgerReserve
@@ -375,6 +375,7 @@ func (r *Repository) SwitchTaskLogicalRoute(taskID string, expectedRouteID strin
 				}
 				if err := tx.Create(&model.CreditLedgerEntry{
 					ID: newRepositoryID(), UserID: order.UserID, Type: entryType,
+					AccountID: order.BillingAccountID, TeamID: order.TeamID, MembershipID: order.MembershipID,
 					AvailableDeltaMicrocredits: -delta, ReservedDeltaMicrocredits: delta,
 					AvailableAfterMicrocredits: account.AvailableMicrocredits, ReservedAfterMicrocredits: account.ReservedMicrocredits,
 					BillingOrderID: order.ID, Model: order.Model, ChannelID: channelID, Scene: order.Scene,

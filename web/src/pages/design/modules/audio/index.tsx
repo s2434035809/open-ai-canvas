@@ -138,24 +138,10 @@ export function DesignAudioModule() {
                     <div className="audio-topbar-right">
                         <span className="audio-topbar-project">{activeProject?.title || "未命名音频项目"}</span>
                         <span className="audio-topbar-status">{library.saving ? "保存中…" : activeProject ? "已保存" : "尚未保存"}</span>
-                        <button
-                            type="button"
-                            className="audio-topbar-icon"
-                            title="新建并保存音频工程"
-                            aria-label="保存音频工程"
-                            disabled={creating}
-                            onClick={() => void createProject("blank")}
-                        >
+                        <button type="button" className="audio-topbar-icon" title="新建并保存音频工程" aria-label="保存音频工程" disabled={creating} onClick={() => void createProject("blank")}>
                             <Save size={15} />
                         </button>
-                        <button
-                            type="button"
-                            className="audio-topbar-icon"
-                            title="新建空白音频工程"
-                            aria-label="新建空白音频工程"
-                            disabled={creating}
-                            onClick={() => void createProject("blank")}
-                        >
+                        <button type="button" className="audio-topbar-icon" title="新建空白音频工程" aria-label="新建空白音频工程" disabled={creating} onClick={() => void createProject("blank")}>
                             <Plus size={16} />
                         </button>
                     </div>

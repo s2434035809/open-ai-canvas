@@ -31,9 +31,9 @@ func TestCreationBuiltinDesignSkillIsDiscoveredWithoutInliningAndReadsCompletePa
 		t.Fatal(err)
 	}
 	req := creationAgentRequest()
-	pool, err := s.cloudAgentBuildSkillPool("user", "", nil, s.cloudAgentContextBudgetForRequest(req), "creation")
-	if err != nil || pool.Catalog.Installed != 1 || !strings.Contains(pool.Catalog.Text, "commerce-visual-design") {
-		t.Fatalf("installed design skill must be discovered without manual selection: %+v %v", pool.Catalog, err)
+	pool, err := s.cloudAgentBuildSkillPool("user", "", nil, "creation")
+	if err != nil || pool.Versions["commerce-visual-design"] == "" {
+		t.Fatalf("installed design skill must be discovered without manual selection: %+v %v", pool.Versions, err)
 	}
 	state := cloudAgentRuntime{Request: req, Skills: pool.Pinned, SkillVersions: pool.Versions}
 	result, err := cloudAgentReadTool(s.repo, "user", &state, skillFeedbackCall("commerce-visual-design", cloudAgentSkillEntryPath), s)
@@ -94,7 +94,7 @@ func TestCreationSkillDeclarationDoesNotAuthorizeCanvasReads(t *testing.T) {
 	if result, err := cloudAgentReadTool(s.repo, "user", state, search, s); err == nil {
 		t.Fatalf("homepage-only skill leaked through canvas discovery: %#v", result)
 	}
-	if _, err := s.cloudAgentBuildSkillPool("user", "", []string{req.SkillIDs[0]}, s.cloudAgentContextBudgetForRequest(state.Request), "canvas"); err == nil {
+	if _, err := s.cloudAgentBuildSkillPool("user", "", []string{req.SkillIDs[0]}, "canvas"); err == nil {
 		t.Fatal("homepage-only skill leaked into the canvas skill pool")
 	}
 }
@@ -144,12 +144,12 @@ func TestCreationCompilerRejectsUnscopedSkillSnapshots(t *testing.T) {
 	s, db, _, _ := creationTestService(t)
 	skillAdministratorFixture(t, db, "user")
 	id := surfaceSkillForTest(t, s, "")
-	creation, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, s.cloudAgentContextBudgetForRequest(creationAgentRequest()), "creation")
-	if err == nil || creation.Catalog.Installed != 0 || len(creation.Versions) != 0 {
+	creation, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, "creation")
+	if err == nil || len(creation.Versions) != 0 {
 		t.Fatalf("legacy canvas skill reached the homepage skill pool: %+v %v", creation, err)
 	}
-	canvas, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, s.cloudAgentContextBudgetForRequest(agentTestRequest()), "canvas")
-	if err != nil || canvas.Catalog.Installed != 1 || canvas.Versions[id] == "" {
+	canvas, err := s.cloudAgentBuildSkillPool("user", "", []string{id}, "canvas")
+	if err != nil || canvas.Versions[id] == "" {
 		t.Fatalf("legacy canvas skill compatibility changed: %+v %v", canvas, err)
 	}
 }

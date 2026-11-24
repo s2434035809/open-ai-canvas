@@ -260,7 +260,19 @@ func (s *Service) downloadTaskMediaOnce(ctx context.Context, config providerConf
 		}
 		recordProviderRequest(logged, started, statusCode, nil, safeErr)
 	}()
-	if _, err = ValidateOutboundURL(url); err != nil {
+	// 结果文件可能托管在渠道同域（sameProviderOrigin 时还带渠道鉴权），
+	// 渠道配置了出站代理时下载必须走同一代理，否则配代理渠道的结果无法取回。
+	if strings.TrimSpace(proxyURL) == "" {
+		if metadata, ok := ctx.Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok {
+			proxyURL = metadata.ProxyURL
+		}
+	}
+	if strings.TrimSpace(proxyURL) == "" && strings.TrimSpace(config.ChannelID) != "" {
+		if ch, err := s.repo.SystemChannel(config.ChannelID); err == nil {
+			proxyURL = ch.ProxyURL
+		}
+	}
+	if _, err = ValidateOutboundURLWithProxy(url, proxyURL); err != nil {
 		return "", "", err
 	}
 	if sameProviderOrigin(config.BaseURL, url) {

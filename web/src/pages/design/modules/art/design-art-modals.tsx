@@ -6,13 +6,7 @@ import type { DesignDocumentSummary } from "@/services/api/design";
 import type { AddedSkillReference } from "@/services/api/skills";
 import type { ArtComment } from "./design-art-persistence";
 import { clipWebpage, type ClippedWebpageResult } from "@/services/api/design-integrations";
-import {
-    ARTBOARD_QUICK_PRESETS,
-    type ArtCustomFont,
-    type ArtModalKind,
-    type ArtObjectVersion,
-    type ArtWebLayoutConfig,
-} from "./design-art-types";
+import { ARTBOARD_QUICK_PRESETS, type ArtCustomFont, type ArtModalKind, type ArtObjectVersion, type ArtWebLayoutConfig } from "./design-art-types";
 
 type PrimitiveKind = "box" | "sphere" | "cylinder" | "cone" | "torus";
 
@@ -80,14 +74,7 @@ export function DesignArtModals(props: ArtModalsProps) {
         >
             {modal === "add-artboard" && <AddArtboardModal onClose={onClose} onConfirm={props.onAddArtboard} />}
             {modal === "web-link" && <WebLinkModal onClose={onClose} onConfirm={props.onAddWebReference} onClipImage={props.onClipImage} />}
-            {modal === "font-library" && (
-                <FontLibraryModal
-                    onClose={onClose}
-                    fonts={props.customFonts}
-                    onImportFont={props.onImportFont}
-                    onToggleRemove={props.onToggleRemoveFont}
-                />
-            )}
+            {modal === "font-library" && <FontLibraryModal onClose={onClose} fonts={props.customFonts} onImportFont={props.onImportFont} onToggleRemove={props.onToggleRemoveFont} />}
             {modal === "object-versions" && (
                 <ObjectVersionsModal
                     onClose={onClose}
@@ -144,23 +131,8 @@ export function DesignArtModals(props: ArtModalsProps) {
                     }}
                 />
             )}
-            {modal === "comments" && (
-                <CommentsModal
-                    onClose={onClose}
-                    comments={props.comments}
-                    onAdd={props.onAddComment}
-                    onDelete={props.onDeleteComment}
-                />
-            )}
-            {modal === "share-cloud" && (
-                <ShareCloudModal
-                    onClose={onClose}
-                    activeTitle={props.activeTitle}
-                    documentId={props.documentId}
-                    onSyncCloud={props.onSyncCloud}
-                    onExportWorkspace={props.onExportWorkspace}
-                />
-            )}
+            {modal === "comments" && <CommentsModal onClose={onClose} comments={props.comments} onAdd={props.onAddComment} onDelete={props.onDeleteComment} />}
+            {modal === "share-cloud" && <ShareCloudModal onClose={onClose} activeTitle={props.activeTitle} documentId={props.documentId} onSyncCloud={props.onSyncCloud} onExportWorkspace={props.onExportWorkspace} />}
             {modal === "font-gen" && (
                 <FontGenModal
                     onClose={onClose}
@@ -183,21 +155,8 @@ export function DesignArtModals(props: ArtModalsProps) {
                     }}
                 />
             )}
-            {modal === "skill-book" && (
-                <SkillBookModal
-                    onClose={onClose}
-                    skills={props.skills}
-                    pinnedSkillIds={props.pinnedSkillIds}
-                    onToggle={props.onToggleSkill}
-                />
-            )}
-            {modal === "toolbar-settings" && (
-                <ToolbarSettingsModal
-                    onClose={onClose}
-                    visibility={props.toolbarVisibility}
-                    onToggle={props.onToggleToolbarItem}
-                />
-            )}
+            {modal === "skill-book" && <SkillBookModal onClose={onClose} skills={props.skills} pinnedSkillIds={props.pinnedSkillIds} onToggle={props.onToggleSkill} />}
+            {modal === "toolbar-settings" && <ToolbarSettingsModal onClose={onClose} visibility={props.toolbarVisibility} onToggle={props.onToggleToolbarItem} />}
         </div>
     );
 }
@@ -214,23 +173,11 @@ function AddArtboardModal({ onClose, onConfirm }: { onClose: () => void; onConfi
                 <div className="art-modal-grid-2">
                     <label className="art-field">
                         <span>宽度（像素）</span>
-                        <input
-                            type="number"
-                            min={64}
-                            max={8192}
-                            value={width}
-                            onChange={(e) => setWidth(Number(e.target.value) || 1024)}
-                        />
+                        <input type="number" min={64} max={8192} value={width} onChange={(e) => setWidth(Number(e.target.value) || 1024)} />
                     </label>
                     <label className="art-field">
                         <span>高度（像素）</span>
-                        <input
-                            type="number"
-                            min={64}
-                            max={8192}
-                            value={height}
-                            onChange={(e) => setHeight(Number(e.target.value) || 1024)}
-                        />
+                        <input type="number" min={64} max={8192} value={height} onChange={(e) => setHeight(Number(e.target.value) || 1024)} />
                     </label>
                 </div>
                 <div className="art-preset-chips">
@@ -327,11 +274,7 @@ function WebLinkModal({ onClose, onConfirm, onClipImage }: { onClose: () => void
                     <div className="art-clip-result">
                         {clippedPage.proxyCoverUrl ? <img src={clippedPage.proxyCoverUrl} alt={clippedPage.title || "网页封面"} /> : null}
                         <div className="art-parsed-card">
-                            {clippedPage.favicon ? (
-                                <img className="art-clip-favicon" src={clippedPage.favicon} alt="" />
-                            ) : (
-                                <ExternalLink size={14} />
-                            )}
+                            {clippedPage.favicon ? <img className="art-clip-favicon" src={clippedPage.favicon} alt="" /> : <ExternalLink size={14} />}
                             <div>
                                 <strong>{clippedPage.title || clippedPage.siteName || clippedPage.url}</strong>
                                 <span>{clippedPage.description || "已提取网页参考，可选入当前创作轮次"}</span>
@@ -343,11 +286,7 @@ function WebLinkModal({ onClose, onConfirm, onClipImage }: { onClose: () => void
                                     <div key={img.url} className="art-clip-thumb-card">
                                         <img src={img.proxyUrl || img.url} alt={img.alt || clippedPage.title} loading="lazy" />
                                         <div className="art-row-btns">
-                                            <button
-                                                type="button"
-                                                className="art-tiny-btn"
-                                                onClick={() => onClipImage(img.proxyUrl || img.url, img.alt || clippedPage.title || "网页图片", false)}
-                                            >
+                                            <button type="button" className="art-tiny-btn" onClick={() => onClipImage(img.proxyUrl || img.url, img.alt || clippedPage.title || "网页图片", false)}>
                                                 参考
                                             </button>
                                             <button
@@ -389,17 +328,7 @@ function WebLinkModal({ onClose, onConfirm, onClipImage }: { onClose: () => void
     );
 }
 
-function FontLibraryModal({
-    onClose,
-    fonts,
-    onImportFont,
-    onToggleRemove,
-}: {
-    onClose: () => void;
-    fonts: ArtCustomFont[];
-    onImportFont: (file: File) => Promise<void>;
-    onToggleRemove: (id: string) => void;
-}) {
+function FontLibraryModal({ onClose, fonts, onImportFont, onToggleRemove }: { onClose: () => void; fonts: ArtCustomFont[]; onImportFont: (file: File) => Promise<void>; onToggleRemove: (id: string) => void }) {
     const [showRemoved, setShowRemoved] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const visibleFonts = fonts.filter((f) => (showRemoved ? true : !f.removed));
@@ -523,17 +452,7 @@ function ObjectVersionsModal({
     );
 }
 
-function MockupModal({
-    onClose,
-    pages,
-    activeTitle,
-    onCreate,
-}: {
-    onClose: () => void;
-    pages: DesignPage[];
-    activeTitle: string;
-    onCreate: (dataUrl: string, width: number, height: number) => void;
-}) {
+function MockupModal({ onClose, pages, activeTitle, onCreate }: { onClose: () => void; pages: DesignPage[]; activeTitle: string; onCreate: (dataUrl: string, width: number, height: number) => void }) {
     const [baseIdx, setBaseIdx] = useState(0);
     const [designIdx, setDesignIdx] = useState(0);
     const [maskMode, setMaskMode] = useState("none");
@@ -679,17 +598,7 @@ function MockupModal({
     );
 }
 
-function WebLayoutModal({
-    onClose,
-    targetName,
-    value,
-    onSave,
-}: {
-    onClose: () => void;
-    targetName: string;
-    value: ArtWebLayoutConfig;
-    onSave: (config: ArtWebLayoutConfig) => void;
-}) {
+function WebLayoutModal({ onClose, targetName, value, onSave }: { onClose: () => void; targetName: string; value: ArtWebLayoutConfig; onSave: (config: ArtWebLayoutConfig) => void }) {
     const [draft, setDraft] = useState<ArtWebLayoutConfig>(value);
     return (
         <div className="art-modal art-modal-sm" role="dialog" aria-modal="true" aria-label="网页布局">
@@ -701,21 +610,14 @@ function WebLayoutModal({
                 <p className="art-muted-copy">{targetName}</p>
                 <label className="art-field">
                     <span>布局</span>
-                    <select
-                        value={draft.layoutMode}
-                        onChange={(e) => setDraft({ ...draft, layoutMode: e.target.value as "fixed" | "responsive" })}
-                    >
+                    <select value={draft.layoutMode} onChange={(e) => setDraft({ ...draft, layoutMode: e.target.value as "fixed" | "responsive" })}>
                         <option value="fixed">固定像素</option>
                         <option value="responsive">响应式自适应</option>
                     </select>
                 </label>
                 <label className="art-field">
                     <span>页面标题</span>
-                    <input
-                        value={draft.pageTitle}
-                        onChange={(e) => setDraft({ ...draft, pageTitle: e.target.value })}
-                        placeholder="输入导出网页标题"
-                    />
+                    <input value={draft.pageTitle} onChange={(e) => setDraft({ ...draft, pageTitle: e.target.value })} placeholder="输入导出网页标题" />
                 </label>
                 <label className="art-field">
                     <span>页面语言</span>
@@ -764,11 +666,7 @@ function WebLayoutModal({
                 ))}
             </div>
             <div className="art-modal-footer">
-                <button
-                    type="button"
-                    className="art-btn-ghost"
-                    onClick={() => setDraft({ layoutMode: "fixed", pageTitle: "", pageLang: "zh-CN", links: [] })}
-                >
+                <button type="button" className="art-btn-ghost" onClick={() => setDraft({ layoutMode: "fixed", pageTitle: "", pageLang: "zh-CN", links: [] })}>
                     恢复默认
                 </button>
                 <button type="button" className="art-btn-ghost" onClick={onClose}>
@@ -782,17 +680,7 @@ function WebLayoutModal({
     );
 }
 
-function SpeakerNotesModal({
-    onClose,
-    targetName,
-    value,
-    onSave,
-}: {
-    onClose: () => void;
-    targetName: string;
-    value: string;
-    onSave: (note: string) => void;
-}) {
+function SpeakerNotesModal({ onClose, targetName, value, onSave }: { onClose: () => void; targetName: string; value: string; onSave: (note: string) => void }) {
     const [note, setNote] = useState(value);
     return (
         <div className="art-modal art-modal-sm" role="dialog" aria-modal="true" aria-label="讲者备注">
@@ -804,12 +692,7 @@ function SpeakerNotesModal({
                 <p className="art-muted-copy">{targetName}</p>
                 <label className="art-field">
                     <span>备注内容</span>
-                    <textarea
-                        rows={5}
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        placeholder="输入本页画板的演讲提词或设计说明..."
-                    />
+                    <textarea rows={5} value={note} onChange={(e) => setNote(e.target.value)} placeholder="输入本页画板的演讲提词或设计说明..." />
                 </label>
             </div>
             <div className="art-modal-footer">
@@ -824,15 +707,7 @@ function SpeakerNotesModal({
     );
 }
 
-function Studio3DModal({
-    onClose,
-    onRenderToCanvas,
-    onDelegateAgent,
-}: {
-    onClose: () => void;
-    onRenderToCanvas: (dataUrl: string) => void;
-    onDelegateAgent: (prompt: string) => void;
-}) {
+function Studio3DModal({ onClose, onRenderToCanvas, onDelegateAgent }: { onClose: () => void; onRenderToCanvas: (dataUrl: string) => void; onDelegateAgent: (prompt: string) => void }) {
     const [tab, setTab] = useState<"parametric" | "agent">("parametric");
     const [prompt, setPrompt] = useState("");
     const [sceneName, setSceneName] = useState("影策 Art 3D");
@@ -988,12 +863,7 @@ function Studio3DModal({
             <div className="art-modal-body art-3d-body">
                 <label className="art-field">
                     <span>描述模型</span>
-                    <textarea
-                        rows={2}
-                        value={prompt}
-                        onChange={(e) => setPrompt(e.target.value)}
-                        placeholder="例如：金色香水瓶、红色机器人、蓝色椅子"
-                    />
+                    <textarea rows={2} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例如：金色香水瓶、红色机器人、蓝色椅子" />
                 </label>
                 <div className="art-3d-tabs">
                     <button type="button" className={`art-chip-btn ${tab === "parametric" ? "is-active" : ""}`} onClick={() => setTab("parametric")}>
@@ -1032,11 +902,7 @@ function Studio3DModal({
                             <input value={sceneName} onChange={(e) => setSceneName(e.target.value)} />
                         </label>
                         <div className="art-row-btns">
-                            <select
-                                className="art-select-grow"
-                                value={primitiveToAdd}
-                                onChange={(e) => setPrimitiveToAdd(e.target.value as PrimitiveKind)}
-                            >
+                            <select className="art-select-grow" value={primitiveToAdd} onChange={(e) => setPrimitiveToAdd(e.target.value as PrimitiveKind)}>
                                 <option value="box">立方体</option>
                                 <option value="sphere">球体</option>
                                 <option value="cylinder">圆柱体</option>
@@ -1147,14 +1013,7 @@ function Studio3DModal({
                                     </label>
                                     <label className="art-field-mini">
                                         <span>金属度</span>
-                                        <input
-                                            type="range"
-                                            min={0}
-                                            max={1}
-                                            step={0.05}
-                                            value={activeObj.metalness}
-                                            onChange={(e) => updateObj({ metalness: Number(e.target.value) })}
-                                        />
+                                        <input type="range" min={0} max={1} step={0.05} value={activeObj.metalness} onChange={(e) => updateObj({ metalness: Number(e.target.value) })} />
                                     </label>
                                 </div>
                             </>
@@ -1167,11 +1026,7 @@ function Studio3DModal({
                     关闭
                 </button>
                 {tab === "agent" ? (
-                    <button
-                        type="button"
-                        className="art-btn-primary"
-                        onClick={() => onDelegateAgent(`请以 3D 工作室渲染风格构思并生成「${prompt.trim() || sceneName}」的视觉方案与材质光线指导。`)}
-                    >
+                    <button type="button" className="art-btn-primary" onClick={() => onDelegateAgent(`请以 3D 工作室渲染风格构思并生成「${prompt.trim() || sceneName}」的视觉方案与材质光线指导。`)}>
                         <Sparkles size={14} />
                         发送给小影创作
                     </button>
@@ -1192,17 +1047,7 @@ function Studio3DModal({
     );
 }
 
-function CommentsModal({
-    onClose,
-    comments,
-    onAdd,
-    onDelete,
-}: {
-    onClose: () => void;
-    comments: ArtComment[];
-    onAdd: (text: string) => void;
-    onDelete: (id: string) => void;
-}) {
+function CommentsModal({ onClose, comments, onAdd, onDelete }: { onClose: () => void; comments: ArtComment[]; onAdd: (text: string) => void; onDelete: (id: string) => void }) {
     const [draft, setDraft] = useState("");
     return (
         <div className="art-modal art-modal-sm" role="dialog" aria-modal="true" aria-label="协作评论">
@@ -1265,19 +1110,7 @@ function CommentsModal({
     );
 }
 
-function ShareCloudModal({
-    onClose,
-    activeTitle,
-    documentId,
-    onSyncCloud,
-    onExportWorkspace,
-}: {
-    onClose: () => void;
-    activeTitle: string;
-    documentId?: string;
-    onSyncCloud: () => Promise<void>;
-    onExportWorkspace: () => void;
-}) {
+function ShareCloudModal({ onClose, activeTitle, documentId, onSyncCloud, onExportWorkspace }: { onClose: () => void; activeTitle: string; documentId?: string; onSyncCloud: () => Promise<void>; onExportWorkspace: () => void }) {
     const [copied, setCopied] = useState(false);
     const [syncing, setSyncing] = useState(false);
     const shareUrl = typeof window !== "undefined" ? window.location.href : "";
@@ -1341,15 +1174,7 @@ function ShareCloudModal({
     );
 }
 
-function FontGenModal({
-    onClose,
-    onAddText,
-    onGenerateAI,
-}: {
-    onClose: () => void;
-    onAddText: (text: string, family: string, color: string, size: number) => void;
-    onGenerateAI: (prompt: string) => void;
-}) {
+function FontGenModal({ onClose, onAddText, onGenerateAI }: { onClose: () => void; onAddText: (text: string, family: string, color: string, size: number) => void; onGenerateAI: (prompt: string) => void }) {
     const [text, setText] = useState("影策创意");
     const [styleDesc, setStyleDesc] = useState("液态金属质感、高光立体艺术字、纯黑背景");
     const [color, setColor] = useState("#f8fafc");
@@ -1390,20 +1215,10 @@ function FontGenModal({
                 <button type="button" className="art-btn-ghost" onClick={onClose}>
                     取消
                 </button>
-                <button
-                    type="button"
-                    className="art-btn-secondary"
-                    disabled={!text.trim()}
-                    onClick={() => onAddText(text.trim(), "'Source Han Serif SC', serif", color, size)}
-                >
+                <button type="button" className="art-btn-secondary" disabled={!text.trim()} onClick={() => onAddText(text.trim(), "'Source Han Serif SC', serif", color, size)}>
                     插入可编辑文字
                 </button>
-                <button
-                    type="button"
-                    className="art-btn-primary"
-                    disabled={!text.trim()}
-                    onClick={() => onGenerateAI(`艺术字体海报设计，主体文字为“${text.trim()}”，风格要求：${styleDesc}`)}
-                >
+                <button type="button" className="art-btn-primary" disabled={!text.trim()} onClick={() => onGenerateAI(`艺术字体海报设计，主体文字为“${text.trim()}”，风格要求：${styleDesc}`)}>
                     <Sparkles size={14} />
                     AI 生成艺术字
                 </button>
@@ -1428,12 +1243,7 @@ function VoicePodcastModal({ onClose, onOpenAudioStudio }: { onClose: () => void
             <div className="art-modal-body">
                 <label className="art-field">
                     <span>口播或旁白脚本</span>
-                    <textarea
-                        rows={4}
-                        value={script}
-                        onChange={(e) => setScript(e.target.value)}
-                        placeholder="输入用于视频或演示画板的旁白脚本，将直接带入影策音频工坊..."
-                    />
+                    <textarea rows={4} value={script} onChange={(e) => setScript(e.target.value)} placeholder="输入用于视频或演示画板的旁白脚本，将直接带入影策音频工坊..." />
                 </label>
             </div>
             <div className="art-modal-footer">
@@ -1448,17 +1258,7 @@ function VoicePodcastModal({ onClose, onOpenAudioStudio }: { onClose: () => void
     );
 }
 
-function SkillBookModal({
-    onClose,
-    skills,
-    pinnedSkillIds,
-    onToggle,
-}: {
-    onClose: () => void;
-    skills: AddedSkillReference[];
-    pinnedSkillIds: string[];
-    onToggle: (skillId: string) => void;
-}) {
+function SkillBookModal({ onClose, skills, pinnedSkillIds, onToggle }: { onClose: () => void; skills: AddedSkillReference[]; pinnedSkillIds: string[]; onToggle: (skillId: string) => void }) {
     return (
         <div className="art-modal art-modal-md" role="dialog" aria-modal="true" aria-label="Skill Book">
             <div className="art-modal-header">
@@ -1476,12 +1276,7 @@ function SkillBookModal({
                         {skills.map((skill) => {
                             const active = pinnedSkillIds.includes(skill.skillId);
                             return (
-                                <button
-                                    key={skill.skillId}
-                                    type="button"
-                                    className={`art-skill-card ${active ? "is-active" : ""}`}
-                                    onClick={() => onToggle(skill.skillId)}
-                                >
+                                <button key={skill.skillId} type="button" className={`art-skill-card ${active ? "is-active" : ""}`} onClick={() => onToggle(skill.skillId)}>
                                     <div className="art-row-between">
                                         <strong>{skill.skillName}</strong>
                                         {active ? <Check size={14} /> : <Plus size={14} />}
@@ -1504,15 +1299,7 @@ function SkillBookModal({
     );
 }
 
-function ToolbarSettingsModal({
-    onClose,
-    visibility,
-    onToggle,
-}: {
-    onClose: () => void;
-    visibility: Record<string, boolean>;
-    onToggle: (key: string) => void;
-}) {
+function ToolbarSettingsModal({ onClose, visibility, onToggle }: { onClose: () => void; visibility: Record<string, boolean>; onToggle: (key: string) => void }) {
     const items = [
         { key: "references", label: "参考" },
         { key: "assets", label: "我的素材" },
@@ -1537,11 +1324,7 @@ function ToolbarSettingsModal({
                     {items.map((item) => (
                         <label key={item.key} className="art-checkbox-row art-list-row">
                             <span>{item.label}</span>
-                            <input
-                                type="checkbox"
-                                checked={visibility[item.key] !== false}
-                                onChange={() => onToggle(item.key)}
-                            />
+                            <input type="checkbox" checked={visibility[item.key] !== false} onChange={() => onToggle(item.key)} />
                         </label>
                     ))}
                 </div>
@@ -1605,12 +1388,7 @@ export function LocalProjectsSlideOver({
                                         <small>{project.pageCount} 个画板</small>
                                     </div>
                                 </button>
-                                <button
-                                    type="button"
-                                    className="art-icon-close"
-                                    aria-label="删除工程"
-                                    onClick={() => onDeleteProject(project)}
-                                >
+                                <button type="button" className="art-icon-close" aria-label="删除工程" onClick={() => onDeleteProject(project)}>
                                     <Trash2 size={14} />
                                 </button>
                             </div>

@@ -2,6 +2,7 @@ import { translate } from "@/i18n";
 import { createClientId } from "@/lib/client-id";
 import { generationErrorCode, generationErrorMessage } from "@/lib/generation-error";
 import { isGenerationTaskSubmissionUncertain } from "@/lib/generation-task-display";
+import { creationMessageMayHaveExternalVideoResult } from "@/lib/creation-message-recovery";
 import type { BackendGenerationResult } from "@/services/api/generation-task";
 import type { GenerationTask } from "@/services/api/task-center";
 import { ApiError } from "@/services/api/request";
@@ -48,14 +49,30 @@ export function creationShotRail(messages: CreationMessage[]): CreationShotRailE
 }
 
 export function creationVideoShotOrdinal(shots: CreationShotRailEntry[], item: CreationMessage): number {
-    const own = shots.find((entry) => item.role === "user" ? entry.user.id === item.id : entry.result?.id === item.id);
+    const own = shots.find((entry) => (item.role === "user" ? entry.user.id === item.id : entry.result?.id === item.id));
     return own?.ordinal || 0;
 }
 
-export function completedCreationGenerationTask(runtime: CreationRuntime, input: { taskId: string; task?: GenerationTask; mode: "image" | "video"; prompt: string; result: BackendGenerationResult; conversationId: string; messageId: string; batchIndex?: number; batchCount?: number }): GenerationTask {
+export function completedCreationGenerationTask(
+    runtime: CreationRuntime,
+    input: { taskId: string; task?: GenerationTask; mode: "image" | "video"; prompt: string; result: BackendGenerationResult; conversationId: string; messageId: string; batchIndex?: number; batchCount?: number },
+): GenerationTask {
     const now = new Date().toISOString();
     const task = input.task ?? { id: input.taskId, type: input.mode, status: "succeeded" as const, prompt: input.prompt, attempts: 1, createdAt: now, updatedAt: now };
-    return runtime.projectGenerationTaskResult({ ...task, status: "succeeded", prompt: input.prompt, clientContext: { conversationId: input.conversationId, messageId: input.messageId, ...(typeof input.batchIndex === "number" ? { batchIndex: input.batchIndex } : {}), ...(typeof input.batchCount === "number" ? { batchCount: input.batchCount } : {}) } }, input.result);
+    return runtime.projectGenerationTaskResult(
+        {
+            ...task,
+            status: "succeeded",
+            prompt: input.prompt,
+            clientContext: {
+                conversationId: input.conversationId,
+                messageId: input.messageId,
+                ...(typeof input.batchIndex === "number" ? { batchIndex: input.batchIndex } : {}),
+                ...(typeof input.batchCount === "number" ? { batchCount: input.batchCount } : {}),
+            },
+        },
+        input.result,
+    );
 }
 
 export function isVideoAttachment(attachment: CreationAttachment): attachment is CreationAttachment & { url: string } {
@@ -97,18 +114,22 @@ export function attachCreationTaskContexts(tasks: GenerationTask[], conversation
 }
 
 export async function materializeCreationTaskResults(runtime: CreationRuntime, tasks: GenerationTask[], signal?: AbortSignal): Promise<PersistedCreationTask[]> {
-    return Promise.all(tasks.map(async (task): Promise<PersistedCreationTask> => {
-        // 文本正文保存在 resultJson，不进入媒体资源化链路。
-        if (task.status !== "succeeded" || !task.clientContext || task.type === "canvas_text") return task;
-        try {
-            const materialized = await runtime.runGenerationConsumer(signal, (managedSignal: AbortSignal) => runtime.materializeGenerationTaskAssets(task, managedSignal));
-            const creationResultUrls = runtime.generationTaskMaterializedUrls(materialized);
-            const creationResultStorageKeys = runtime.generationTaskMaterializedStorageKeys(materialized);
-            return creationResultUrls.length || creationResultStorageKeys.length ? { ...materialized, ...(creationResultUrls.length ? { creationResultUrls } : {}), ...(creationResultStorageKeys.length ? { creationResultStorageKeys } : {}) } : materialized;
-        } catch (error) {
-            return { ...task, creationError: error instanceof Error ? error.message : translate("create.conversation.materializeFailed") };
-        }
-    }));
+    return Promise.all(
+        tasks.map(async (task): Promise<PersistedCreationTask> => {
+            // 文本正文保存在 resultJson，不进入媒体资源化链路。
+            if (task.status !== "succeeded" || !task.clientContext || task.type === "canvas_text") return task;
+            try {
+                const materialized = await runtime.runGenerationConsumer(signal, (managedSignal: AbortSignal) => runtime.materializeGenerationTaskAssets(task, managedSignal));
+                const creationResultUrls = runtime.generationTaskMaterializedUrls(materialized);
+                const creationResultStorageKeys = runtime.generationTaskMaterializedStorageKeys(materialized);
+                return creationResultUrls.length || creationResultStorageKeys.length
+                    ? { ...materialized, ...(creationResultUrls.length ? { creationResultUrls } : {}), ...(creationResultStorageKeys.length ? { creationResultStorageKeys } : {}) }
+                    : materialized;
+            } catch (error) {
+                return { ...task, creationError: error instanceof Error ? error.message : translate("create.conversation.materializeFailed") };
+            }
+        }),
+    );
 }
 
 export function mergeCreationTaskObservations(observed: Map<string, PersistedCreationTask>, tasks: PersistedCreationTask[], pendingTaskIds: readonly string[]) {
@@ -230,8 +251,8 @@ export async function refreshCreationMessageTasks(runtime: CreationRuntime, conv
 }
 
 /** 失败但后端没有确认任务失败（含旧版本未分类的失败）：作品可能已生成，应提供“重新获取结果”。 */
-export function creationMessageNeedsResultSync(message: Pick<CreationMessage, "status" | "errorKind" | "taskIds">) {
-    return message.status === "error" && message.errorKind !== "task" && Boolean(message.taskIds?.length);
+export function creationMessageNeedsResultSync(message: Pick<CreationMessage, "status" | "errorKind" | "taskIds"> & Partial<Pick<CreationMessage, "mode" | "error">>) {
+    return message.status === "error" && Boolean(message.taskIds?.length) && (message.errorKind !== "task" || creationMessageMayHaveExternalVideoResult(message));
 }
 
 // 仍需用任务终态来收敛的媒体消息：生成中，或失败但后端没有确认失败。
@@ -329,7 +350,7 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
                     changed = true;
                     return { ...message, syncInterrupted: undefined };
                 }
-                completedAt = matches.reduce((latest, task) => conversationTimestamp(task.updatedAt) > conversationTimestamp(latest) ? task.updatedAt : latest, completedAt);
+                completedAt = matches.reduce((latest, task) => (conversationTimestamp(task.updatedAt) > conversationTimestamp(latest) ? task.updatedAt : latest), completedAt);
                 conversationChanged = true;
                 changed = true;
                 return { ...message, ...recovery, syncInterrupted: undefined };

@@ -1233,7 +1233,8 @@ describe("真实电商页面生命周期", () => {
         config = adminModelConfig();
         spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, capability) => (capability === "text" ? choices : ["test::image"]));
         spyOn(http, "get").mockImplementation((async (path: string) => {
-            if (path === "/ecommerce/agent-setting") return { logicalModelId: "", channelModelId: "planner-admin-id", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision-admin-id", channelId: "test", modelKey: "admin-vision" } };
+            if (path === "/ecommerce/agent-setting")
+                return { logicalModelId: "", channelModelId: "planner-admin-id", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision-admin-id", channelId: "test", modelKey: "admin-vision" } };
             if (path.startsWith("/ecommerce/projects")) return { projects: [] };
             throw new Error(`unexpected GET ${path}`);
         }) as typeof http.get);
@@ -1269,7 +1270,8 @@ describe("真实电商页面生命周期", () => {
         config = adminModelConfig();
         spyOn(configStore, "selectableModelsByCapability").mockImplementation((_, capability) => (capability === "text" ? choices : ["test::image"]));
         spyOn(http, "get").mockImplementation((async (path: string) => {
-            if (path === "/ecommerce/agent-setting") return { logicalModelId: "", channelModelId: "planner-admin-id", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision-admin-id", channelId: "test", modelKey: "admin-vision" } };
+            if (path === "/ecommerce/agent-setting")
+                return { logicalModelId: "", channelModelId: "planner-admin-id", channelId: "test", modelKey: "admin-planner", vision: { channelModelId: "vision-admin-id", channelId: "test", modelKey: "admin-vision" } };
             if (path.startsWith("/ecommerce/projects")) return { projects: [] };
             throw new Error(`unexpected GET ${path}`);
         }) as typeof http.get);

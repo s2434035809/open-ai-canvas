@@ -479,17 +479,7 @@ export default function ColorStudio({ projectId }: { projectId?: string }) {
                         </div>
                     )}
                     {media ? (
-                        <ColorStage
-                            key={media.url}
-                            source={media.element}
-                            crop={state.params.crop}
-                            cube={cube}
-                            mode={previewMode}
-                            zoom={previewZoom}
-                            hideToolbar
-                            onFailure={setMediaError}
-                            onBackend={setBackend}
-                        />
+                        <ColorStage key={media.url} source={media.element} crop={state.params.crop} cube={cube} mode={previewMode} zoom={previewZoom} hideToolbar onFailure={setMediaError} onBackend={setBackend} />
                     ) : (
                         <div className="design-color-empty" role="status">
                             <div className="design-color-empty-icon">
@@ -620,15 +610,7 @@ export default function ColorStudio({ projectId }: { projectId?: string }) {
                                     <span>{item.title}</span>
                                     <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString()}</time>
                                 </Link>
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    danger
-                                    icon={<Trash2 size={13} />}
-                                    aria-label={`删除调色工程 ${item.title}`}
-                                    disabled={deletingRow}
-                                    onClick={() => setDeleteRowTarget(item)}
-                                />
+                                <Button size="small" type="text" danger icon={<Trash2 size={13} />} aria-label={`删除调色工程 ${item.title}`} disabled={deletingRow} onClick={() => setDeleteRowTarget(item)} />
                             </div>
                         ))}
                     </div>

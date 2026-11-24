@@ -37,7 +37,15 @@ func (s *Service) createDirectTaskAttempt(task *model.Task) (*model.RouteAttempt
 	}
 	attempt := &model.RouteAttempt{ID: id, TaskID: task.ID, RouteRun: task.RouteRun, AttemptNumber: len(attempts) + 1, ChannelModelID: task.ChannelModelID, Status: "selected", DispatchState: "not_sent", StartedAt: time.Now()}
 	attempt.RouteID = task.RouteID
-	if task.InputJSON != "" {
+	attempt.ProtocolBindingJSON = task.ProtocolBindingJSON
+	if task.ProtocolBindingJSON != "" {
+		binding, err := decodeTaskProtocolBinding(task.ProtocolBindingJSON)
+		if err != nil {
+			return nil, err
+		}
+		attempt.ChannelID, attempt.ChannelModelID = binding.ChannelID, binding.ChannelModelID
+	}
+	if (attempt.ChannelID == "" || attempt.ChannelModelID == "") && task.InputJSON != "" {
 		raw, err := s.decryptTaskInputJSON(task.InputJSON)
 		if err != nil {
 			return nil, err
@@ -47,7 +55,9 @@ func (s *Service) createDirectTaskAttempt(task *model.Task) (*model.RouteAttempt
 			return nil, err
 		}
 		config, _ := input["config"].(map[string]any)
-		attempt.ChannelID = stringValue(config["channelId"])
+		if attempt.ChannelID == "" {
+			attempt.ChannelID = stringValue(config["channelId"])
+		}
 		if attempt.ChannelModelID == "" && attempt.ChannelID != "" {
 			selected, err := s.repo.ChannelModelByKeyIncludingDisabled(attempt.ChannelID, firstNonEmpty(stringValue(config["channelModelKey"]), stringValue(config["model"])))
 			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {

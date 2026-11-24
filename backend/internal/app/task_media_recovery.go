@@ -275,7 +275,7 @@ func (s *Service) resolveTaskMediaConfig(task *model.Task) (providerConfig, erro
 		}
 	}
 	if mediaDownloadConfigPresent(input.Config) {
-		resolved, err := s.resolveProviderConfig(input.Config)
+		resolved, err := s.resolveProviderConfig(input.Config, task)
 		if err != nil {
 			return providerConfig{}, err
 		}
@@ -283,7 +283,7 @@ func (s *Service) resolveTaskMediaConfig(task *model.Task) (providerConfig, erro
 	}
 	if task.MediaRecoveryJSON != "" {
 		if checkpoint, err := s.decodeMediaCheckpoint(task); err == nil {
-			if config := s.checkpointMediaConfig(checkpoint); mediaDownloadConfigPresent(config) {
+			if config := s.checkpointMediaConfig(checkpoint, task); mediaDownloadConfigPresent(config) {
 				return config, nil
 			}
 		}
@@ -297,7 +297,7 @@ func (s *Service) resolveTaskMediaConfig(task *model.Task) (providerConfig, erro
 		return providerConfig{}, nil
 	}
 	config := providerConfig{ChannelID: call.ChannelID, Model: firstNonEmpty(call.Model, task.Model), APIFormat: call.APIFormat}
-	resolved, err := s.resolveProviderConfig(config)
+	resolved, err := s.resolveProviderConfig(config, task)
 	if err != nil {
 		return providerConfig{}, err
 	}
@@ -306,7 +306,7 @@ func (s *Service) resolveTaskMediaConfig(task *model.Task) (providerConfig, erro
 
 // checkpointMediaConfig 优先用渠道当前配置刷新凭据；渠道已停用时退回加密快照，
 // 已生成的作品仍应能完成保存。
-func (s *Service) checkpointMediaConfig(checkpoint *mediaCheckpoint) providerConfig {
+func (s *Service) checkpointMediaConfig(checkpoint *mediaCheckpoint, tasks ...*model.Task) providerConfig {
 	if checkpoint == nil || checkpoint.ProviderConfig == nil {
 		return providerConfig{}
 	}
@@ -314,7 +314,11 @@ func (s *Service) checkpointMediaConfig(checkpoint *mediaCheckpoint) providerCon
 	if !mediaDownloadConfigPresent(snapshot) {
 		return providerConfig{}
 	}
-	if resolved, err := s.resolveProviderConfig(snapshot); err == nil {
+	var task *model.Task
+	if len(tasks) > 0 {
+		task = tasks[0]
+	}
+	if resolved, err := s.resolveProviderConfig(snapshot, task); err == nil {
 		return resolved
 	}
 	return snapshot
@@ -368,7 +372,7 @@ func (s *Service) materializeTaskMedia(ctx context.Context, task *model.Task, co
 					return nil, &mediaRecoveryError{stage: "download", cause: errors.New("暂存结果已过期且上游没有可重新下载的地址")}
 				}
 				if mediaDownloadConfigPresent(config) {
-					resolved, resolveErr := s.resolveProviderConfig(config)
+					resolved, resolveErr := s.resolveProviderConfig(config, task)
 					if resolveErr != nil {
 						// 渠道已停用或改配置时，继续使用检查点中生成时的加密快照。
 						_ = s.log(task.UserID, task.ID, "warn", "渠道配置已变化，使用生成时的下载配置保存作品", "")

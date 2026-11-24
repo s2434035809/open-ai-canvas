@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 const page = readFileSync(resolve(import.meta.dir, "../src/pages/create/index.tsx"), "utf8").replace(/\s+/g, " ");
 const workspace = readFileSync(resolve(import.meta.dir, "../src/pages/create/creation-workspace.tsx"), "utf8").replace(/\s+/g, " ");
-const styles = readFileSync(resolve(import.meta.dir, "../src/pages/create/creation-product.css"), "utf8");
+const styles = readFileSync(resolve(import.meta.dir, "../src/pages/create/creation-product.css"), "utf8").replace(/\s+/g, " ");
 
 test("首页复用原模型选择器，Agent 主栏是对话模型，图片视频模型进入偏好", () => {
     expect(workspace).toContain("<ModelPicker config={props.config}");

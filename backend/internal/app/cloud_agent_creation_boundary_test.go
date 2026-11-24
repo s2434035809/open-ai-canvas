@@ -16,7 +16,7 @@ func TestCreationPolicyHasMemoryWithoutCanvasWorkflow(t *testing.T) {
 	req.MemoryMode = model.AgentMemoryDocumentModeAuto
 	req.MediaSettings = &CloudAgentCreationMedia{Image: &CloudAgentCreationMediaChoice{ParameterMode: "auto"}}
 	profile := cloudAgentProfileSnapshot{Revision: agentProfileRevision(nil), Hash: agentProfileHash("")}
-	system, policy, err := compileCloudAgentPolicies(req, defaultCanvasAppearance().AgentName, nil, "", profile)
+	system, policy, err := compileCloudAgentPolicies(req, defaultCanvasAppearance().AgentName, "", profile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestCreationPolicyHasMemoryWithoutCanvasWorkflow(t *testing.T) {
 			t.Errorf("creation missing memory contract %q", required)
 		}
 	}
-	canvasSystem, canvasPolicy, err := compileCloudAgentPolicies(agentTestRequest(), defaultCanvasAppearance().AgentName, nil, "", profile)
+	canvasSystem, canvasPolicy, err := compileCloudAgentPolicies(agentTestRequest(), defaultCanvasAppearance().AgentName, "", profile)
 	if err != nil || canvasPolicy.SystemPolicyID != "cloud-agent-system" || !strings.Contains(canvasSystem, "先调用 `canvas_get_state`") {
 		t.Fatalf("canvas contract changed: %v", err)
 	}

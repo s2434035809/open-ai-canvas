@@ -21,7 +21,7 @@ func TestAgentRouteReplacementCannotExpandApprovedCharge(t *testing.T) {
 	}
 	replacement := order
 	replacement.AmountMicrocredits = 101
-	if err := repo.SwitchTaskLogicalRoute(task.ID, "original", "expensive", "{}", order.ID, "channel", "model", &replacement, model.BillingCostSnapshot{}); !errors.Is(err, ErrBillingChargeLimit) {
+	if err := repo.SwitchTaskLogicalRoute(task.ID, "original", "expensive", "{}", order.ID, "channel", "model", &replacement, model.BillingCostSnapshot{}, ""); !errors.Is(err, ErrBillingChargeLimit) {
 		t.Fatalf("expensive fallback accepted: %v", err)
 	}
 	stored, err := repo.Task(task.ID)
@@ -36,7 +36,7 @@ func TestAgentRouteReplacementCannotExpandApprovedCharge(t *testing.T) {
 		t.Fatalf("credits changed: %+v", account)
 	}
 	replacement.AmountMicrocredits = 90
-	if err := repo.SwitchTaskLogicalRoute(task.ID, "original", "cheaper", "{}", order.ID, "channel", "model", &replacement, model.BillingCostSnapshot{}); err != nil {
+	if err := repo.SwitchTaskLogicalRoute(task.ID, "original", "cheaper", "{}", order.ID, "channel", "model", &replacement, model.BillingCostSnapshot{}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.SettleBillingOrder(order.ID, "provider"); err != nil {
@@ -92,7 +92,7 @@ func TestDirectModelReplacementUpdatesIdentityAtomicallyWithinAuthorization(t *t
 		}
 		replacement := order
 		replacement.AmountMicrocredits = 101
-		err := repo.SwitchTaskLogicalRoute(task.ID, "original", "backup", "{}", order.ID, "backup-channel", "backup-model-id", &replacement, model.BillingCostSnapshot{}, "backup-model")
+		err := repo.SwitchTaskLogicalRoute(task.ID, "original", "backup", "{}", order.ID, "backup-channel", "backup-model-id", &replacement, model.BillingCostSnapshot{}, "", "backup-model")
 		if logical && !errors.Is(err, ErrTaskStateConflict) || !logical && !errors.Is(err, ErrBillingChargeLimit) {
 			t.Fatalf("unsafe replacement allowed: logical=%v err=%v", logical, err)
 		}
@@ -105,7 +105,7 @@ func TestDirectModelReplacementUpdatesIdentityAtomicallyWithinAuthorization(t *t
 			continue
 		}
 		replacement.AmountMicrocredits = 90
-		if err := repo.SwitchTaskLogicalRoute(task.ID, "original", "backup", "{}", order.ID, "backup-channel", "backup-model-id", &replacement, model.BillingCostSnapshot{}, "backup-model"); err != nil {
+		if err := repo.SwitchTaskLogicalRoute(task.ID, "original", "backup", "{}", order.ID, "backup-channel", "backup-model-id", &replacement, model.BillingCostSnapshot{}, "", "backup-model"); err != nil {
 			t.Fatal(err)
 		}
 		stored, _ = repo.Task(task.ID)

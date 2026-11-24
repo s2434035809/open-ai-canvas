@@ -56,9 +56,7 @@ type HandoffState = {
 export const useDesignHandoffStore = create<HandoffState>((set, get) => ({
     pending: {},
     send: ((targetOrInput: DesignHandoffTarget | Omit<DesignHandoffBatch, "createdAt">, items?: DesignHandoffItem[], source?: DesignSubModule) => {
-        const input = typeof targetOrInput === "string"
-            ? { target: targetOrInput, items: items || [], source: source || "art" }
-            : targetOrInput;
+        const input = typeof targetOrInput === "string" ? { target: targetOrInput, items: items || [], source: source || "art" } : targetOrInput;
         if (!input.items.length) return;
         const batch: DesignHandoffBatch = { ...input, items: [...input.items], createdAt: Date.now() };
         set((state) => ({ pending: { ...state.pending, [input.target]: [...(state.pending[input.target] || []), batch] } }));
@@ -73,6 +71,5 @@ export const useDesignHandoffStore = create<HandoffState>((set, get) => ({
         });
         return batches.flatMap((batch) => batch.items);
     },
-    clear: (target) => set((state) => target ? ({ pending: { ...state.pending, [target]: [] } }) : ({ pending: {} })),
+    clear: (target) => set((state) => (target ? { pending: { ...state.pending, [target]: [] } } : { pending: {} })),
 }));
-

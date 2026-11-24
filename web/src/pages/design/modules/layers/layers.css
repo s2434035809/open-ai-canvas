@@ -60,7 +60,9 @@
     color: #d4d4d8;
     font-size: 13px;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 .design-layers-new-btn:hover:not(:disabled) {
     background: #1b1b20;
@@ -132,7 +134,10 @@
     color: var(--user-ink-soft);
     cursor: pointer;
     opacity: 0;
-    transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+    transition:
+        opacity 0.15s ease,
+        background 0.15s ease,
+        color 0.15s ease;
 }
 .design-layers-history-row:hover .design-layers-history-delete,
 .design-layers-history-delete:focus-visible {
@@ -221,7 +226,10 @@
     color: #8b8b96;
     font-size: 12.5px;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease,
+        border-color 120ms ease;
 }
 .design-layers-mode-pills button:hover:not(:disabled) {
     background: #1c1c22;
@@ -411,7 +419,9 @@
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: background 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease;
 }
 .design-layers-add-btn:hover:not(:disabled) {
     background: #272730;
@@ -429,7 +439,9 @@
     color: #d4d4d8;
     font-size: 12.5px;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 .design-layers-dock-pill:hover:not(:disabled) {
     background: #1e1e25;

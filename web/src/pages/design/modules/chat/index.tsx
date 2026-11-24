@@ -1214,7 +1214,9 @@ export function ChatModuleScreen() {
                 footer={
                     <>
                         <Button onClick={() => setRenameTarget(null)}>取消</Button>
-                        <Button type="primary" disabled={!renameDraft.trim()} onClick={confirmRenameSession}>保存</Button>
+                        <Button type="primary" disabled={!renameDraft.trim()} onClick={confirmRenameSession}>
+                            保存
+                        </Button>
                     </>
                 }
             >
@@ -1226,8 +1228,12 @@ export function ChatModuleScreen() {
                 onCancel={() => !deletingSession && setDeleteTarget(null)}
                 footer={
                     <>
-                        <Button disabled={deletingSession} onClick={() => setDeleteTarget(null)}>取消</Button>
-                        <Button danger type="primary" loading={deletingSession} onClick={() => void confirmDeleteSession()}>删除</Button>
+                        <Button disabled={deletingSession} onClick={() => setDeleteTarget(null)}>
+                            取消
+                        </Button>
+                        <Button danger type="primary" loading={deletingSession} onClick={() => void confirmDeleteSession()}>
+                            删除
+                        </Button>
                     </>
                 }
             >

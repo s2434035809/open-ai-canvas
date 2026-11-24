@@ -41,7 +41,7 @@ func readV185MigrationLedger(t *testing.T, db *gorm.DB) []schemaMigration {
 func requireV185SchemaReady(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	status, err := ReadSchemaStatus(db)
-	if err != nil || !status.Ready || status.Current != 107 || status.Expected != 107 || status.YingceCurrent != 4 || status.YingceExpected != 4 {
+	if err != nil || !status.Ready || status.Current != CurrentSchemaVersion || status.Expected != CurrentSchemaVersion || status.YingceCurrent != 4 || status.YingceExpected != 4 {
 		t.Fatalf("merged schema not ready: %+v err=%v", status, err)
 	}
 	if err := RequireSchemaVersion(db); err != nil {
@@ -112,7 +112,7 @@ func TestV185UpgradePreservesDeployedDev91LedgerAndData(t *testing.T) {
 		}
 	}
 	after := readV185MigrationLedger(t, db)
-	if len(after) != 107 || !reflect.DeepEqual(before, after[:len(before)]) {
+	if len(after) != int(CurrentSchemaVersion) || !reflect.DeepEqual(before, after[:len(before)]) {
 		t.Fatal("upgrade changed deployed dev migration identities or timestamps")
 	}
 	for _, entity := range newTables {

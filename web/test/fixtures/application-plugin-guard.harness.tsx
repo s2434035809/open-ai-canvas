@@ -23,7 +23,14 @@ mock.module("react-router", () => ({ Link: ({ children, to }: { children: React.
 mock.module("../../src/components/layout/workspace-page", () => ({ WorkspacePage: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 mock.module("../../src/components/layout/workspace-state", () => ({
     WorkspaceLoadingState: ({ label }: { label: string }) => <p role="status">{label}</p>,
-    WorkspaceState: ({ title, description, action, secondaryAction }: { title: string; description: string; action: React.ReactNode; secondaryAction: React.ReactNode }) => <section><h1>{title}</h1><p>{description}</p>{action}{secondaryAction}</section>,
+    WorkspaceState: ({ title, description, action, secondaryAction }: { title: string; description: string; action: React.ReactNode; secondaryAction: React.ReactNode }) => (
+        <section>
+            <h1>{title}</h1>
+            <p>{description}</p>
+            {action}
+            {secondaryAction}
+        </section>
+    ),
 }));
 const { RequireApplicationPlugin, useApplicationPluginAdmission } = await import("../../src/components/plugins/require-application-plugin");
 let host: HTMLDivElement;
@@ -42,7 +49,13 @@ beforeEach(async () => {
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root.render(<RequireApplicationPlugin pluginId={DESIGN_STUDIO_PLUGIN_ID}><Child /></RequireApplicationPlugin>));
+    await act(async () =>
+        root.render(
+            <RequireApplicationPlugin pluginId={DESIGN_STUDIO_PLUGIN_ID}>
+                <Child />
+            </RequireApplicationPlugin>,
+        ),
+    );
 });
 afterEach(async () => {
     await act(async () => root.unmount());
@@ -52,7 +65,11 @@ test("停用和网络失败都拒绝显示工作台，支持重试", async () =>
     await act(async () => requests[0]!.resolve(allowed(false, "插件已停用")));
     expect(host.textContent).toContain("插件已停用");
     expect(host.textContent).not.toContain("工作台内容");
-    await act(async () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "重新检查")!.click());
+    await act(async () =>
+        Array.from(host.querySelectorAll("button"))
+            .find((button) => button.textContent === "重新检查")!
+            .click(),
+    );
     await act(async () => requests[1]!.reject(new Error("offline")));
     expect(host.textContent).toContain("无法确认插件启用状态");
     expect(host.textContent).not.toContain("工作台内容");
@@ -77,7 +94,10 @@ test("窗口聚焦复查时忽略较早请求的结果", async () => {
 test("页面获准后每次提交仍请求最新启停状态", async () => {
     await act(async () => requests[0]!.resolve(allowed(true)));
     expect(host.textContent).toContain("工作台内容");
-    const rejected = admission().then(() => null, (error: unknown) => error);
+    const rejected = admission().then(
+        () => null,
+        (error: unknown) => error,
+    );
     requests[1]!.resolve(allowed(false, "提交前停用"));
     const error = await rejected;
     expect(error).toBeInstanceOf(Error);

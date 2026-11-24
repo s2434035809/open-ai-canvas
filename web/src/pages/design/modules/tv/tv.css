@@ -85,7 +85,9 @@
     border-radius: 8px;
     font-size: 13px;
     text-decoration: none;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 
 .tv-nav-badge {
@@ -224,7 +226,9 @@
     background: transparent;
     color: #a1a1aa;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 
 .tv-header-icon-btn:hover:not(:disabled) {
@@ -1174,7 +1178,9 @@ details.tv-ai-proposal {
     background: #141418;
     font-size: 12.5px;
     cursor: pointer;
-    transition: background 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease;
 }
 
 .tv-preset-scenes > button:hover {
@@ -1574,7 +1580,8 @@ details.tv-ai-proposal {
     position: absolute;
     top: 0;
     bottom: 0;
-    border-left: 2px solid #3b82f6;
+    width: 2px;
+    background-color: #3b82f6;
     pointer-events: none;
 }
 
@@ -1675,7 +1682,9 @@ details.tv-ai-proposal {
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 120ms ease, opacity 120ms ease;
+    transition:
+        background 120ms ease,
+        opacity 120ms ease;
 }
 
 .tv-agent-submit-btn:hover:not(:disabled) {

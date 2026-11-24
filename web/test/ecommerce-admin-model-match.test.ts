@@ -9,7 +9,16 @@ const config = {
             scope: "system",
             models: ["trae-cn/deepseek-v4.1-flash", "other-text"],
             modelCosts: [
-                { model: "trae-cn/deepseek-v4.1-flash", capability: "text", billingMode: "fixed_request", unitPriceMicrocredits: 0, channelModelId: "MODEL_000544", channelId: "CHANNEL_000031", modelKey: "trae-cn/deepseek-v4.1-flash", logicalModelId: "LOGICAL_000544" },
+                {
+                    model: "trae-cn/deepseek-v4.1-flash",
+                    capability: "text",
+                    billingMode: "fixed_request",
+                    unitPriceMicrocredits: 0,
+                    channelModelId: "MODEL_000544",
+                    channelId: "CHANNEL_000031",
+                    modelKey: "trae-cn/deepseek-v4.1-flash",
+                    logicalModelId: "LOGICAL_000544",
+                },
                 { model: "other-text", capability: "text", billingMode: "fixed_request", unitPriceMicrocredits: 0, channelModelId: "MODEL_000545", channelId: "CHANNEL_000031", modelKey: "other-text", logicalModelId: "LOGICAL_000545" },
             ],
         }),

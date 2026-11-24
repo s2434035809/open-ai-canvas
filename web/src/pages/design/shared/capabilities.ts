@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { decodeChannelModel, modelDisplayName, modelOptionName, resolveModelChannel, selectableModelsByCapability, useEffectiveConfig, type AiConfig, type ModelCapability } from "@/stores/use-config-store";
 import { RUNNINGHUB_PLUGIN_ID } from "@/lib/plugins/builtin/workflows";
 import { usePluginStore } from "@/stores/use-plugin-store";
-import { listVideoEnhanceModels } from "@/lib/canvas/canvas-video-enhance";
+import { listVideoProcessingModels } from "@/lib/canvas/canvas-video-processing";
 import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
 
 export type DesignSubModule = "art" | "chat" | "audio" | "ecommerce" | "enhance" | "tv" | "suite" | "layers";
@@ -97,7 +97,7 @@ export function pickDefaultDesignModel(config: AiConfig, models: string[], prefe
 
 /** Processing models are intentionally excluded from the ordinary video generation picker. */
 export function designVideoUpscaleModels(config: AiConfig): string[] {
-    return listVideoEnhanceModels({ ...config, channels: config.channels.filter((channel) => channel.enabled !== false) });
+    return listVideoProcessingModels({ ...config, channels: config.channels.filter((channel) => channel.enabled !== false) }, "enhance");
 }
 
 export function resolveDesignCapabilities(config: AiConfig, runningHubEnabled: boolean): DesignCapabilities {

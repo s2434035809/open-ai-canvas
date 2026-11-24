@@ -57,7 +57,7 @@ test("a category fallback response is discarded after an account permission chan
     try {
         const pending = listAddedSkills();
         await started;
-        useUserStore.setState({ user: { ...admin, role: "user" } });
+        useUserStore.setState({ user: { ...admin, role: "user", status: "disabled" } });
         complete(envelope([{ skillId: "private", libraryCategoryId: "admin-only" }]));
         expect(await pending).toEqual({ skills: [] });
         expect(await listAddedSkills()).toEqual({ skills: [] });

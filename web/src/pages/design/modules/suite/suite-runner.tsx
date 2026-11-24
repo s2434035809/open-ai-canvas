@@ -477,7 +477,17 @@ export function SuiteRunner({ app, favorite, onFavorite, onRan, project }: Runne
                     <>
                         <label>
                             系统模型
-                            <ModelPicker config={generation.config} value={model} onChange={(value) => update({ model: value })} capability={app.mode} modelFilter={modelAllowed} popoverClassName="mona-model-picker-popover" showSelectedPrice={false} showOptionPrices={false} fullWidth />
+                            <ModelPicker
+                                config={generation.config}
+                                value={model}
+                                onChange={(value) => update({ model: value })}
+                                capability={app.mode}
+                                modelFilter={modelAllowed}
+                                popoverClassName="mona-model-picker-popover"
+                                showSelectedPrice={false}
+                                showOptionPrices={false}
+                                fullWidth
+                            />
                         </label>
                         {!model && configured.length ? <p className="suite-meta">已配置模型不能接收此应用要求的素材组合，请配置支持对应参考素材的模型。</p> : null}
                         <label>

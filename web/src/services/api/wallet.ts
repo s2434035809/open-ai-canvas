@@ -14,7 +14,7 @@ export type CreditAccount = {
 export type CreditLedgerEntry = {
     id: string;
     userId: string;
-    type: "redeem" | "payment_topup" | "admin_grant" | "consume" | "refund" | "admin_adjustment" | "signup_bonus" | "checkin_bonus" | "referral_commission";
+    type: "redeem" | "payment_topup" | "admin_grant" | "consume" | "refund" | "admin_adjustment" | "signup_bonus" | "checkin_bonus" | "referral_commission" | "team_transfer";
     amountMicrocredits: number;
     availableAfterMicrocredits: number;
     reservedAfterMicrocredits: number;
@@ -27,9 +27,31 @@ export type CreditLedgerEntry = {
     createdAt: string;
 };
 
+export type WalletBillingEntry = {
+    id: string;
+    type: "billing";
+    billingOrderId: string;
+    billingStatus: "reserved" | "running" | "settled" | "refunded" | "uncertain";
+    reservedMicrocredits: number;
+    chargedMicrocredits: number;
+    refundedMicrocredits: number;
+    model?: string;
+    scene?: string;
+    note?: string;
+    createdAt: string;
+};
+
+export type WalletCreditEntry = Pick<CreditLedgerEntry, "id" | "type" | "amountMicrocredits" | "model" | "scene" | "note" | "createdAt"> & {
+    paymentProviderId?: string;
+    paymentProviderName?: string;
+};
+
+export type WalletHistoryEntry = WalletBillingEntry | WalletCreditEntry;
+export type WalletHistoryType = "all" | "income" | "expenses" | "consume" | "refund";
+
 export type WalletSummary = {
     account: CreditAccount;
-    entries: CreditLedgerEntry[];
+    entries: WalletHistoryEntry[];
     total: number;
     page: number;
     pageSize: number;
@@ -60,6 +82,7 @@ export type ChannelModel = {
     icon: string;
     capability: "text" | "image" | "video" | "audio" | "";
     protocol?: import("@/lib/model-protocols").ModelProtocol;
+    protocolRelease?: string;
     billingMode: "fixed_request" | "per_second" | "token" | "image_usage";
     unitPriceMicrocredits: number;
     inputTokenPriceMicrocredits: number;
@@ -165,6 +188,7 @@ export type ChannelModelMutation = {
     icon?: string;
     capability: ChannelModel["capability"];
     protocol?: ChannelModel["protocol"];
+    protocolRelease?: string;
     enabled?: boolean;
     priceCurrency?: ChannelModel["priceCurrency"];
     referenceVideoBilling?: boolean;
@@ -311,7 +335,7 @@ export type BillingOrder = {
     updatedAt: string;
 };
 
-export function getWallet(page = 1, pageSize = 30, type = "all") {
+export function getWallet(page = 1, pageSize = 30, type: WalletHistoryType = "all") {
     return http.get<WalletSummary>("/wallet", { params: { type, page, pageSize } });
 }
 
@@ -441,7 +465,7 @@ export function importAdminChannelModels(channelId: string, models: string[]) {
     return http.post<{ models: string[]; added: number }>(`/admin/channels/${encodeURIComponent(channelId)}/models/import`, { models });
 }
 
-export function testAdminChannelModel(channelId: string, input: Pick<ChannelModel, "modelKey" | "providerModelKey" | "capability" | "protocol"> & { capabilityConfig?: ChannelModel["capabilityConfig"] }) {
+export function testAdminChannelModel(channelId: string, input: Pick<ChannelModel, "modelKey" | "providerModelKey" | "capability" | "protocol" | "protocolRelease"> & { capabilityConfig?: ChannelModel["capabilityConfig"] }) {
     return http.post<{ durationMs: number }>(`/admin/channels/${encodeURIComponent(channelId)}/models/test`, input, { timeout: 10 * 60 * 1000 });
 }
 

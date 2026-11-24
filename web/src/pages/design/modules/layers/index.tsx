@@ -449,14 +449,7 @@ export function DesignLayersModule() {
                                     <small>{new Date(item.updatedAt).toLocaleDateString("zh-CN")}</small>
                                 </span>
                             </Link>
-                            <button
-                                type="button"
-                                className="design-layers-history-delete"
-                                aria-label={`删除分层项目 ${item.title}`}
-                                title="删除项目"
-                                disabled={busy || deleting}
-                                onClick={() => setDeleteTarget(item)}
-                            >
+                            <button type="button" className="design-layers-history-delete" aria-label={`删除分层项目 ${item.title}`} title="删除项目" disabled={busy || deleting} onClick={() => setDeleteTarget(item)}>
                                 <Trash2 size={13} />
                             </button>
                         </div>

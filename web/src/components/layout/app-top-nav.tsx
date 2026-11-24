@@ -14,7 +14,7 @@ import { GenerationSuccessNotifier } from "@/components/layout/generation-succes
 import { useWorkspaceDocumentTitle } from "@/hooks/use-workspace-document-title";
 import { isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
-import { isSpatialWorkbenchPath } from "@/lib/workspace-routes";
+import { isSpatialWorkbenchPath, workspacePagePath } from "@/lib/workspace-routes";
 
 const WorkspaceCommandPalette = lazy(() => import("@/components/layout/workspace-command-palette").then((module) => ({ default: module.WorkspaceCommandPalette })));
 
@@ -28,11 +28,13 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const [paletteOpen, setPaletteOpen] = useState(false);
     useWorkspaceDocumentTitle();
 
-    const hideChrome = pathname.startsWith("/admin") || /^\/canvas\/[^/]+/.test(pathname);
+    const pagePath = workspacePagePath(pathname);
+    const hideChrome = pathname.startsWith("/admin") || /^\/canvas\/[^/]+/.test(pagePath);
     const showGlobalTopBar = !hideChrome;
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
-    const creationWorkspace = pathname === "/" || pathname === "/create" || pathname.startsWith("/c/");
+    const creationWorkspace = pagePath === "/" || pagePath === "/create" || pagePath.startsWith("/c/");
     const designStudio = isDesignStudioPath(pathname);
+    const teamWorkspace = pathname.startsWith("/teams/");
 
     const isMobileViewport = () => window.innerWidth < 1024;
     const sidebarCollapsed = designStudio ? !isMobileViewport() && !designSidebarExpanded : desktopSidebarCollapsed;
@@ -78,6 +80,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             return;
         }
         const handler = (event: KeyboardEvent) => {
+            if (teamWorkspace) return;
             if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
                 event.preventDefault();
                 setPaletteOpen((open) => !open);
@@ -85,7 +88,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         };
         window.addEventListener("keydown", handler);
         return () => window.removeEventListener("keydown", handler);
-    }, [designStudio]);
+    }, [designStudio, teamWorkspace]);
 
     useEffect(() => {
         const handleWorkspaceNavigation = (rawEvent: Event) => {
@@ -114,12 +117,14 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                         ) : null}
 
                         <div className="app-workspace-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                            {showGlobalTopBar && !designStudio ? <WorkspaceTopBar sidebarOpen={isMobileViewport() ? mobileSidebarExpanded : !sidebarCollapsed} onToggleSidebar={() => setSidebarCollapsed(isMobileViewport() ? mobileSidebarExpanded : !sidebarCollapsed)} /> : null}
-                            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+                            {showGlobalTopBar && !designStudio ? (
+                                <WorkspaceTopBar sidebarOpen={isMobileViewport() ? mobileSidebarExpanded : !sidebarCollapsed} onToggleSidebar={() => setSidebarCollapsed(isMobileViewport() ? mobileSidebarExpanded : !sidebarCollapsed)} />
+                            ) : null}
+                            <div className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", showGlobalTopBar && !designStudio && "workspace-route-content")}>{children}</div>
                         </div>
                     </div>
 
-                    {paletteOpen ? (
+                    {paletteOpen && !teamWorkspace ? (
                         <Suspense fallback={null}>
                             <WorkspaceCommandPalette open onClose={() => setPaletteOpen(false)} />
                         </Suspense>
@@ -129,7 +134,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             <WorkspaceWalletHost />
             <WorkspaceStorageLimitNotice />
             <GenerationSuccessNotifier />
-            <ModelSetupGuide hidden={pathname === "/login" || pathname === "/register" || pathname.startsWith("/admin")} />
+            <ModelSetupGuide hidden={pathname === "/login" || pathname === "/register" || pathname.startsWith("/admin") || pathname.startsWith("/teams")} />
         </>
     );
 }

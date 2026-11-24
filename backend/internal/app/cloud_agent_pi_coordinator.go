@@ -217,7 +217,12 @@ func (s *Service) failPiRunner(runID, userID string, cause error, fences ...*mod
 				if cloudAgentSafeUserMessage(cause.Error()) {
 					message = cause.Error()
 				}
-				state.event(runID, "run_failed", map[string]any{"text": message, "error": message, "reason": "pi_runtime_failed"})
+				payload := map[string]any{"text": message, "error": message, "reason": "pi_runtime_failed"}
+				if agentModelErrorReason(cause) == agentModelFailureSubmission {
+					payload["text"], payload["error"] = cause.Error(), cause.Error()
+					payload["reason"], payload["taskId"] = string(agentModelFailureSubmission), state.ActiveTaskID
+				}
+				state.event(runID, "run_failed", payload)
 				return cloudAgentSave(current, &state)
 			}
 			return nil
@@ -335,7 +340,7 @@ func (s *Service) runCloudAgentPiSession(ctx context.Context, userID, runID stri
 	if len(runtimeState.RetryReplay) > 0 {
 		return s.runCloudAgentCreationReplay(ctx, userID, runID)
 	}
-	if err := s.cloudAgentCheckSkillExecution(userID, &runtimeState, nil, ""); err != nil {
+	if err := s.RequireSkillAccess(userID); err != nil {
 		return err
 	}
 
@@ -375,7 +380,7 @@ func (s *Service) runCloudAgentPiSession(ctx context.Context, userID, runID stri
 		return fmt.Errorf("load session: %w", sessionErr)
 	}
 
-	if err := s.cloudAgentCheckSkillExecution(userID, &runtimeState, &canonical, sessionJSONL); err != nil {
+	if err := s.RequireSkillAccess(userID); err != nil {
 		return err
 	}
 

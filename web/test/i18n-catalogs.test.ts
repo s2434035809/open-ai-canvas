@@ -75,7 +75,20 @@ describe("i18n catalogs", () => {
         expect(matchAppLocale("es-ES")).toBeUndefined();
         expect(detectBrowserLocale(["es-ES", "de-AT"])).toBe("de-DE");
         expect(detectBrowserLocale(["pt-BR"])).toBe("zh-CN");
-        expect(detectBrowserLocale(undefined)).toBe("zh-CN");
+        expect(detectBrowserLocale([])).toBe("zh-CN");
+    });
+
+    test("default locale detection uses navigator languages when available", () => {
+        const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+        try {
+            Object.defineProperty(globalThis, "navigator", { configurable: true, value: { languages: ["en-GB"] } });
+            expect(detectBrowserLocale()).toBe("en-US");
+            Object.defineProperty(globalThis, "navigator", { configurable: true, value: undefined });
+            expect(detectBrowserLocale()).toBe("zh-CN");
+        } finally {
+            if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+            else Reflect.deleteProperty(globalThis, "navigator");
+        }
     });
 
     test("DX OS 沙箱里用 window.name 记住手动选择的语言", () => {

@@ -174,7 +174,8 @@ describe("plugin image parameters across model configuration and generation", ()
         expect(html).toContain("2K");
         expect(html).toContain("4K");
         expect(html).toContain("分辨率快捷选择");
-        expect(html).toContain("输入后按回车，或点击下方档位");
+        expect(html).toContain('aria-label="新增分辨率支持值"');
+        expect(html).not.toContain('role="combobox"');
     });
     test("resolution-only contract renders no invented quality or pixel-tier controls", () => {
         const { image, config } = fixture([parameters[0]]);
@@ -184,8 +185,8 @@ describe("plugin image parameters across model configuration and generation", ()
         expect(html).not.toContain("像素档位");
         expect(html).not.toContain("1k");
         const editor = renderToStaticMarkup(<ImageParameterSchemaEditor definitions={[parameters[0]]} parameters={[parameters[0]]} onChange={() => {}} />);
-        expect(editor).toContain("SMALL");
-        expect(editor).toContain("LARGE");
+        expect(editor).toContain('aria-label="分辨率支持 small"');
+        expect(editor).toContain('aria-label="分辨率支持 large"');
         expect(editor).toContain("可计价");
     });
     test("an arbitrary plugin field crosses channel, logical model and frontend projection", () => {

@@ -351,7 +351,16 @@ export function CraftAudition({ data, onChange, file, registerExporter, active, 
                 </div>
 
                 <div style={{ padding: "8px 16px 0" }}>
-                    <Slider min={0} max={maxDuration} step={0.05} value={time} onChange={(v) => { stopAudio(); setTime(v); }} />
+                    <Slider
+                        min={0}
+                        max={maxDuration}
+                        step={0.05}
+                        value={time}
+                        onChange={(v) => {
+                            stopAudio();
+                            setTime(v);
+                        }}
+                    />
                 </div>
 
                 <div style={{ flex: 1, overflowY: "auto", padding: "8px 16px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -462,9 +471,7 @@ export function CraftAudition({ data, onChange, file, registerExporter, active, 
                         <div key={key}>
                             <div style={{ display: "flex", justifyContent: "space-between", ...muted }}>
                                 <span>{label}</span>
-                                <span>
-                                    {doc[key] > 0 ? `+${doc[key]}` : doc[key]} dB
-                                </span>
+                                <span>{doc[key] > 0 ? `+${doc[key]}` : doc[key]} dB</span>
                             </div>
                             <Slider min={-12} max={12} value={doc[key]} onChange={(val) => onChange({ ...doc, [key]: val })} />
                         </div>

@@ -143,7 +143,9 @@
     font-size: 13px;
     text-align: left;
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 
 .art-rail-link:hover,
@@ -414,7 +416,10 @@
     color: var(--art-ink);
     font-size: 13px;
     cursor: pointer;
-    transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+    transition:
+        background 140ms ease,
+        border-color 140ms ease,
+        transform 120ms ease;
 }
 
 .art-welcome-pill:hover {
@@ -422,10 +427,18 @@
     border-color: var(--art-border-strong);
 }
 
-.art-c-purple { color: #a78bfa; }
-.art-c-blue { color: #60a5fa; }
-.art-c-amber { color: #f59e0b; }
-.art-c-rose { color: #f43f5e; }
+.art-c-purple {
+    color: #a78bfa;
+}
+.art-c-blue {
+    color: #60a5fa;
+}
+.art-c-amber {
+    color: #f59e0b;
+}
+.art-c-rose {
+    color: #f43f5e;
+}
 
 .art-chat-messages {
     display: flex;
@@ -756,7 +769,9 @@
     background: var(--art-card-hover);
     color: var(--art-soft);
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease;
 }
 
 .art-send-circle.is-ready {
@@ -820,7 +835,10 @@
     background: transparent;
     color: var(--art-muted);
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease,
+        border-color 120ms ease;
 }
 
 .art-tool-icon:hover {
@@ -1185,7 +1203,10 @@
     color: #e4e4e7;
     backdrop-filter: blur(6px);
     cursor: pointer;
-    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    transition:
+        background 120ms ease,
+        color 120ms ease,
+        border-color 120ms ease;
 }
 
 .art-ref-remove-btn:hover {
@@ -1783,8 +1804,12 @@
     overflow-wrap: anywhere;
 }
 
-.art-task-status.is-succeeded { color: #34d399; }
-.art-task-status.is-failed { color: #f87171; }
+.art-task-status.is-succeeded {
+    color: #34d399;
+}
+.art-task-status.is-failed {
+    color: #f87171;
+}
 
 /* ==================== COL 4: INFINITE CANVAS STAGE ==================== */
 .art-stage-container {
@@ -1807,16 +1832,18 @@
 }
 
 .art-stage.has-grid {
-    background-image:
-        linear-gradient(to right, color-mix(in srgb, var(--art-border-strong) 45%, transparent) 1px, transparent 1px),
-        linear-gradient(to bottom, color-mix(in srgb, var(--art-border-strong) 45%, transparent) 1px, transparent 1px);
+    background-image: linear-gradient(to right, color-mix(in srgb, var(--art-border-strong) 45%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--art-border-strong) 45%, transparent) 1px, transparent 1px);
     background-size: 28px 28px;
 }
 
-.art-stage.is-tool-pan { cursor: grab; }
+.art-stage.is-tool-pan {
+    cursor: grab;
+}
 .art-stage.is-tool-draw,
 .art-stage.is-tool-comment,
-.art-stage.is-tool-frame { cursor: crosshair; }
+.art-stage.is-tool-frame {
+    cursor: crosshair;
+}
 
 .art-stage-track {
     position: relative;
@@ -1891,7 +1918,9 @@
 
 .art-board-surface.is-current {
     border: 1.5px solid var(--art-blue);
-    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25), 0 18px 48px rgba(0, 0, 0, 0.34);
+    box-shadow:
+        0 0 0 1px rgba(59, 130, 246, 0.25),
+        0 18px 48px rgba(0, 0, 0, 0.34);
 }
 
 .art-element {
@@ -1945,8 +1974,16 @@
     background: var(--art-blue);
 }
 
-.art-snap-guides .is-vertical { top: 0; bottom: 0; width: 1px; }
-.art-snap-guides .is-horizontal { left: 0; right: 0; height: 1px; }
+.art-snap-guides .is-vertical {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+}
+.art-snap-guides .is-horizontal {
+    left: 0;
+    right: 0;
+    height: 1px;
+}
 
 .art-comment-pin {
     position: absolute;
@@ -2379,9 +2416,15 @@
     overflow: hidden;
 }
 
-.art-modal-sm { max-width: 460px; }
-.art-modal-md { max-width: 580px; }
-.art-modal-3d { max-width: 980px; }
+.art-modal-sm {
+    max-width: 460px;
+}
+.art-modal-md {
+    max-width: 580px;
+}
+.art-modal-3d {
+    max-width: 980px;
+}
 
 .art-modal-header {
     display: flex;
@@ -2531,8 +2574,13 @@
     color: var(--art-col-bg);
 }
 
-.art-btn-primary:hover:not(:disabled) { opacity: 0.9; }
-.art-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.art-btn-primary:hover:not(:disabled) {
+    opacity: 0.9;
+}
+.art-btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
 
 .art-btn-secondary {
     border: 1px solid var(--art-border-strong);
@@ -2540,7 +2588,9 @@
     color: var(--art-ink);
 }
 
-.art-btn-secondary:hover { background: var(--art-card-hover); }
+.art-btn-secondary:hover {
+    background: var(--art-card-hover);
+}
 
 .art-btn-ghost {
     border: 1px solid var(--art-border);
@@ -2548,10 +2598,18 @@
     color: var(--art-ink);
 }
 
-.art-btn-ghost:hover { background: var(--art-card-bg); }
+.art-btn-ghost:hover {
+    background: var(--art-card-bg);
+}
 
-.art-btn-block { width: 100%; }
-.art-btn-xs { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.art-btn-block {
+    width: 100%;
+}
+.art-btn-xs {
+    height: 26px;
+    padding: 0 9px;
+    font-size: 11.5px;
+}
 
 .art-row-btns {
     display: flex;
@@ -2577,11 +2635,28 @@
     white-space: nowrap;
 }
 
-.art-select-grow { flex: 1; min-width: 0; }
-.art-muted-copy { margin: 0; font-size: 12.5px; color: var(--art-muted); }
-.art-label-sm { font-size: 12px; color: var(--art-muted); font-weight: 500; }
-.art-help-icon { color: var(--art-soft); flex: none; }
-.art-err-text { color: #f87171; font-size: 11.5px; }
+.art-select-grow {
+    flex: 1;
+    min-width: 0;
+}
+.art-muted-copy {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--art-muted);
+}
+.art-label-sm {
+    font-size: 12px;
+    color: var(--art-muted);
+    font-weight: 500;
+}
+.art-help-icon {
+    color: var(--art-soft);
+    flex: none;
+}
+.art-err-text {
+    color: #f87171;
+    font-size: 11.5px;
+}
 
 .art-checkbox-row {
     display: flex;
@@ -2643,7 +2718,10 @@
     font-size: 12px;
 }
 
-.art-parsed-card span { color: var(--art-soft); font-size: 11px; }
+.art-parsed-card span {
+    color: var(--art-soft);
+    font-size: 11px;
+}
 
 .art-parsed-card strong {
     min-width: 0;
@@ -2786,7 +2864,11 @@
     border-bottom: 1px solid var(--art-border);
 }
 
-.art-slideover-header h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.art-slideover-header h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
 
 .art-slideover-search {
     padding: 12px 16px 8px;
@@ -2889,21 +2971,46 @@
 
 /* Responsive adjustments */
 @media (max-width: 1320px) {
-    .art-left-rail { width: 188px; }
-    .art-agent-col { width: 320px; }
-    .art-drawer { width: 292px; }
-    .art-composer-wrap { padding: 0 8px 10px; gap: 5px; }
-    .art-composer-card { padding: 10px 10px 8px; gap: 7px; }
+    .art-left-rail {
+        width: 188px;
+    }
+    .art-agent-col {
+        width: 320px;
+    }
+    .art-drawer {
+        width: 292px;
+    }
+    .art-composer-wrap {
+        padding: 0 8px 10px;
+        gap: 5px;
+    }
+    .art-composer-card {
+        padding: 10px 10px 8px;
+        gap: 7px;
+    }
     .art-composer-left,
-    .art-composer-right { gap: 4px; }
-    .art-mode-pill { padding: 0 6px; font-size: 12px; }
+    .art-composer-right {
+        gap: 4px;
+    }
+    .art-mode-pill {
+        padding: 0 6px;
+        font-size: 12px;
+    }
 }
 
 @media (max-width: 1024px) {
-    .art-left-rail { width: 48px; }
-    .art-agent-col { width: 296px; }
-    .art-drawer { width: 276px; }
-    .art-3d-workspace { grid-template-columns: 1fr; }
+    .art-left-rail {
+        width: 48px;
+    }
+    .art-agent-col {
+        width: 296px;
+    }
+    .art-drawer {
+        width: 276px;
+    }
+    .art-3d-workspace {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* Live Pinterest Masonry & Real Web Clipper Cards */
@@ -2912,7 +3019,9 @@
     border-radius: 12px;
     border: 1px solid var(--art-border);
     background: var(--art-card-bg);
-    transition: border-color 140ms ease, transform 140ms ease;
+    transition:
+        border-color 140ms ease,
+        transform 140ms ease;
 }
 
 .art-pinterest-pin-card:hover {

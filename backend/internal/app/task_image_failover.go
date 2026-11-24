@@ -100,6 +100,10 @@ func (s *Service) switchTaskToNextImageChannel(task *model.Task, attempts []mode
 			}
 			replacement.Model = candidate.ModelKey
 		}
+		binding, err := s.captureTaskProtocolBinding(nextInput, &candidate)
+		if err != nil {
+			continue
+		}
 		if err := s.protectTaskSecrets(nextInput); err != nil {
 			return nil, err
 		}
@@ -111,10 +115,11 @@ func (s *Service) switchTaskToNextImageChannel(task *model.Task, attempts []mode
 		if replacement != nil {
 			cost = replacement.BillingCostSnapshot
 		}
-		if err := s.repo.SwitchTaskLogicalRoute(task.ID, task.RouteID, candidate.ID, string(encoded), task.BillingOrderID, candidate.ChannelID, candidate.ID, replacement, cost, candidate.ModelKey); err != nil {
+		if err := s.repo.SwitchTaskLogicalRoute(task.ID, task.RouteID, candidate.ID, string(encoded), task.BillingOrderID, candidate.ChannelID, candidate.ID, replacement, cost, binding, candidate.ModelKey); err != nil {
 			return nil, err
 		}
 		task.RouteID, task.ChannelModelID, task.InputJSON = candidate.ID, candidate.ID, string(encoded)
+		task.ProtocolBindingJSON = binding
 		task.Model = candidate.ModelKey
 		task.ProviderRequestID, task.PollStage, task.NextPollAt = "", "", nil
 		return s.createDirectTaskAttempt(task)

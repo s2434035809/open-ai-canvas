@@ -25,6 +25,7 @@ const cloudAgentOperation = "cloud_agent"
 // turns reference the previous run, not a mutable in-memory conversation. This
 // reuses transactional billing, worker leases, cancellation and text replay.
 type CloudAgentRequest struct {
+	// PageContext 是当前页面冻结的业务对象身份；镜头工具只允许在这份上下文内读写。
 	PageContext         *CloudAgentPageContext           `json:"pageContext,omitempty"`
 	CreationContext     []CloudAgentCreationContextEntry `json:"creationContext,omitempty"`
 	LatestVisibleResult *CloudAgentCreationVisibleResult `json:"latestVisibleResult,omitempty"`
@@ -43,7 +44,7 @@ type CloudAgentRequest struct {
 	PermissionMode  string                   `json:"permissionMode"`
 	// SkillIDs 是旧版客户端字段；建 run 时会去重并入 PinnedSkillIDs。
 	SkillIDs []string `json:"skillIds,omitempty"`
-	// PinnedSkillIDs 是用户为对话固定或在本条消息里点名的技能；其他已安装技能由 Agent 按目录自动发现。
+	// PinnedSkillIDs 是用户为对话固定或在本条消息里点名的技能；其他已安装技能可按需检索。
 	PinnedSkillIDs        []string                   `json:"pinnedSkillIds,omitempty"`
 	ContextScope          []string                   `json:"contextScope"`
 	ContextSelection      CloudAgentContextSelection `json:"contextSelection,omitempty"`
@@ -622,15 +623,11 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	if userID == "" {
 		return nil, kernel.Unauthorized("请先登录")
 	}
+	if err := s.RequireSkillAccess(userID); err != nil {
+		return nil, err
+	}
 	if err := validateCloudAgentRequest(&req); err != nil {
 		return nil, err
-	}
-	skillAdmin, err := s.skillDomain().IsAdministrator(userID)
-	if err != nil {
-		return nil, err
-	}
-	if !skillAdmin && (len(req.PinnedSkillIDs) > 0 || len(cloudAgentPromptSkillMentions(req.Prompt)) > 0) {
-		return nil, kernel.Forbidden("只有管理员可以使用技能")
 	}
 	// 调用方仍可复用其请求对象；复制页面身份后，本轮后续检查只使用冻结值。
 	if req.PageContext != nil {
@@ -655,6 +652,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 				return nil, err
 			}
 		}
+		var err error
 		canvas, err = s.repo.CanvasProjectForUser(userID, req.CanvasID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -713,6 +711,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	// different run under the same key.
 	profile := cloudAgentProfileSnapshot{Revision: agentProfileRevision(nil), Hash: agentProfileHash("")}
 	if req.Surface != "creation" {
+		var err error
 		profile, err = s.cloudAgentProfileSnapshot(userID, req.CanvasID)
 		if err != nil {
 			return nil, err
@@ -784,18 +783,12 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 				return nil, err
 			}
 		}
-		if err := s.cloudAgentCheckSkillExecution(userID, &parentState, nil, ""); err != nil {
-			return nil, err
-		}
 		parentStatus = parentExecution.Status
 		session, sessionErr := s.repo.CloudAgentPiSession(userID, parentID)
 		if sessionErr != nil && !errors.Is(sessionErr, gorm.ErrRecordNotFound) {
 			return nil, sessionErr
 		}
 		if sessionErr == nil && session != nil {
-			if err := s.cloudAgentCheckSkillExecution(userID, nil, nil, session.SessionJSONL); err != nil {
-				return nil, err
-			}
 			nativeSessionJSONL = session.SessionJSONL
 		}
 		if req.Surface == "creation" {
@@ -906,9 +899,7 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	} else {
 		creativeAnchor = cloudAgentCreativeAnchor{Version: 2, UserPrompt: req.Prompt}
 	}
-	// 技能范围（已安装且允许自动使用 + 本轮固定）与记忆快照都在建 run 时冻结：目录进 system，
-	// 固定技能提示和记忆作为有来源的数据消息在每次模型请求前重新插入。
-	skillPool, err := s.cloudAgentBuildSkillPool(userID, req.Prompt, req.PinnedSkillIDs, s.cloudAgentContextBudgetForRequest(req), req.Surface)
+	skillPool, err := s.cloudAgentBuildSkillPool(userID, req.Prompt, req.PinnedSkillIDs, req.Surface)
 	if err != nil {
 		return nil, err
 	}
@@ -935,16 +926,13 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 	if err != nil {
 		return nil, err
 	}
-	system, policy, err := compileCloudAgentPolicies(req, appearance.Canvas.AgentName, &skillPool.Catalog, "", profile, creativeAnchor)
+	system, policy, err := compileCloudAgentPolicies(req, appearance.Canvas.AgentName, "", profile, creativeAnchor)
 	if err != nil {
 		return nil, err
 	}
 	state := cloudAgentState{Version: 1, Request: req, ParentID: parentID, Fingerprint: fingerprint, CreativeAnchor: creativeAnchor, Plan: inheritedPlan, CommercePlan: inheritedCommercePlan, ConfirmationRounds: inheritedConfirmationRounds, ConfirmationFingerprints: inheritedConfirmationFingerprints, Skills: skillPool.Pinned, SkillVersions: skillPool.Versions, SkillHints: skillPool.Hints, Memory: memory, Profile: profile, Policy: policy}
 	state.RetryReplay = retryReplay
 	canonical := cloudAgentCanonicalFor(system, history, req.Prompt, req, len(profile.Layers) > 0)
-	if !skillAdmin {
-		canonical.Tools = cloudAgentToolsWithoutSkills(canonical.Tools)
-	}
 	if req.PageContext != nil {
 		catalog := map[string]any{"role": "user", "content": cloudAgentPageScopeNotice(nil, req.PageContext), cloudAgentContextSourceKey: "page_context"}
 		last := canonical.Messages[len(canonical.Messages)-1]
@@ -1026,7 +1014,7 @@ func (s *Service) replayCloudAgentRequest(userID string, req CloudAgentRequest, 
 		}
 		return nil, false, err
 	}
-	if err := s.cloudAgentCheckSkillExecution(userID, &cloudAgentRuntime{Request: state.Request, Skills: state.Skills, SkillVersions: state.SkillVersions, SkillHints: state.SkillHints}, nil, ""); err != nil {
+	if err := s.RequireSkillAccess(userID); err != nil {
 		return nil, true, err
 	}
 	if state.Request.SessionID != "" {

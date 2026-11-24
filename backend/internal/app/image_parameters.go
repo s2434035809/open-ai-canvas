@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -90,7 +91,7 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 		}
 		definitions = append(definitions, field)
 	}
-	configured := image.Parameters
+	configured := slices.Clip(image.Parameters)
 	if configured != nil && len(image.Resolution.Values) > 0 {
 		declared := false
 		for _, field := range configured {
@@ -185,7 +186,7 @@ func resolveImageCapabilityParameters(image *ImageCapabilityConfig, definitions 
 		return BadAuthRequest("图片参数配置无效：" + err.Error())
 	}
 	image.Parameters = parameters
-	return projectImageParameters(image)
+	return nil
 }
 
 func legacyImageSizeValuesForDefinition(definition protocol.ImageParameter, presets []ImageSizePreset, values []string) []string {

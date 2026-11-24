@@ -86,6 +86,8 @@ function videoSubmissionHarness() {
             smartCreationProvider: null,
             prompt,
             busy,
+            referenceReplacementBusy: false,
+            referenceDropLock: { current: false },
             activeConversation: conversation,
             conversationsRef: {
                 get current() {

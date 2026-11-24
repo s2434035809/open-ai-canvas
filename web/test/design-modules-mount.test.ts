@@ -1,7 +1,18 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 
 const dom = new Window({ url: "http://localhost:13000/plugins/design/art" });
+const previousGlobals = new Map<string, PropertyDescriptor | undefined>();
+function installGlobal(key: string, value: unknown) {
+    previousGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+}
+afterAll(() => {
+    for (const [key, descriptor] of previousGlobals) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+        else Reflect.deleteProperty(globalThis, key);
+    }
+});
 for (const key of [
     "window",
     "document",
@@ -30,10 +41,10 @@ for (const key of [
     "cancelAnimationFrame",
 ] as const) {
     if (key in dom) {
-        Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: (dom as any)[key] });
+        installGlobal(key, (dom as any)[key]);
     }
 }
-Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, writable: true, value: true });
+installGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const matchMediaMock = (q: string) => ({
     matches: false,
     media: q,
@@ -44,16 +55,16 @@ const matchMediaMock = (q: string) => ({
     removeListener() {},
     dispatchEvent: () => false,
 });
-Object.defineProperty(globalThis, "matchMedia", { configurable: true, writable: true, value: matchMediaMock });
+installGlobal("matchMedia", matchMediaMock);
 Object.defineProperty(dom, "matchMedia", { configurable: true, writable: true, value: matchMediaMock });
 class NoopObserver {
     observe() {}
     unobserve() {}
     disconnect() {}
 }
-Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, writable: true, value: NoopObserver });
+installGlobal("ResizeObserver", NoopObserver);
 Object.defineProperty(dom, "ResizeObserver", { configurable: true, writable: true, value: NoopObserver });
-Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, writable: true, value: NoopObserver });
+installGlobal("IntersectionObserver", NoopObserver);
 if (dom.Element?.prototype) {
     Object.defineProperty(dom.Element.prototype, "animate", { configurable: true, writable: true, value: undefined });
 }
@@ -168,13 +179,7 @@ test("all 8 Design Studio modules mount cleanly without React/Zustand snapshot l
             );
             try {
                 await act(async () => {
-                    root.render(
-                        React.createElement(
-                            ErrorBoundary,
-                            null,
-                            React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(ConfigProvider, null, React.createElement(RouterProvider, { router }))),
-                        ),
-                    );
+                    root.render(React.createElement(ErrorBoundary, null, React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(ConfigProvider, null, React.createElement(RouterProvider, { router })))));
                     await new Promise((resolve) => setTimeout(resolve, 60));
                 });
                 await act(async () => {

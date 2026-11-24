@@ -373,7 +373,7 @@ test("Create forwards owned result assets through one new canvas and the project
     const queuedSave = handoff.indexOf("queueCreationConversationsSave(conversationSaveChainRef.current, next, scope)");
     const localSave = handoff.indexOf("await saved");
     const historySave = handoff.indexOf("await saveConversationHistory(next)");
-    const navigation = handoff.indexOf("navigate(`/canvas/${result.id}?${params.toString()}`)");
+    const navigation = handoff.indexOf("navigate(workspacePath(`/canvas/${result.id}?${params.toString()}`))");
     expect(queuedSave).toBeGreaterThanOrEqual(0);
     expect(localSave).toBeGreaterThan(queuedSave);
     expect(historySave).toBeGreaterThan(localSave);

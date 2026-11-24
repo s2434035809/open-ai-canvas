@@ -334,7 +334,7 @@ func TestCreationVisualSkillReadEnablesSetSubmissionWithoutEagerSkillLoading(t *
 	}
 	req := creationAgentRequest()
 	req.PermissionMode = "auto"
-	pool, err := s.cloudAgentBuildSkillPool("user", "", nil, s.cloudAgentContextBudgetForRequest(req), "creation")
+	pool, err := s.cloudAgentBuildSkillPool("user", "", nil, "creation")
 	if err != nil || pool.Versions["commerce-visual-design"] == "" {
 		t.Fatalf("commerce visual skill was not admitted: %+v %v", pool, err)
 	}

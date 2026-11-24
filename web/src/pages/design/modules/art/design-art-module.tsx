@@ -333,13 +333,16 @@ function DesignArtWorkspace() {
             }
         },
     });
-    const insertXiaoyingMedia = useCallback((item: DesignXiaoyingMediaItem) => {
-        const src = resolveResourceUrl(item.storageKey, item.url) || item.url;
-        if (!src) return;
-        setHasVisibleArtboard(true);
-        if (item.kind === "video") store.getState().addVideo({ src, assetId: item.storageKey });
-        else store.getState().addImage({ src, assetId: item.storageKey });
-    }, [store]);
+    const insertXiaoyingMedia = useCallback(
+        (item: DesignXiaoyingMediaItem) => {
+            const src = resolveResourceUrl(item.storageKey, item.url) || item.url;
+            if (!src) return;
+            setHasVisibleArtboard(true);
+            if (item.kind === "video") store.getState().addVideo({ src, assetId: item.storageKey });
+            else store.getState().addImage({ src, assetId: item.storageKey });
+        },
+        [store],
+    );
     const generation = useDesignGeneration("art", { projectId: documentId });
     const libraryAssets = useAssetStore((state) => state.assets);
 
@@ -353,10 +356,7 @@ function DesignArtWorkspace() {
     const effectiveImageModel = pickDefaultDesignModel(generation.config, generation.models.image, selectedImageModel, generation.config.imageModel);
     const effectiveVideoModel = pickDefaultDesignModel(generation.config, generation.models.video, selectedVideoModel, generation.config.videoModel);
     const effectiveAgentModel = pickDefaultDesignModel(xiaoying.config, xiaoying.models, selectedAgentModel, xiaoying.config.textModel);
-    const agentThinkingLevels = useMemo(
-        () => thinkingLevelsFor(modelCapabilityConfigFor(xiaoying.config, effectiveAgentModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG),
-        [xiaoying.config, effectiveAgentModel],
-    );
+    const agentThinkingLevels = useMemo(() => thinkingLevelsFor(modelCapabilityConfigFor(xiaoying.config, effectiveAgentModel).text?.thinking || LEGACY_TEXT_THINKING_CONFIG), [xiaoying.config, effectiveAgentModel]);
 
     /** 选择即写回后台配置，刷新或切换子模块后仍沿用所选系统模型。 */
     const handleAgentModelChange = useCallback((next: string) => {
@@ -1124,9 +1124,7 @@ function DesignArtWorkspace() {
                 for (const r of references) if (r.selectedForRound && r.url) imageUrls.push({ url: r.url, name: r.name || "参考图", role: "reference" });
             }
             const selectedImages = page.elements.filter((el) => el.kind === "image" && selectedIds.includes(el.id) && (el.assetId || el.src));
-            const canvasImages = selectedImages.length
-                ? selectedImages
-                : page.elements.filter((el) => el.kind === "image" && !el.hidden && (el.assetId || el.src)).slice(0, 2);
+            const canvasImages = selectedImages.length ? selectedImages : page.elements.filter((el) => el.kind === "image" && !el.hidden && (el.assetId || el.src)).slice(0, 2);
             for (const el of canvasImages) {
                 if (el.kind === "image" && (el.assetId || el.src)) {
                     imageUrls.push({ url: el.assetId || el.src, name: el.name || "画板图片", role: "source" });
@@ -2218,12 +2216,7 @@ function DesignArtWorkspace() {
                                                 popoverClassName="mona-model-picker-popover"
                                             />
                                             {agentThinkingLevels.length ? (
-                                                <ThinkingLevelSlider
-                                                    levels={agentThinkingLevels}
-                                                    value={creationAgent.reasoningMode}
-                                                    onChange={creationAgent.setReasoningMode}
-                                                    disabled={creationAgent.running || creationAgent.submitting}
-                                                />
+                                                <ThinkingLevelSlider levels={agentThinkingLevels} value={creationAgent.reasoningMode} onChange={creationAgent.setReasoningMode} disabled={creationAgent.running || creationAgent.submitting} />
                                             ) : null}
                                         </>
                                     ) : null}
@@ -3401,25 +3394,10 @@ function DesignArtWorkspace() {
                 onDeleteProject={(project) => void removeProject(project)}
             />
 
-            <AppModal
-                title="删除工程"
-                open={Boolean(confirmDeleteProject)}
-                onCancel={() => setConfirmDeleteProject(null)}
-                okText="删除工程"
-                okButtonProps={{ danger: true }}
-                confirmLoading={deletingProject}
-                onOk={() => void confirmRemoveProject()}
-            >
+            <AppModal title="删除工程" open={Boolean(confirmDeleteProject)} onCancel={() => setConfirmDeleteProject(null)} okText="删除工程" okButtonProps={{ danger: true }} confirmLoading={deletingProject} onOk={() => void confirmRemoveProject()}>
                 <p>删除「{confirmDeleteProject?.title}」？工程中的画板和图层会一并删除。</p>
             </AppModal>
-            <AppModal
-                title="重命名工程"
-                open={Boolean(renameTarget)}
-                onCancel={() => setRenameTarget(null)}
-                okText="保存"
-                okButtonProps={{ disabled: !renameInput.trim() }}
-                onOk={() => void commitRenameProject()}
-            >
+            <AppModal title="重命名工程" open={Boolean(renameTarget)} onCancel={() => setRenameTarget(null)} okText="保存" okButtonProps={{ disabled: !renameInput.trim() }} onOk={() => void commitRenameProject()}>
                 <Input autoFocus value={renameInput} maxLength={80} placeholder="工程名称" onChange={(event) => setRenameInput(event.target.value)} onPressEnter={() => void commitRenameProject()} />
             </AppModal>
 

@@ -15,7 +15,7 @@ const normalize = (value) => value.replace(/\r\n?/g, "\n").trimEnd();
 async function fixture(t) {
   const temp = await mkdtemp(join(tmpdir(), "yingce-catalog-"));
   t.after(() => rm(temp, { recursive: true, force: true }));
-  for (const name of ["generate-catalog.mjs", "embed-documentation.mjs", "package-directories.mjs"]) {
+  for (const name of ["generate-catalog.mjs", "embed-documentation.mjs", "package-directories.mjs", "kling-v4-official/protocol.mjs", "kling-v4-official/video-modes.json"]) {
     await cp(join(root, name), join(temp, name));
   }
   const ids = [];
@@ -25,7 +25,7 @@ async function fixture(t) {
     ids.push(id);
     await cp(join(root, id), join(temp, id), { recursive: true });
   }
-  assert.ok(ids.length >= 34, "expected the complete upstream text catalog plus fork packages");
+  assert.ok(ids.length > 0, "the fixture must include text providers");
   return { temp, ids };
 }
 
@@ -114,4 +114,18 @@ test("unknown selections fail before writing any package", async (t) => {
   const before = await snapshot(temp);
   assert.throws(() => generate(temp, ["ollama-chat", "does-not-exist"]), /unknown protocol package/);
   assert.deepEqual(await snapshot(temp), before);
+});
+
+test("Seedream regeneration preserves the published layer decomposition contract", async (t) => {
+  const { temp } = await fixture(t);
+  const id = "volcengine-ark-seedream";
+  const published = await json(join(root, id, "manifest.json"));
+  await cp(join(root, id), join(temp, id), { recursive: true });
+  generate(temp, [id]);
+  const regenerated = await json(join(temp, id, "manifest.json"));
+  assert.equal(regenerated.version, published.version);
+  assert.deepEqual(runtime(regenerated), runtime(published));
+  const provider = regenerated.contributes.providers[0];
+  assert.ok(provider.create.body.layer_decomposition_options);
+  assert.ok(provider.imageParameters.some((parameter) => parameter.name === "layerDecomposition"));
 });

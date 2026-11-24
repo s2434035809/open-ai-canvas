@@ -236,19 +236,19 @@ export function FilmStageStudio({ projectId }: { projectId?: string }) {
             if (!trimmed) throw new Error("请描述想要的场景与镜头运动。");
             setAgentMessages((items) => [...items, { id: crypto.randomUUID(), role: "user", text: trimmed }]);
             try {
-            const result = await xiaoying.run({
-                surface: "creation",
-                signal,
-                prompt: `你是 3D 片场导演。根据要求返回一个完整场景 JSON，直接驱动 Three.js。要求：${prompt}\n当前场景：${JSON.stringify(state.scene)}\n只返回严格 JSON，顶层恰好包含 duration(1–30 秒)、ratio(${Object.keys(STAGE_RATIOS).join("/")})、activeCameraId、objects(1–96项)。物体字段为 id(唯一字母数字_-，最长64)、name(1–120字)、kind(${Object.keys(STAGE_OBJECTS).join("/")})、transform:{position:[x,y,z],rotation:[x,y,z],scale:[x,y,z]}、keyframes:[{time,position,rotation,scale}]、color(#rrggbb)、visible(boolean)；camera 必须有 fov(15–100)，其余不得有 fov。position ±100；rotation 是角度 ±360；scale .05–30。activeCameraId 必须指向已有 camera。每轨最多60个关键帧，time在[0,duration]内严格递增。人物朝向正Z，摄像机朝向负Z，可通过Y旋转调整，Y向上。仅使用规定几何物体，不调用媒体生成工具，不返回解释。`,
-            });
-            signal.throwIfAborted();
-            if (result.status !== "completed") throw new Error(result.failureMessage || `小影尚未完成（${result.status}）。`);
-            const scene = FilmStageSceneSchema.parse(parseTvAgentJson(result.assistantText || result.summary));
-            commit({ ...state, scene });
-            setTime(0);
-            setSelectedId(scene.activeCameraId);
-            setNotice("场景结构已通过校验，并更新到 3D 视口。");
-            setAgentMessages((items) => [...items, { id: crypto.randomUUID(), role: "assistant", text: result.assistantText || result.summary || "已更新 3D 片场调度。" }]);
+                const result = await xiaoying.run({
+                    surface: "creation",
+                    signal,
+                    prompt: `你是 3D 片场导演。根据要求返回一个完整场景 JSON，直接驱动 Three.js。要求：${prompt}\n当前场景：${JSON.stringify(state.scene)}\n只返回严格 JSON，顶层恰好包含 duration(1–30 秒)、ratio(${Object.keys(STAGE_RATIOS).join("/")})、activeCameraId、objects(1–96项)。物体字段为 id(唯一字母数字_-，最长64)、name(1–120字)、kind(${Object.keys(STAGE_OBJECTS).join("/")})、transform:{position:[x,y,z],rotation:[x,y,z],scale:[x,y,z]}、keyframes:[{time,position,rotation,scale}]、color(#rrggbb)、visible(boolean)；camera 必须有 fov(15–100)，其余不得有 fov。position ±100；rotation 是角度 ±360；scale .05–30。activeCameraId 必须指向已有 camera。每轨最多60个关键帧，time在[0,duration]内严格递增。人物朝向正Z，摄像机朝向负Z，可通过Y旋转调整，Y向上。仅使用规定几何物体，不调用媒体生成工具，不返回解释。`,
+                });
+                signal.throwIfAborted();
+                if (result.status !== "completed") throw new Error(result.failureMessage || `小影尚未完成（${result.status}）。`);
+                const scene = FilmStageSceneSchema.parse(parseTvAgentJson(result.assistantText || result.summary));
+                commit({ ...state, scene });
+                setTime(0);
+                setSelectedId(scene.activeCameraId);
+                setNotice("场景结构已通过校验，并更新到 3D 视口。");
+                setAgentMessages((items) => [...items, { id: crypto.randomUUID(), role: "assistant", text: result.assistantText || result.summary || "已更新 3D 片场调度。" }]);
             } catch (cause) {
                 if (!signal.aborted) setAgentMessages((items) => [...items, { id: crypto.randomUUID(), role: "assistant", text: cause instanceof Error ? cause.message : String(cause) }]);
                 throw cause;

@@ -1,16 +1,6 @@
 import type { DesignElement, DesignPage } from "@/lib/design/contracts";
 
-export type ArtDrawerTab =
-    | "references"
-    | "assets"
-    | "pinterest"
-    | "clipper"
-    | "files"
-    | "tasks"
-    | "layers"
-    | "properties"
-    | "tools"
-    | "more-tools";
+export type ArtDrawerTab = "references" | "assets" | "pinterest" | "clipper" | "files" | "tasks" | "layers" | "properties" | "tools" | "more-tools";
 
 export type ArtPropertySubTab = "props" | "tools" | "color" | "view";
 export type ArtMoreToolsSubTab = "image" | "video" | "document" | "more";
@@ -72,22 +62,7 @@ export type ArtCanvasGeneratorNode = {
     error?: string;
 };
 
-export type ArtModalKind =
-    | null
-    | "add-artboard"
-    | "web-link"
-    | "font-library"
-    | "object-versions"
-    | "mockup"
-    | "web-layout"
-    | "speaker-notes"
-    | "studio-3d"
-    | "comments"
-    | "share-cloud"
-    | "font-gen"
-    | "voice-podcast"
-    | "skill-book"
-    | "toolbar-settings";
+export type ArtModalKind = null | "add-artboard" | "web-link" | "font-library" | "object-versions" | "mockup" | "web-layout" | "speaker-notes" | "studio-3d" | "comments" | "share-cloud" | "font-gen" | "voice-podcast" | "skill-book" | "toolbar-settings";
 
 export type ArtWorkflowItem = {
     id: string;
@@ -196,23 +171,7 @@ export const STAGE_BG_SWATCHES = [
     { id: "paper", label: "纯净亮白", value: "#f7f8fa" },
 ] as const;
 
-export const COLOR_SWATCHES = [
-    "#111113",
-    "#1e1e24",
-    "#ffffff",
-    "#f4f4f6",
-    "#3b82f6",
-    "#6366f1",
-    "#8b5cf6",
-    "#ec4899",
-    "#ef4444",
-    "#f97316",
-    "#f59e0b",
-    "#10b981",
-    "#06b6d4",
-    "#0f172a",
-    "transparent",
-] as const;
+export const COLOR_SWATCHES = ["#111113", "#1e1e24", "#ffffff", "#f4f4f6", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899", "#ef4444", "#f97316", "#f59e0b", "#10b981", "#06b6d4", "#0f172a", "transparent"] as const;
 
 export const CURATED_INSPIRATION_CARDS = [
     {

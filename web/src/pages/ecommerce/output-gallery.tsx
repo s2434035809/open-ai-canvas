@@ -299,18 +299,18 @@ function OutputCard({
         imageFailed && src
             ? "结果已过期"
             : task?.status === "succeeded"
-            ? "已完成"
-            : task?.status === "failed"
-              ? "生成失败"
-              : task?.status === "cancelled"
-                ? "已取消"
-                : working
-                  ? task?.status === "queued"
-                      ? "排队中"
-                      : task?.stage || "生成中"
-                  : image.deliveryStatus === "delivered"
-                    ? "已完成"
-                    : "待生成";
+              ? "已完成"
+              : task?.status === "failed"
+                ? "生成失败"
+                : task?.status === "cancelled"
+                  ? "已取消"
+                  : working
+                    ? task?.status === "queued"
+                        ? "排队中"
+                        : task?.stage || "生成中"
+                    : image.deliveryStatus === "delivered"
+                      ? "已完成"
+                      : "待生成";
     const title = `${String(index + 1).padStart(2, "0")} · ${labelOf(imageTypes, image.imageType)}`;
     return (
         <article className={`commerce-output-card${selected ? " is-selected" : ""}`} data-ecommerce-image-id={image.id} data-status={failed ? "failed" : working ? "working" : status === "已完成" ? "done" : "idle"}>

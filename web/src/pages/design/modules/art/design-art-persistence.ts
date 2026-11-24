@@ -84,11 +84,7 @@ export function availableArtGenerationModel(models: string[], preferred: string,
  * 流式 delta 与全量快照会反复推送同一段内容，直接追加会让气泡重复爆炸；
  * 按 `turnId` 拼出的稳定 id 做原地更新，新文本覆盖旧文本，工具步骤保留最新状态。
  */
-export function applyArtAssistantEvent(
-    items: ArtAssistantLogEntry[],
-    turnId: string,
-    event: { kind: "assistant" | "reasoning" | "tool"; text?: string; toolName?: string; status?: string },
-): ArtAssistantLogEntry[] {
+export function applyArtAssistantEvent(items: ArtAssistantLogEntry[], turnId: string, event: { kind: "assistant" | "reasoning" | "tool"; text?: string; toolName?: string; status?: string }): ArtAssistantLogEntry[] {
     const id = event.kind === "tool" ? `${turnId}:tool:${event.toolName || "step"}` : `${turnId}:${event.kind}`;
     const text = event.kind === "tool" ? `${event.toolName || "step"} · ${event.status || "completed"}` : event.text || "";
     if (!text) return items;

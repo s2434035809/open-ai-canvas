@@ -26,6 +26,8 @@ async function delayedSubmit(change: "conversation" | "account" | "none") {
         createCreationSubmitGateRelease: () => () => undefined,
         prompt: visibleDraft,
         busy: false,
+        referenceReplacementBusy: false,
+        referenceDropLock: { current: false },
         activeConversation: sourceConversation,
         selectedModel: "image-model",
         useUserStore: { getState: () => ({ user: { id: scope } }) },

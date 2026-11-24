@@ -3,7 +3,33 @@
 import { conversationTimeFormatter, type CreationMessage } from "./creation-types";
 import { creationMessageNeedsResultSync } from "./creation-conversations";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
-import { AlertCircle, AlertTriangle, Blocks, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleStop, CloudOff, Copy, Download, FileText, Film, Image as ImageIcon, ImageOff, Maximize2, Music2, Orbit, Pencil, RefreshCw, RotateCcw, Sparkles, UserRound, X, type LucideIcon } from "lucide-react";
+import {
+    AlertCircle,
+    AlertTriangle,
+    Blocks,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
+    CircleStop,
+    CloudOff,
+    Copy,
+    Download,
+    FileText,
+    Film,
+    Image as ImageIcon,
+    ImageOff,
+    Maximize2,
+    Music2,
+    Orbit,
+    Pencil,
+    RefreshCw,
+    RotateCcw,
+    Sparkles,
+    UserRound,
+    X,
+    type LucideIcon,
+} from "lucide-react";
 import { GenerationToolCard, type GenerationToolStatus } from "@/components/ai/generation-tool-card";
 import { GenerationPhaseSteps } from "@/components/ai/generation-phase-steps";
 import { MessageReasoning } from "@/components/ai/message-reasoning";
@@ -34,6 +60,7 @@ import { creationResultEntries } from "./creation-result-urls";
 import { creationAgentLatestMediaTasks, projectCreationAgentMediaBatches } from "./creation-agent-conversation";
 import { saveAs } from "file-saver";
 import { createCreationImagesZip, creationImageDownloadBaseName, creationImagesZipName, downloadCreationImage } from "./creation-media-download";
+import { CREATION_IMAGE_DRAG_TYPE } from "./creation-reference-drop";
 
 export function CreationMessageView({
     item,
@@ -692,18 +719,10 @@ export function MediaResult({
             </div>
         ) : null;
     if (submissionNotice && !expectedResultCount) return submissionNotice;
-    if (item.status === "pending" && !expectedResultCount)
-        return <CreationMediaPending item={item} refreshing={refreshingResult} onRefresh={onRefreshResult || (() => {})} onRetry={() => void retryFailure()} />;
+    if (item.status === "pending" && !expectedResultCount) return <CreationMediaPending item={item} refreshing={refreshingResult} onRefresh={onRefreshResult || (() => {})} onRetry={() => void retryFailure()} />;
     if ((item.status === "error" || item.status === "cancelled") && !expectedResultCount)
         return (
-            <CreationMediaFailure
-                item={item}
-                recovering={recoveringSubmission}
-                refreshing={refreshingResult}
-                onRefresh={onRefreshResult || (() => void retryFailure())}
-                onRecoverMedia={onRecoverMedia || (() => {})}
-                onRetry={() => void retryFailure()}
-            />
+            <CreationMediaFailure item={item} recovering={recoveringSubmission} refreshing={refreshingResult} onRefresh={onRefreshResult || (() => void retryFailure())} onRecoverMedia={onRecoverMedia || (() => {})} onRetry={() => void retryFailure()} />
         );
     // 远端结果首次解析中不显示空态，避免先闪「没有返回可预览结果」再出现结果。
     if (!expectedResultCount || (!displayResultUrls.length && !resolving))
@@ -782,13 +801,7 @@ export function MediaResult({
             markResultMedia(key, "loaded");
         };
         return (
-            <div
-                key={storageKey || index}
-                className="creation-image-result"
-                data-media-state={state}
-                style={multi ? { aspectRatio: "1 / 1" } : creationResultTileStyle(ratio)}
-                aria-busy={state === "loading" || undefined}
-            >
+            <div key={storageKey || index} className="creation-image-result" data-media-state={state} style={multi ? { aspectRatio: "1 / 1" } : creationResultTileStyle(ratio)} aria-busy={state === "loading" || undefined}>
                 <button
                     type="button"
                     className="creation-image-result-preview"
@@ -809,6 +822,15 @@ export function MediaResult({
                                 key={`${key}:${mediaAttempts[key] || 0}`}
                                 src={url}
                                 alt={`生成结果 ${index + 1}`}
+                                draggable={state === "loaded"}
+                                onDragStart={(event) => {
+                                    if (state !== "loaded") {
+                                        event.preventDefault();
+                                        return;
+                                    }
+                                    event.dataTransfer.effectAllowed = "copy";
+                                    event.dataTransfer.setData(CREATION_IMAGE_DRAG_TYPE, JSON.stringify({ messageId: item.id, resultKey: key }));
+                                }}
                                 decoding="async"
                                 onLoad={markLoaded}
                                 onError={() => markResultMedia(key, "error")}
@@ -819,14 +841,7 @@ export function MediaResult({
                     )}
                     {state === "error" ? <CreationResultMediaError label="图片加载失败，点击重试" /> : null}
                 </button>
-                <button
-                    type="button"
-                    className="creation-image-result-download"
-                    onClick={() => void downloadImage(index)}
-                    disabled={!url || downloadingBatch || downloadingImage !== null}
-                    aria-label={`下载生成图片 ${index + 1}`}
-                    title="下载图片"
-                >
+                <button type="button" className="creation-image-result-download" onClick={() => void downloadImage(index)} disabled={!url || downloadingBatch || downloadingImage !== null} aria-label={`下载生成图片 ${index + 1}`} title="下载图片">
                     <Download aria-hidden="true" />
                 </button>
             </div>
@@ -1160,7 +1175,23 @@ function CreationMediaFailure({ item, recovering, refreshing, onRefresh, onRecov
     );
 }
 
-function CreationMediaNotice({ tone, icon: Icon, title, description, detail, actions, failureEntry = false }: { tone: "warning" | "error" | "neutral"; icon: LucideIcon; title: string; description: string; detail?: string; actions: ReactNode; failureEntry?: boolean }) {
+function CreationMediaNotice({
+    tone,
+    icon: Icon,
+    title,
+    description,
+    detail,
+    actions,
+    failureEntry = false,
+}: {
+    tone: "warning" | "error" | "neutral";
+    icon: LucideIcon;
+    title: string;
+    description: string;
+    detail?: string;
+    actions: ReactNode;
+    failureEntry?: boolean;
+}) {
     return (
         <div className={`creation-media-notice${tone === "error" || failureEntry ? " creation-media-error" : ""} is-${tone}`}>
             <span className="creation-media-notice-icon" aria-hidden="true">

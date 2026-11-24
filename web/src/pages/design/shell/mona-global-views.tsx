@@ -18,8 +18,14 @@ import { MonaGlobalView as GlobalViewId, useMonaShell } from "./mona-shell-conte
 
 const categories = ["全部", "专业影视", "动画动漫", "商业广告", "游戏创作", "音乐音频", "教育生活", "画布工作流"];
 const modules = [
-    ["创意画板", "art", "无限画布与视觉编辑", "✦"], ["AI 对话", "chat", "多模态创作助手", "◌"], ["音频工坊", "audio", "声音与配乐", "♫"], ["电商视觉", "ecommerce", "商品视觉套图", "▣"],
-    ["高清增强", "enhance", "清晰度与细节", "◇"], ["短剧影视", "tv/drama", "从脚本到成片", "▰"], ["创意套件", "suite/ai-apps", "专业工具集", "⌘"], ["图片分层", "layers", "透明图层拆解", "▥"],
+    ["创意画板", "art", "无限画布与视觉编辑", "✦"],
+    ["AI 对话", "chat", "多模态创作助手", "◌"],
+    ["音频工坊", "audio", "声音与配乐", "♫"],
+    ["电商视觉", "ecommerce", "商品视觉套图", "▣"],
+    ["高清增强", "enhance", "清晰度与细节", "◇"],
+    ["短剧影视", "tv/drama", "从脚本到成片", "▰"],
+    ["创意套件", "suite/ai-apps", "专业工具集", "⌘"],
+    ["图片分层", "layers", "透明图层拆解", "▥"],
 ] as const;
 
 export function MonaGlobalView({ view }: { view: GlobalViewId }) {
@@ -47,8 +53,16 @@ function GlobalHeader({ title, description, action }: { title: string; descripti
 }
 
 function MonaHome() {
-    const shell = useMonaShell(); const navigate = useNavigate(); const [prompt, setPrompt] = useState(""); const [files, setFiles] = useState<File[]>([]);
-    const submit = (event: FormEvent) => { event.preventDefault(); if (!prompt.trim()) return; shell?.closeGlobalView(); navigate(`/plugins/design/${prompt.includes("对话") ? "chat" : "art"}`); };
+    const shell = useMonaShell();
+    const navigate = useNavigate();
+    const [prompt, setPrompt] = useState("");
+    const [files, setFiles] = useState<File[]>([]);
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        if (!prompt.trim()) return;
+        shell?.closeGlobalView();
+        navigate(`/plugins/design/${prompt.includes("对话") ? "chat" : "art"}`);
+    };
     return (
         <div className="mona-home-view">
             <div className="mona-starfield" aria-hidden="true" />
@@ -85,9 +99,20 @@ function MonaHome() {
                 </div>
                 <div className="mona-workshop-grid">
                     {modules.map(([label, id, copy, icon]) => (
-                        <button key={id} type="button" className="mona-workshop-card" onClick={() => { shell?.closeGlobalView(); navigate(`/plugins/design/${id}`); }}>
+                        <button
+                            key={id}
+                            type="button"
+                            className="mona-workshop-card"
+                            onClick={() => {
+                                shell?.closeGlobalView();
+                                navigate(`/plugins/design/${id}`);
+                            }}
+                        >
                             <span className="mona-workshop-icon">{icon}</span>
-                            <span><strong>{label}</strong><small>{copy}</small></span>
+                            <span>
+                                <strong>{label}</strong>
+                                <small>{copy}</small>
+                            </span>
                             <ExternalLink size={14} />
                         </button>
                     ))}
@@ -98,21 +123,148 @@ function MonaHome() {
 }
 
 function MonaShowcase() {
-    const shell = useMonaShell(); const navigate = useNavigate(); const [category, setCategory] = useState("全部"); const [query, setQuery] = useState(""); const [items, setItems] = useState<DesignDocumentSummary[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("");
-    useEffect(() => { void listDesignDocuments().then((result) => setItems(result.items)).catch((cause) => setError(cause instanceof Error ? cause.message : "作品读取失败，请稍后重试。")).finally(() => setLoading(false)); }, []);
+    const shell = useMonaShell();
+    const navigate = useNavigate();
+    const [category, setCategory] = useState("全部");
+    const [query, setQuery] = useState("");
+    const [items, setItems] = useState<DesignDocumentSummary[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    useEffect(() => {
+        void listDesignDocuments()
+            .then((result) => setItems(result.items))
+            .catch((cause) => setError(cause instanceof Error ? cause.message : "作品读取失败，请稍后重试。"))
+            .finally(() => setLoading(false));
+    }, []);
     const filtered = items.filter((item) => (category === "全部" || categoryForModule(item.subModule) === category) && `${item.title} ${item.description}`.toLowerCase().includes(query.toLowerCase()));
-    const share = async () => { const url = window.location.origin + window.location.pathname; try { if (navigator.share) await navigator.share({ title: "设计工作台", url }); else await navigator.clipboard.writeText(url); } catch { /* 用户取消分享 */ } };
-    const open = (item: DesignDocumentSummary) => { const route = designProjectRoute(item.subModule, item.id); shell?.closeGlobalView(); navigate(route.pathname, route.state ? { state: route.state } : undefined); };
-    return <div className="mona-global-page"><GlobalHeader title="作品展示" description="浏览已保存的设计项目。" action={<button className="mona-light-button" type="button" onClick={() => void share()}><Share2 size={15} /> 分享画布</button>} /><div className="mona-tabs"><button className="is-active" type="button">作品广场</button><button type="button" onClick={() => { shell?.closeGlobalView(); navigate("/plugins/design/art"); }}>我的投稿</button></div><div className="mona-filter-row"><div>{categories.map((item) => <button key={item} type="button" className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>)}</div><label className="mona-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索作品" /></label></div>{error ? <p className="mona-error" role="alert">{error}</p> : null}{loading ? <div className="mona-loading"><Loader2 className="mona-spin" /> 正在读取作品</div> : filtered.length ? <div className="mona-showcase-grid">{filtered.map((item) => <button type="button" className="mona-showcase-card" key={item.id} onClick={() => open(item)}><div className="mona-showcase-cover" style={{ backgroundImage: item.coverUrl ? `url(${item.coverUrl})` : undefined }}><span>{item.title || "未命名项目"}</span></div><strong>{item.title || "未命名项目"}</strong><small>{item.pageCount} 个画板 · {new Date(item.updatedAt).toLocaleDateString()}</small></button>)}</div> : <div className="mona-empty-panel"><FolderOpen size={30} /><h2>已保存的作品会显示在这里</h2><p>新建项目并保存后，可从此处打开继续编辑。</p><button type="button" className="mona-light-button" onClick={() => { shell?.closeGlobalView(); navigate("/plugins/design/art"); }}>打开创意画板</button></div>}</div>;
+    const share = async () => {
+        const url = window.location.origin + window.location.pathname;
+        try {
+            if (navigator.share) await navigator.share({ title: "设计工作台", url });
+            else await navigator.clipboard.writeText(url);
+        } catch {
+            /* 用户取消分享 */
+        }
+    };
+    const open = (item: DesignDocumentSummary) => {
+        const route = designProjectRoute(item.subModule, item.id);
+        shell?.closeGlobalView();
+        navigate(route.pathname, route.state ? { state: route.state } : undefined);
+    };
+    return (
+        <div className="mona-global-page">
+            <GlobalHeader
+                title="作品展示"
+                description="浏览已保存的设计项目。"
+                action={
+                    <button className="mona-light-button" type="button" onClick={() => void share()}>
+                        <Share2 size={15} /> 分享画布
+                    </button>
+                }
+            />
+            <div className="mona-tabs">
+                <button className="is-active" type="button">
+                    作品广场
+                </button>
+                <button
+                    type="button"
+                    onClick={() => {
+                        shell?.closeGlobalView();
+                        navigate("/plugins/design/art");
+                    }}
+                >
+                    我的投稿
+                </button>
+            </div>
+            <div className="mona-filter-row">
+                <div>
+                    {categories.map((item) => (
+                        <button key={item} type="button" className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>
+                            {item}
+                        </button>
+                    ))}
+                </div>
+                <label className="mona-search">
+                    <Search size={15} />
+                    <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索作品" />
+                </label>
+            </div>
+            {error ? (
+                <p className="mona-error" role="alert">
+                    {error}
+                </p>
+            ) : null}
+            {loading ? (
+                <div className="mona-loading">
+                    <Loader2 className="mona-spin" /> 正在读取作品
+                </div>
+            ) : filtered.length ? (
+                <div className="mona-showcase-grid">
+                    {filtered.map((item) => (
+                        <button type="button" className="mona-showcase-card" key={item.id} onClick={() => open(item)}>
+                            <div className="mona-showcase-cover" style={{ backgroundImage: item.coverUrl ? `url(${item.coverUrl})` : undefined }}>
+                                <span>{item.title || "未命名项目"}</span>
+                            </div>
+                            <strong>{item.title || "未命名项目"}</strong>
+                            <small>
+                                {item.pageCount} 个画板 · {new Date(item.updatedAt).toLocaleDateString()}
+                            </small>
+                        </button>
+                    ))}
+                </div>
+            ) : (
+                <div className="mona-empty-panel">
+                    <FolderOpen size={30} />
+                    <h2>已保存的作品会显示在这里</h2>
+                    <p>新建项目并保存后，可从此处打开继续编辑。</p>
+                    <button
+                        type="button"
+                        className="mona-light-button"
+                        onClick={() => {
+                            shell?.closeGlobalView();
+                            navigate("/plugins/design/art");
+                        }}
+                    >
+                        打开创意画板
+                    </button>
+                </div>
+            )}
+        </div>
+    );
 }
 
 function MonaReferences() {
-    const shell = useMonaShell(); const navigate = useNavigate(); const send = useDesignHandoffStore((state) => state.send);
-    const [query, setQuery] = useState("极简海报"); const [items, setItems] = useState<PinterestPinItem[]>([]); const [bookmark, setBookmark] = useState(""); const [aspect, setAspect] = useState("all"); const [loading, setLoading] = useState(false); const [error, setError] = useState("");
-    const search = async (next = false) => { setLoading(true); setError(""); try { const result = await searchPinterestPins(query.trim() || "設計灵感", next ? bookmark : undefined); setItems((current) => next ? [...current, ...result.items] : result.items); setBookmark(result.bookmark); } catch (cause) { setError(cause instanceof Error ? cause.message : "Pinterest 灵感加载失败，请检查连接后重试。"); } finally { setLoading(false); } };
-    useEffect(() => { void search(); }, []);
+    const shell = useMonaShell();
+    const navigate = useNavigate();
+    const send = useDesignHandoffStore((state) => state.send);
+    const [query, setQuery] = useState("极简海报");
+    const [items, setItems] = useState<PinterestPinItem[]>([]);
+    const [bookmark, setBookmark] = useState("");
+    const [aspect, setAspect] = useState("all");
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
+    const search = async (next = false) => {
+        setLoading(true);
+        setError("");
+        try {
+            const result = await searchPinterestPins(query.trim() || "設計灵感", next ? bookmark : undefined);
+            setItems((current) => (next ? [...current, ...result.items] : result.items));
+            setBookmark(result.bookmark);
+        } catch (cause) {
+            setError(cause instanceof Error ? cause.message : "Pinterest 灵感加载失败，请检查连接后重试。");
+        } finally {
+            setLoading(false);
+        }
+    };
+    useEffect(() => {
+        void search();
+    }, []);
     const filtered = items.filter((item) => aspect === "all" || (aspect === "portrait" ? item.height > item.width : item.width === item.height));
-    const handoff = (item: PinterestPinItem, referenceOnly = false) => { send("art", [{ kind: "image", url: item.proxyImageUrl || item.imageUrl, width: item.width, height: item.height, name: item.title || "Pinterest 灵感", metadata: { source: item.pinUrl, referenceOnly } }], "art"); shell?.closeGlobalView(); navigate("/plugins/design/art"); };
+    const handoff = (item: PinterestPinItem, referenceOnly = false) => {
+        send("art", [{ kind: "image", url: item.proxyImageUrl || item.imageUrl, width: item.width, height: item.height, name: item.title || "Pinterest 灵感", metadata: { source: item.pinUrl, referenceOnly } }], "art");
+        shell?.closeGlobalView();
+        navigate("/plugins/design/art");
+    };
     return (
         <div className="mona-global-page">
             <div className="mona-ref-hero">
@@ -123,18 +275,39 @@ function MonaReferences() {
                 <p>实时检索 Pinterest 高清作品，浏览不同构图与风格，一键带入画布。</p>
                 <div className="mona-reference-search">
                     <Search size={17} />
-                    <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void search(); }} placeholder="搜索风格、主题或场景..." />
-                    <button type="button" onClick={() => void search()} aria-label="搜索"><Search size={15} /></button>
+                    <input
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter") void search();
+                        }}
+                        placeholder="搜索风格、主题或场景..."
+                    />
+                    <button type="button" onClick={() => void search()} aria-label="搜索">
+                        <Search size={15} />
+                    </button>
                 </div>
             </div>
             <div className="mona-ref-filter">
-                {[["all", "全部作品"], ["portrait", "竖幅"], ["square", "方形"]].map(([id, label]) => (
-                    <button key={id} className={aspect === id ? "is-active" : ""} type="button" onClick={() => setAspect(id)}>{label}</button>
+                {[
+                    ["all", "全部作品"],
+                    ["portrait", "竖幅"],
+                    ["square", "方形"],
+                ].map(([id, label]) => (
+                    <button key={id} className={aspect === id ? "is-active" : ""} type="button" onClick={() => setAspect(id)}>
+                        {label}
+                    </button>
                 ))}
             </div>
-            {error ? <p className="mona-error" role="alert">{error}</p> : null}
+            {error ? (
+                <p className="mona-error" role="alert">
+                    {error}
+                </p>
+            ) : null}
             {loading && !items.length ? (
-                <div className="mona-loading"><Loader2 className="mona-spin" /> 正在连接 Pinterest 拉取高清灵感…</div>
+                <div className="mona-loading">
+                    <Loader2 className="mona-spin" /> 正在连接 Pinterest 拉取高清灵感…
+                </div>
             ) : (
                 <>
                     <div className="mona-pin-grid">
@@ -158,15 +331,23 @@ function MonaReferences() {
                                 <div className="mona-pin-overlay">
                                     <strong>{item.title || "Pinterest 灵感"}</strong>
                                     <div>
-                                        <button type="button" onClick={() => handoff(item, true)}>加入参考</button>
-                                        <button type="button" onClick={() => handoff(item)}>插入画板</button>
+                                        <button type="button" onClick={() => handoff(item, true)}>
+                                            加入参考
+                                        </button>
+                                        <button type="button" onClick={() => handoff(item)}>
+                                            插入画板
+                                        </button>
                                     </div>
                                 </div>
                             </article>
                         ))}
                     </div>
                     {!filtered.length && !loading ? <p className="mona-global-note">没有符合当前画幅的图片。</p> : null}
-                    {bookmark ? <button className="mona-load-more" disabled={loading} type="button" onClick={() => void search(true)}>{loading ? "正在加载…" : "加载更多灵感"}</button> : null}
+                    {bookmark ? (
+                        <button className="mona-load-more" disabled={loading} type="button" onClick={() => void search(true)}>
+                            {loading ? "正在加载…" : "加载更多灵感"}
+                        </button>
+                    ) : null}
                 </>
             )}
         </div>
@@ -221,7 +402,14 @@ function MonaAssets() {
                 title="资产"
                 description="选择素材类型，再发送到对应工作坊。"
                 action={
-                    <button className="mona-light-button" type="button" onClick={() => { shell?.closeGlobalView(); navigate("/assets"); }}>
+                    <button
+                        className="mona-light-button"
+                        type="button"
+                        onClick={() => {
+                            shell?.closeGlobalView();
+                            navigate("/assets");
+                        }}
+                    >
                         <ImagePlus size={15} /> 打开素材管理
                     </button>
                 }
@@ -234,7 +422,9 @@ function MonaAssets() {
                 ))}
             </div>
             {loading && !visible.length ? (
-                <div className="mona-loading"><Loader2 className="mona-spin" /> 正在读取素材库…</div>
+                <div className="mona-loading">
+                    <Loader2 className="mona-spin" /> 正在读取素材库…
+                </div>
             ) : visible.length ? (
                 <div className="mona-project-grid">
                     {visible.map((asset) => (
@@ -245,7 +435,14 @@ function MonaAssets() {
                             <strong>{asset.title}</strong>
                             <small>{asset.kind}</small>
                             <div className="mona-asset-actions">
-                                {([["art", "创意画板"], ["enhance", "高清增强"], ["layers", "图片分层"], ["suite/color", "专业调色"]] as const).map(([target, label]) => (
+                                {(
+                                    [
+                                        ["art", "创意画板"],
+                                        ["enhance", "高清增强"],
+                                        ["layers", "图片分层"],
+                                        ["suite/color", "专业调色"],
+                                    ] as const
+                                ).map(([target, label]) => (
                                     <button key={target} type="button" onClick={() => sendAsset(asset, target)}>
                                         {label}
                                     </button>
@@ -259,7 +456,14 @@ function MonaAssets() {
                     <ImagePlus size={30} />
                     <h2>素材将显示在这里</h2>
                     <p>从素材管理添加图片、视频或音频，再带入对应工作坊。</p>
-                    <button className="mona-light-button" type="button" onClick={() => { shell?.closeGlobalView(); navigate("/assets"); }}>
+                    <button
+                        className="mona-light-button"
+                        type="button"
+                        onClick={() => {
+                            shell?.closeGlobalView();
+                            navigate("/assets");
+                        }}
+                    >
                         打开素材管理
                     </button>
                 </div>
@@ -273,55 +477,89 @@ function sendToArt(id: string, kind: "image" | "video" | "audio", url: string, t
 }
 
 export function designProjectModuleLabel(subModule: string): string {
-  switch (subModule) {
-    case "art": return "创意画板";
-    case "chat": return "AI 对话";
-    case "ecommerce": return "电商视觉";
-    case "enhance": return "高清增强";
-    case "layers": return "图片分层";
-    case "audio": return "音频工坊";
-    case "tv-remix": return "视频复刻";
-    case "tv-clip": return "智能剪辑";
-    case "tv-filmstage": return "3D 片场";
-    case "tv":
-    case "drama": return "短剧影视";
-    case "suite-realtime": return "实时绘制";
-    case "suite-color": return "专业调色";
-    case "suite-workflow": return "工作流";
-    default: return "创意画板";
-  }
+    switch (subModule) {
+        case "art":
+            return "创意画板";
+        case "chat":
+            return "AI 对话";
+        case "ecommerce":
+            return "电商视觉";
+        case "enhance":
+            return "高清增强";
+        case "layers":
+            return "图片分层";
+        case "audio":
+            return "音频工坊";
+        case "tv-remix":
+            return "视频复刻";
+        case "tv-clip":
+            return "智能剪辑";
+        case "tv-filmstage":
+            return "3D 片场";
+        case "tv":
+        case "drama":
+            return "短剧影视";
+        case "suite-realtime":
+            return "实时绘制";
+        case "suite-color":
+            return "专业调色";
+        case "suite-workflow":
+            return "工作流";
+        default:
+            return "创意画板";
+    }
 }
 
 export function designProjectTabForSubModule(subModule: string): string {
-  if (subModule.startsWith("tv") || subModule === "drama") return "短剧影视";
-  if (subModule.startsWith("suite")) return "创意套件";
-  switch (subModule) {
-    case "art": return "创意画板";
-    case "chat": return "AI 对话";
-    case "ecommerce": return "电商视觉";
-    case "enhance": return "高清增强";
-    case "layers": return "图片分层";
-    case "audio": return "音频工坊";
-    default: return "创意画板";
-  }
+    if (subModule.startsWith("tv") || subModule === "drama") return "短剧影视";
+    if (subModule.startsWith("suite")) return "创意套件";
+    switch (subModule) {
+        case "art":
+            return "创意画板";
+        case "chat":
+            return "AI 对话";
+        case "ecommerce":
+            return "电商视觉";
+        case "enhance":
+            return "高清增强";
+        case "layers":
+            return "图片分层";
+        case "audio":
+            return "音频工坊";
+        default:
+            return "创意画板";
+    }
 }
 
 export function designProjectRoute(subModule: string, id: string): { pathname: string; state?: Record<string, unknown> } {
-  switch (subModule) {
-    case "art": return { pathname: `/plugins/design/art/${id}` };
-    case "chat": return { pathname: `/plugins/design/chat/${id}` };
-    case "enhance": return { pathname: "/plugins/design/enhance", state: { enhanceHistoryId: id } };
-    case "layers": return { pathname: `/plugins/design/layers/${id}` };
-    case "ecommerce": return { pathname: "/plugins/design/ecommerce", state: { ecommerceHistoryId: id } };
-    case "audio": return { pathname: `/plugins/design/audio/studio?project=${encodeURIComponent(id)}` };
-    case "tv-remix": return { pathname: `/plugins/design/tv/video-remix/${id}` };
-    case "tv-clip": return { pathname: `/plugins/design/tv/clip/${id}` };
-    case "tv-filmstage": return { pathname: `/plugins/design/tv/filmstage/${id}` };
-    case "suite-realtime": return { pathname: `/plugins/design/suite/realtime/${id}` };
-    case "suite-color": return { pathname: `/plugins/design/suite/color/${id}` };
-    case "suite-workflow": return { pathname: "/plugins/design/suite/workflow", state: { workflowProjectId: id } };
-    default: return { pathname: `/plugins/design/art/${id}` };
-  }
+    switch (subModule) {
+        case "art":
+            return { pathname: `/plugins/design/art/${id}` };
+        case "chat":
+            return { pathname: `/plugins/design/chat/${id}` };
+        case "enhance":
+            return { pathname: "/plugins/design/enhance", state: { enhanceHistoryId: id } };
+        case "layers":
+            return { pathname: `/plugins/design/layers/${id}` };
+        case "ecommerce":
+            return { pathname: "/plugins/design/ecommerce", state: { ecommerceHistoryId: id } };
+        case "audio":
+            return { pathname: `/plugins/design/audio/studio?project=${encodeURIComponent(id)}` };
+        case "tv-remix":
+            return { pathname: `/plugins/design/tv/video-remix/${id}` };
+        case "tv-clip":
+            return { pathname: `/plugins/design/tv/clip/${id}` };
+        case "tv-filmstage":
+            return { pathname: `/plugins/design/tv/filmstage/${id}` };
+        case "suite-realtime":
+            return { pathname: `/plugins/design/suite/realtime/${id}` };
+        case "suite-color":
+            return { pathname: `/plugins/design/suite/color/${id}` };
+        case "suite-workflow":
+            return { pathname: "/plugins/design/suite/workflow", state: { workflowProjectId: id } };
+        default:
+            return { pathname: `/plugins/design/art/${id}` };
+    }
 }
 
 type ProjectRow = { id: string; kind: "document" | "chat"; title: string; subModule: string; coverUrl: string; pageCount: number; updatedAt: string };
@@ -329,239 +567,259 @@ type ProjectRow = { id: string; kind: "document" | "chat"; title: string; subMod
 const PROJECT_TABS = ["全部", "创意画板", "AI 对话", "电商视觉", "高清增强", "图片分层", "短剧影视", "音频工坊", "创意套件"];
 
 function MonaProjects() {
-  const shell = useMonaShell();
-  const navigate = useNavigate();
-  const [items, setItems] = useState<ProjectRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [kind, setKind] = useState("全部");
-  const [query, setQuery] = useState("");
-  const [renameTarget, setRenameTarget] = useState<ProjectRow | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<ProjectRow | null>(null);
-  const [mutating, setMutating] = useState(false);
-  const [actionError, setActionError] = useState("");
+    const shell = useMonaShell();
+    const navigate = useNavigate();
+    const [items, setItems] = useState<ProjectRow[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [kind, setKind] = useState("全部");
+    const [query, setQuery] = useState("");
+    const [renameTarget, setRenameTarget] = useState<ProjectRow | null>(null);
+    const [renameDraft, setRenameDraft] = useState("");
+    const [deleteTarget, setDeleteTarget] = useState<ProjectRow | null>(null);
+    const [mutating, setMutating] = useState(false);
+    const [actionError, setActionError] = useState("");
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const [docs, chats] = await Promise.allSettled([listDesignDocuments(), listAgentSessions({ surface: "creation", limit: 50 })]);
-    const rows: ProjectRow[] = [];
-    if (docs.status === "fulfilled") {
-      for (const item of docs.value.items) {
-        if (item.description === "ecommerce-preferences") continue;
-        rows.push({ id: item.id, kind: "document", title: item.title || "未命名项目", subModule: item.subModule || "art", coverUrl: item.coverUrl || "", pageCount: item.pageCount || 1, updatedAt: item.updatedAt });
-      }
-    }
-    if (chats.status === "fulfilled") {
-      for (const s of chats.value.sessions) {
-        rows.push({ id: s.id, kind: "chat", subModule: "chat", title: s.title || "AI 对话", coverUrl: "", pageCount: 1, updatedAt: s.updatedAt || s.createdAt });
-      }
-    }
-    rows.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-    setItems(rows);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    return onDesignDocumentsChanged(() => { void refresh(); });
-  }, [refresh]);
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items.filter((item) => (kind === "全部" || designProjectTabForSubModule(item.subModule) === kind) && (!q || item.title.toLowerCase().includes(q)));
-  }, [items, kind, query]);
-
-  const openItem = (item: ProjectRow) => {
-    const route = designProjectRoute(item.subModule, item.id);
-    shell?.closeGlobalView();
-    navigate(route.pathname, route.state ? { state: route.state } : undefined);
-  };
-
-  const createNew = async () => {
-    setMutating(true);
-    setActionError("");
-    try {
-      const nextTitle = `未命名项目 ${items.filter((i) => i.kind === "document").length + 1}`;
-      const doc = createDesignDocument(nextTitle);
-      const result = await createRemoteDesignDocument({
-        title: doc.title,
-        description: "创意画板项目",
-        coverUrl: "",
-        pageCount: doc.pages.length,
-        doc,
-      });
-      emitDesignDocumentsChanged();
-      openItem({ id: result.id, kind: "document", title: result.title, subModule: result.subModule || "art", coverUrl: result.coverUrl || "", pageCount: result.pageCount || 1, updatedAt: result.updatedAt || "" });
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "新建项目失败，请重试");
-    } finally {
-      setMutating(false);
-    }
-  };
-
-  const duplicate = async (item: ProjectRow) => {
-    setMutating(true);
-    setActionError("");
-    try {
-      const loaded = await getDesignDocument(item.id);
-      const doc = {
-        ...loaded.doc,
-        title: `${loaded.title || item.title} 副本`,
-        pages: loaded.doc.pages.map((page) => ({
-          ...page,
-          id: crypto.randomUUID(),
-          elements: page.elements.map((element) => ({ ...element, id: crypto.randomUUID() })),
-        })),
-      };
-      await createRemoteDesignDocument({
-        title: doc.title,
-        description: loaded.description,
-        coverUrl: loaded.coverUrl,
-        pageCount: doc.pages.length,
-        doc,
-      });
-      emitDesignDocumentsChanged();
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "复制项目失败，请重试");
-    } finally {
-      setMutating(false);
-    }
-  };
-
-  const confirmRename = async () => {
-    const title = renameDraft.trim();
-    if (!renameTarget || !title) return;
-    setMutating(true);
-    setActionError("");
-    try {
-      const loaded = await getDesignDocument(renameTarget.id);
-      await saveDesignDocument(renameTarget.id, {
-        title,
-        description: loaded.description,
-        coverUrl: loaded.coverUrl,
-        pageCount: loaded.pageCount,
-        doc: { ...loaded.doc, title },
-      });
-      setItems((prev) => prev.map((row) => (row.id === renameTarget.id ? { ...row, title } : row)));
-      emitDesignDocumentsChanged();
-      setRenameTarget(null);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "重命名失败，请重试");
-    } finally {
-      setMutating(false);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setMutating(true);
-    setActionError("");
-    try {
-      await (deleteTarget.kind === "chat" ? deleteAgentSession(deleteTarget.id) : deleteDesignDocument(deleteTarget.id));
-      setItems((prev) => prev.filter((row) => !(row.id === deleteTarget.id && row.kind === deleteTarget.kind)));
-      emitDesignDocumentsChanged();
-      setDeleteTarget(null);
-    } catch (cause) {
-      setActionError(cause instanceof Error ? `删除失败：${cause.message}` : "删除失败，请检查该会话是否仍在运行");
-      setDeleteTarget(null);
-    } finally {
-      setMutating(false);
-    }
-  };
-
-  return (
-    <div className="mona-global-page">
-      <GlobalHeader
-        title="项目总览"
-        description="统一查看、检索与管理所有创意模块的云端工程与小影会话。"
-        action={
-          <button className="mona-light-button" type="button" onClick={() => void createNew()}>
-            <Plus size={15} /> 新建项目
-          </button>
+    const refresh = useCallback(async () => {
+        setLoading(true);
+        const [docs, chats] = await Promise.allSettled([listDesignDocuments(), listAgentSessions({ surface: "creation", limit: 50 })]);
+        const rows: ProjectRow[] = [];
+        if (docs.status === "fulfilled") {
+            for (const item of docs.value.items) {
+                if (item.description === "ecommerce-preferences") continue;
+                rows.push({ id: item.id, kind: "document", title: item.title || "未命名项目", subModule: item.subModule || "art", coverUrl: item.coverUrl || "", pageCount: item.pageCount || 1, updatedAt: item.updatedAt });
+            }
         }
-      />
-      <div className="mona-project-toolbar">
-        <div className="mona-ref-filter" style={{ margin: 0, flexWrap: "wrap" }}>
-          {PROJECT_TABS.map((tab) => (
-            <button key={tab} type="button" className={tab === kind ? "is-active" : undefined} onClick={() => setKind(tab)}>
-              {tab}
-            </button>
-          ))}
-        </div>
-        <label className="mona-search">
-          <Search size={14} />
-          <input placeholder="搜索项目" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </div>
-      {actionError ? <p className="mona-error" role="alert">{actionError}</p> : null}
-      {loading ? (
-        <div className="mona-loading"><Loader2 className="mona-spin" size={18} /> 正在加载项目…</div>
-      ) : visible.length === 0 ? (
-        <div className="mona-empty-panel">
-          <FolderOpen size={30} />
-          <h2>暂无项目</h2>
-          <p>在任意模块创建的工程与小影会话都会汇总在这里。</p>
-        </div>
-      ) : (
-        <div className="mona-project-grid">
-          {visible.map((item) => {
-            const cover = item.coverUrl ? resolveResourceUrl(item.coverUrl, item.coverUrl) || item.coverUrl : "";
-            return (
-              <article key={`${item.kind}-${item.id}`} className="mona-project-card">
-                <button type="button" className="mona-project-open" onClick={() => openItem(item)}>
-                  <div className="mona-project-cover">
-                    {cover ? <img src={cover} alt={item.title} /> : <FolderOpen size={22} />}
-                  </div>
-                  <div style={{ padding: "10px 13px 0" }}>
-                    <span className="mona-project-badge">{designProjectModuleLabel(item.subModule)}</span>
-                  </div>
-                  <strong>{item.title}</strong>
-                  <small>{new Date(item.updatedAt).toLocaleString()}</small>
-                </button>
-                <div className="mona-project-actions">
-                  {item.kind !== "chat" && (
-                    <>
-                      <button type="button" onClick={() => { setRenameTarget(item); setRenameDraft(item.title); }}>
-                        <Pencil size={12} /> 重命名
-                      </button>
-                      <button type="button" disabled={mutating} onClick={() => void duplicate(item)}>
-                        <Copy size={12} /> 复制
-                      </button>
-                    </>
-                  )}
-                  <button type="button" onClick={() => setDeleteTarget(item)} style={{ color: "#f87171" }}>
-                    <Trash2 size={12} /> 删除
-                  </button>
+        if (chats.status === "fulfilled") {
+            for (const s of chats.value.sessions) {
+                rows.push({ id: s.id, kind: "chat", subModule: "chat", title: s.title || "AI 对话", coverUrl: "", pageCount: 1, updatedAt: s.updatedAt || s.createdAt });
+            }
+        }
+        rows.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+        setItems(rows);
+        setLoading(false);
+    }, []);
+
+    useEffect(() => {
+        void refresh();
+        return onDesignDocumentsChanged(() => {
+            void refresh();
+        });
+    }, [refresh]);
+
+    const visible = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        return items.filter((item) => (kind === "全部" || designProjectTabForSubModule(item.subModule) === kind) && (!q || item.title.toLowerCase().includes(q)));
+    }, [items, kind, query]);
+
+    const openItem = (item: ProjectRow) => {
+        const route = designProjectRoute(item.subModule, item.id);
+        shell?.closeGlobalView();
+        navigate(route.pathname, route.state ? { state: route.state } : undefined);
+    };
+
+    const createNew = async () => {
+        setMutating(true);
+        setActionError("");
+        try {
+            const nextTitle = `未命名项目 ${items.filter((i) => i.kind === "document").length + 1}`;
+            const doc = createDesignDocument(nextTitle);
+            const result = await createRemoteDesignDocument({
+                title: doc.title,
+                description: "创意画板项目",
+                coverUrl: "",
+                pageCount: doc.pages.length,
+                doc,
+            });
+            emitDesignDocumentsChanged();
+            openItem({ id: result.id, kind: "document", title: result.title, subModule: result.subModule || "art", coverUrl: result.coverUrl || "", pageCount: result.pageCount || 1, updatedAt: result.updatedAt || "" });
+        } catch (cause) {
+            setActionError(cause instanceof Error ? cause.message : "新建项目失败，请重试");
+        } finally {
+            setMutating(false);
+        }
+    };
+
+    const duplicate = async (item: ProjectRow) => {
+        setMutating(true);
+        setActionError("");
+        try {
+            const loaded = await getDesignDocument(item.id);
+            const doc = {
+                ...loaded.doc,
+                title: `${loaded.title || item.title} 副本`,
+                pages: loaded.doc.pages.map((page) => ({
+                    ...page,
+                    id: crypto.randomUUID(),
+                    elements: page.elements.map((element) => ({ ...element, id: crypto.randomUUID() })),
+                })),
+            };
+            await createRemoteDesignDocument({
+                title: doc.title,
+                description: loaded.description,
+                coverUrl: loaded.coverUrl,
+                pageCount: doc.pages.length,
+                doc,
+            });
+            emitDesignDocumentsChanged();
+        } catch (cause) {
+            setActionError(cause instanceof Error ? cause.message : "复制项目失败，请重试");
+        } finally {
+            setMutating(false);
+        }
+    };
+
+    const confirmRename = async () => {
+        const title = renameDraft.trim();
+        if (!renameTarget || !title) return;
+        setMutating(true);
+        setActionError("");
+        try {
+            const loaded = await getDesignDocument(renameTarget.id);
+            await saveDesignDocument(renameTarget.id, {
+                title,
+                description: loaded.description,
+                coverUrl: loaded.coverUrl,
+                pageCount: loaded.pageCount,
+                doc: { ...loaded.doc, title },
+            });
+            setItems((prev) => prev.map((row) => (row.id === renameTarget.id ? { ...row, title } : row)));
+            emitDesignDocumentsChanged();
+            setRenameTarget(null);
+        } catch (cause) {
+            setActionError(cause instanceof Error ? cause.message : "重命名失败，请重试");
+        } finally {
+            setMutating(false);
+        }
+    };
+
+    const confirmDelete = async () => {
+        if (!deleteTarget) return;
+        setMutating(true);
+        setActionError("");
+        try {
+            await (deleteTarget.kind === "chat" ? deleteAgentSession(deleteTarget.id) : deleteDesignDocument(deleteTarget.id));
+            setItems((prev) => prev.filter((row) => !(row.id === deleteTarget.id && row.kind === deleteTarget.kind)));
+            emitDesignDocumentsChanged();
+            setDeleteTarget(null);
+        } catch (cause) {
+            setActionError(cause instanceof Error ? `删除失败：${cause.message}` : "删除失败，请检查该会话是否仍在运行");
+            setDeleteTarget(null);
+        } finally {
+            setMutating(false);
+        }
+    };
+
+    return (
+        <div className="mona-global-page">
+            <GlobalHeader
+                title="项目总览"
+                description="统一查看、检索与管理所有创意模块的云端工程与小影会话。"
+                action={
+                    <button className="mona-light-button" type="button" onClick={() => void createNew()}>
+                        <Plus size={15} /> 新建项目
+                    </button>
+                }
+            />
+            <div className="mona-project-toolbar">
+                <div className="mona-ref-filter" style={{ margin: 0, flexWrap: "wrap" }}>
+                    {PROJECT_TABS.map((tab) => (
+                        <button key={tab} type="button" className={tab === kind ? "is-active" : undefined} onClick={() => setKind(tab)}>
+                            {tab}
+                        </button>
+                    ))}
                 </div>
-              </article>
-            );
-          })}
+                <label className="mona-search">
+                    <Search size={14} />
+                    <input placeholder="搜索项目" value={query} onChange={(e) => setQuery(e.target.value)} />
+                </label>
+            </div>
+            {actionError ? (
+                <p className="mona-error" role="alert">
+                    {actionError}
+                </p>
+            ) : null}
+            {loading ? (
+                <div className="mona-loading">
+                    <Loader2 className="mona-spin" size={18} /> 正在加载项目…
+                </div>
+            ) : visible.length === 0 ? (
+                <div className="mona-empty-panel">
+                    <FolderOpen size={30} />
+                    <h2>暂无项目</h2>
+                    <p>在任意模块创建的工程与小影会话都会汇总在这里。</p>
+                </div>
+            ) : (
+                <div className="mona-project-grid">
+                    {visible.map((item) => {
+                        const cover = item.coverUrl ? resolveResourceUrl(item.coverUrl, item.coverUrl) || item.coverUrl : "";
+                        return (
+                            <article key={`${item.kind}-${item.id}`} className="mona-project-card">
+                                <button type="button" className="mona-project-open" onClick={() => openItem(item)}>
+                                    <div className="mona-project-cover">{cover ? <img src={cover} alt={item.title} /> : <FolderOpen size={22} />}</div>
+                                    <div style={{ padding: "10px 13px 0" }}>
+                                        <span className="mona-project-badge">{designProjectModuleLabel(item.subModule)}</span>
+                                    </div>
+                                    <strong>{item.title}</strong>
+                                    <small>{new Date(item.updatedAt).toLocaleString()}</small>
+                                </button>
+                                <div className="mona-project-actions">
+                                    {item.kind !== "chat" && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setRenameTarget(item);
+                                                    setRenameDraft(item.title);
+                                                }}
+                                            >
+                                                <Pencil size={12} /> 重命名
+                                            </button>
+                                            <button type="button" disabled={mutating} onClick={() => void duplicate(item)}>
+                                                <Copy size={12} /> 复制
+                                            </button>
+                                        </>
+                                    )}
+                                    <button type="button" onClick={() => setDeleteTarget(item)} style={{ color: "#f87171" }}>
+                                        <Trash2 size={12} /> 删除
+                                    </button>
+                                </div>
+                            </article>
+                        );
+                    })}
+                </div>
+            )}
+            <AppModal
+                open={!!renameTarget}
+                title="重命名项目"
+                onCancel={() => setRenameTarget(null)}
+                footer={[
+                    <Button key="cancel" onClick={() => setRenameTarget(null)}>
+                        取消
+                    </Button>,
+                    <Button key="ok" type="primary" loading={mutating} disabled={!renameDraft.trim()} onClick={() => void confirmRename()}>
+                        确定
+                    </Button>,
+                ]}
+            >
+                <Input autoFocus value={renameDraft} onChange={(e) => setRenameDraft(e.target.value)} onPressEnter={() => void confirmRename()} />
+            </AppModal>
+            <AppModal
+                open={!!deleteTarget}
+                title="删除项目"
+                onCancel={() => setDeleteTarget(null)}
+                footer={[
+                    <Button key="cancel" onClick={() => setDeleteTarget(null)}>
+                        取消
+                    </Button>,
+                    <Button key="ok" danger type="primary" loading={mutating} onClick={() => void confirmDelete()}>
+                        删除
+                    </Button>,
+                ]}
+            >
+                确定删除「{deleteTarget?.title}」吗？此操作不可撤销。
+            </AppModal>
         </div>
-      )}
-      <AppModal
-        open={!!renameTarget}
-        title="重命名项目"
-        onCancel={() => setRenameTarget(null)}
-        footer={[
-          <Button key="cancel" onClick={() => setRenameTarget(null)}>取消</Button>,
-          <Button key="ok" type="primary" loading={mutating} disabled={!renameDraft.trim()} onClick={() => void confirmRename()}>确定</Button>,
-        ]}
-      >
-        <Input autoFocus value={renameDraft} onChange={(e) => setRenameDraft(e.target.value)} onPressEnter={() => void confirmRename()} />
-      </AppModal>
-      <AppModal
-        open={!!deleteTarget}
-        title="删除项目"
-        onCancel={() => setDeleteTarget(null)}
-        footer={[
-          <Button key="cancel" onClick={() => setDeleteTarget(null)}>取消</Button>,
-          <Button key="ok" danger type="primary" loading={mutating} onClick={() => void confirmDelete()}>删除</Button>,
-        ]}
-      >
-        确定删除「{deleteTarget?.title}」吗？此操作不可撤销。
-      </AppModal>
-    </div>
-  );
+    );
 }
 
 function categoryForModule(module: string) {

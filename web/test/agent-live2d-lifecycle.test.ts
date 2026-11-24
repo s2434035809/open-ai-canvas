@@ -6,12 +6,10 @@ const panelSource = readFileSync(new URL("../src/components/canvas/canvas-cloud-
 const partsSource = readFileSync(new URL("../src/components/canvas/canvas-cloud-agent-panel-parts.tsx", import.meta.url), "utf8");
 const avatarSource = readFileSync(new URL("../src/components/canvas/live2d-avatar.tsx", import.meta.url), "utf8");
 
-test("Live2D launcher remains mounted while the Agent panel is open", () => {
-    expect(panelSource).toContain("<AgentLauncher");
-    expect(panelSource).toContain("hidden={open}");
-    expect(panelSource).not.toContain("{!open ? <AgentLauncher");
+test("Live2D launcher remains mounted but hidden while the Agent panel is open or in Design Studio", () => {
+    expect(panelSource).toMatch(/return\s*\(\s*<>\s*<AgentLauncher\b[^>]*\bhidden=\{open \|\| inDesignStudio\}/);
     expect(partsSource).toContain("hidden = false");
-    expect(partsSource).toContain('display: "none"');
+    expect(partsSource).toContain('hidden ? { display: "none" }');
 });
 
 test("launcher waits for appearance configuration and avatar manifest before displaying the default orb", () => {

@@ -147,9 +147,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
         [],
     );
 
-    const modelAllowed = (m: string) =>
-        generation.models.image.includes(m) &&
-        !modelCompatibilityError(generation.config, m, { capability: "image", input: { textCount: 1, imageCount: 1, audioCount: 0, videoCount: 0, characterCount: 0 } });
+    const modelAllowed = (m: string) => generation.models.image.includes(m) && !modelCompatibilityError(generation.config, m, { capability: "image", input: { textCount: 1, imageCount: 1, audioCount: 0, videoCount: 0, characterCount: 0 } });
     const model = modelAllowed(state.params.model) ? state.params.model : generation.models.image.find(modelAllowed) || "";
     const parameters = model ? modelCapabilityConfigFor(generation.config, model).image?.parameters || [] : [];
     const parameterSupport = {
@@ -183,11 +181,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
         signal.throwIfAborted();
         validateRealtimeParams(snapshot.state.params);
         const typedPrompt = snapshot.state.params.prompt.trim();
-        const effectivePrompt =
-            typedPrompt ||
-            (snapshot.state.shapes.length > 0 || snapshot.state.base
-                ? "根据左侧草图的构图、线条和色彩，生成细节丰富的完整高清画面"
-                : "");
+        const effectivePrompt = typedPrompt || (snapshot.state.shapes.length > 0 || snapshot.state.base ? "根据左侧草图的构图、线条和色彩，生成细节丰富的完整高清画面" : "");
         if (!effectivePrompt) throw new Error("请先在左侧绘画或填写想看到的画面，再开始预览。");
         if (!snapshot.model) throw new Error("当前没有可用于图生图的系统模型，请先在后台配置图片能力。");
         setBusy(true);
@@ -323,11 +317,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
         const stack = redo ? history.redo : history.undo;
         const next = stack[stack.length - 1];
         if (!next) return;
-        setHistory((current) =>
-            redo
-                ? { undo: [...current.undo, sketchOf(state)], redo: current.redo.slice(0, -1) }
-                : { undo: current.undo.slice(0, -1), redo: [...current.redo, sketchOf(state)] },
-        );
+        setHistory((current) => (redo ? { undo: [...current.undo, sketchOf(state)], redo: current.redo.slice(0, -1) } : { undo: current.undo.slice(0, -1), redo: [...current.redo, sketchOf(state)] }));
         setState((current) => ({ ...current, ...next }));
         setSelected(undefined);
     };
@@ -384,9 +374,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                 dx = Math.max(-10_000 - entry.x, Math.min(10_000 - entry.x, dx));
                 dy = Math.max(-10_000 - entry.y, Math.min(10_000 - entry.y, dy));
             }
-            current.shapes = state.shapes.map((shape) =>
-                shape.id === current.moved ? { ...shape, points: shape.points.map((entry) => ({ x: entry.x + dx, y: entry.y + dy })) } : shape,
-            );
+            current.shapes = state.shapes.map((shape) => (shape.id === current.moved ? { ...shape, points: shape.points.map((entry) => ({ x: entry.x + dx, y: entry.y + dy })) } : shape));
             render({ ...state, shapes: current.shapes }, undefined, current.moved);
         }
     };
@@ -566,13 +554,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                         <div className="rt-popover rt-pop-down">
                             <div className="rt-pop-field">
                                 <label>当前工程名</label>
-                                <Input
-                                    size="small"
-                                    value={project.title}
-                                    maxLength={120}
-                                    disabled={editorBlocked}
-                                    onChange={(e) => project.setTitle(e.target.value)}
-                                />
+                                <Input size="small" value={project.title} maxLength={120} disabled={editorBlocked} onChange={(e) => project.setTitle(e.target.value)} />
                             </div>
                             <div className="rt-pop-caption">最近项目 ({project.projects.length})</div>
                             {project.projects.length ? (
@@ -747,13 +729,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                     <FolderOpen size={16} />
                 </button>
                 <div className="rt-pop-anchor">
-                    <button
-                        type="button"
-                        className={openPop === "layers" ? "is-active" : ""}
-                        title="画布图层与笔触"
-                        aria-label="画布图层与笔触"
-                        onClick={() => togglePop("layers")}
-                    >
+                    <button type="button" className={openPop === "layers" ? "is-active" : ""} title="画布图层与笔触" aria-label="画布图层与笔触" onClick={() => togglePop("layers")}>
                         <Layers size={16} />
                     </button>
                     {openPop === "layers" ? (
@@ -785,13 +761,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                     ) : null}
                 </div>
                 <div className="rt-pop-anchor">
-                    <button
-                        type="button"
-                        className={openPop === "history" ? "is-active" : ""}
-                        title="预览历史"
-                        aria-label="预览历史"
-                        onClick={() => togglePop("history")}
-                    >
+                    <button type="button" className={openPop === "history" ? "is-active" : ""} title="预览历史" aria-label="预览历史" onClick={() => togglePop("history")}>
                         <History size={16} />
                     </button>
                     {openPop === "history" ? (
@@ -800,12 +770,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                             {state.results.length ? (
                                 <div className="rt-history-grid">
                                     {state.results.map((media, idx) => (
-                                        <button
-                                            key={`${media.storageKey}:${idx}`}
-                                            type="button"
-                                            className={`rt-history-thumb ${idx === resultIndex ? "is-selected" : ""}`}
-                                            onClick={() => setResultIndex(idx)}
-                                        >
+                                        <button key={`${media.storageKey}:${idx}`} type="button" className={`rt-history-thumb ${idx === resultIndex ? "is-selected" : ""}`} onClick={() => setResultIndex(idx)}>
                                             <img src={suiteMediaUrl(media)} alt="" />
                                         </button>
                                     ))}
@@ -858,36 +823,20 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                         <Eraser size={16} />
                     </button>
                     <div className="rt-pop-anchor">
-                        <button
-                            type="button"
-                            className="rt-bg-swatch-btn"
-                            title="画布背景色"
-                            aria-label="画布背景色"
-                            onClick={() => togglePop("bg")}
-                        >
+                        <button type="button" className="rt-bg-swatch-btn" title="画布背景色" aria-label="画布背景色" onClick={() => togglePop("bg")}>
                             <PaintBucket size={15} />
                         </button>
                         {openPop === "bg" ? (
                             <div className="rt-popover rt-pop-up">
                                 <div className="rt-pop-field">
                                     <label>画布背景色</label>
-                                    <input
-                                        type="color"
-                                        value={state.background}
-                                        onChange={(e) => commit({ ...sketchOf(state), background: e.target.value })}
-                                    />
+                                    <input type="color" value={state.background} onChange={(e) => commit({ ...sketchOf(state), background: e.target.value })} />
                                 </div>
                             </div>
                         ) : null}
                     </div>
                     <div className="rt-pop-anchor">
-                        <button
-                            type="button"
-                            className={tool === "rect" || tool === "circle" || tool === "line" ? "is-active" : ""}
-                            title="几何形状"
-                            aria-label="几何形状"
-                            onClick={() => togglePop("shapes")}
-                        >
+                        <button type="button" className={tool === "rect" || tool === "circle" || tool === "line" ? "is-active" : ""} title="几何形状" aria-label="几何形状" onClick={() => togglePop("shapes")}>
                             <Shapes size={16} />
                         </button>
                         {openPop === "shapes" ? (
@@ -971,13 +920,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                             </div>
                         ) : null}
                     </div>
-                    <button
-                        type="button"
-                        title="保存当前画布快照到资产库"
-                        aria-label="保存当前画布快照到资产库"
-                        disabled={savingAsset || uploading}
-                        onClick={() => void saveSketch()}
-                    >
+                    <button type="button" title="保存当前画布快照到资产库" aria-label="保存当前画布快照到资产库" disabled={savingAsset || uploading} onClick={() => void saveSketch()}>
                         <Camera size={16} />
                     </button>
                 </div>
@@ -1001,19 +944,11 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                         }}
                     />
                     <div className="rt-prompt-chips">
-                        <button
-                            type="button"
-                            className={`rt-chip ${state.params.mode === "edit" ? "is-active" : ""}`}
-                            onClick={() => params({ mode: "edit" })}
-                        >
+                        <button type="button" className={`rt-chip ${state.params.mode === "edit" ? "is-active" : ""}`} onClick={() => params({ mode: "edit" })}>
                             <WandSparkles size={12} />
                             <span>实时编辑</span>
                         </button>
-                        <button
-                            type="button"
-                            className={`rt-chip ${state.params.mode === "draw" ? "is-active" : ""}`}
-                            onClick={() => params({ mode: "draw" })}
-                        >
+                        <button type="button" className={`rt-chip ${state.params.mode === "draw" ? "is-active" : ""}`} onClick={() => params({ mode: "draw" })}>
                             <Brush size={12} />
                             <span>绘画</span>
                         </button>
@@ -1087,19 +1022,8 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                                     <div className="rt-pop-field">
                                         <label>随机种子</label>
                                         <div className="rt-seed-row">
-                                            <InputNumber
-                                                size="small"
-                                                min={0}
-                                                max={2_147_483_647}
-                                                value={state.params.seed}
-                                                disabled={!parameterSupport.seedSupported}
-                                                onChange={(value) => value !== null && params({ seed: value })}
-                                            />
-                                            <button
-                                                type="button"
-                                                className={`rt-chip ${state.params.seedLocked ? "is-active" : ""}`}
-                                                onClick={() => params({ seedLocked: !state.params.seedLocked })}
-                                            >
+                                            <InputNumber size="small" min={0} max={2_147_483_647} value={state.params.seed} disabled={!parameterSupport.seedSupported} onChange={(value) => value !== null && params({ seed: value })} />
+                                            <button type="button" className={`rt-chip ${state.params.seedLocked ? "is-active" : ""}`} onClick={() => params({ seedLocked: !state.params.seedLocked })}>
                                                 <LockKeyhole size={12} />
                                                 <span>{state.params.seedLocked ? "已锁定" : "随机"}</span>
                                             </button>
@@ -1109,12 +1033,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                                         <label>画面风格</label>
                                         <div className="rt-style-chips">
                                             {REALTIME_STYLES.map((st) => (
-                                                <button
-                                                    key={st}
-                                                    type="button"
-                                                    className={`rt-chip ${state.params.style === st ? "is-active" : ""}`}
-                                                    onClick={() => params({ style: st })}
-                                                >
+                                                <button key={st} type="button" className={`rt-chip ${state.params.style === st ? "is-active" : ""}`} onClick={() => params({ style: st })}>
                                                     {{ none: "原始", cinematic: "电影感", illustration: "插画", watercolor: "水彩", "product-photo": "产品摄影" }[st]}
                                                 </button>
                                             ))}
@@ -1129,20 +1048,10 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
 
             {/* Bottom-Left Controls: [100%] [自动更新] [▷ 开始预览] */}
             <div className="rt-bottom-left-bar">
-                <button
-                    type="button"
-                    className="rt-float-pill"
-                    title="点击切换缩放"
-                    onClick={() => setZoom((z) => (z >= 1.5 ? 0.5 : Number((z + 0.25).toFixed(2))))}
-                >
+                <button type="button" className="rt-float-pill" title="点击切换缩放" onClick={() => setZoom((z) => (z >= 1.5 ? 0.5 : Number((z + 0.25).toFixed(2))))}>
                     <span>{Math.round(zoom * 100)}%</span>
                 </button>
-                <button
-                    type="button"
-                    className={`rt-float-pill ${state.params.auto ? "is-active" : ""}`}
-                    aria-pressed={state.params.auto}
-                    onClick={() => params({ auto: !state.params.auto })}
-                >
+                <button type="button" className={`rt-float-pill ${state.params.auto ? "is-active" : ""}`} aria-pressed={state.params.auto} onClick={() => params({ auto: !state.params.auto })}>
                     <RefreshCw size={13} />
                     <span>自动更新</span>
                 </button>
@@ -1187,11 +1096,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                     <Columns2 size={15} />
                 </button>
                 <div className="rt-pop-anchor">
-                    <button
-                        type="button"
-                        className={`rt-float-pill ${openPop === "model" ? "is-active" : ""}`}
-                        onClick={() => togglePop("model")}
-                    >
+                    <button type="button" className={`rt-float-pill ${openPop === "model" ? "is-active" : ""}`} onClick={() => togglePop("model")}>
                         <SlidersHorizontal size={14} />
                         <span>模型</span>
                     </button>
@@ -1213,42 +1118,19 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
                             </div>
                             <div className="rt-pop-field">
                                 <label>重绘强度 ({state.params.strength}%)</label>
-                                <Slider
-                                    min={0}
-                                    max={100}
-                                    value={state.params.strength}
-                                    disabled={!parameterSupport.strengthSupported}
-                                    onChange={(strength) => params({ strength })}
-                                />
+                                <Slider min={0} max={100} value={state.params.strength} disabled={!parameterSupport.strengthSupported} onChange={(strength) => params({ strength })} />
                             </div>
                         </div>
                     ) : null}
                 </div>
-                <button
-                    type="button"
-                    className="rt-float-pill rt-icon-only"
-                    title="高清增强"
-                    aria-label="高清增强"
-                    disabled={!output}
-                    onClick={() => void handoff("enhance")}
-                >
+                <button type="button" className="rt-float-pill rt-icon-only" title="高清增强" aria-label="高清增强" disabled={!output} onClick={() => void handoff("enhance")}>
                     <Sparkles size={15} />
                 </button>
-                <button
-                    type="button"
-                    className={`rt-float-pill ${recording ? "is-danger" : ""}`}
-                    aria-pressed={recording}
-                    onClick={toggleRecording}
-                >
+                <button type="button" className={`rt-float-pill ${recording ? "is-danger" : ""}`} aria-pressed={recording} onClick={toggleRecording}>
                     <Video size={14} />
                     <span>{recording ? "停止录制" : "录制"}</span>
                 </button>
-                <button
-                    type="button"
-                    className="rt-float-pill"
-                    disabled={project.saving || editorBlocked}
-                    onClick={() => void project.save().catch((cause) => setError(suiteError(cause)))}
-                >
+                <button type="button" className="rt-float-pill" disabled={project.saving || editorBlocked} onClick={() => void project.save().catch((cause) => setError(suiteError(cause)))}>
                     <Save size={14} />
                     <span>保存</span>
                 </button>

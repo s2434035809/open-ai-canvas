@@ -3,7 +3,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApplicationPluginAdmission } from "@/components/plugins/require-application-plugin";
 import { cancelDesignAgentRun, designAgentModelSelection, designShellCanvasId, DESIGN_AGENT_MAX_CREDITS, runDesignAgent, type DesignAgentEvent, type DesignAgentRunResult } from "@/lib/design/agent";
 import type { DesignPage } from "@/lib/design/contracts";
-import { createAgentRun, decideAgentApproval, subscribeAgentEvents, type AgentCreationAttachment, type AgentCreationContextEntry, type AgentEvent, type AgentOutputPreference, type AgentPermissionMode, type AgentReasoningMode, type AgentRun, type CreateAgentRunInput } from "@/services/api/agent";
+import {
+    createAgentRun,
+    decideAgentApproval,
+    subscribeAgentEvents,
+    type AgentCreationAttachment,
+    type AgentCreationContextEntry,
+    type AgentEvent,
+    type AgentOutputPreference,
+    type AgentPermissionMode,
+    type AgentReasoningMode,
+    type AgentRun,
+    type CreateAgentRunInput,
+} from "@/services/api/agent";
 import { resourceIdFromStorageKey, resourceStorageKey, uploadResourceFile } from "@/services/api/resources";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { designModelsByCapability, pickDefaultDesignModel } from "./capabilities";

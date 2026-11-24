@@ -202,8 +202,7 @@
     list-style: decimal;
 }
 .craft-word-content blockquote {
-    border-left: 3px solid var(--user-border);
-    padding-left: 16px;
+    margin-inline: 1.25em;
     color: var(--user-ink-muted);
 }
 .craft-word > main {

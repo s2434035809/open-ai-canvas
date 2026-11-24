@@ -1,22 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button, Input, InputNumber, Slider } from "antd";
-import {
-    ArrowDown,
-    ArrowUp,
-    Brush,
-    Circle,
-    Copy,
-    Eye,
-    EyeOff,
-    ImagePlus,
-    Minus,
-    MousePointer2,
-    Send,
-    Square,
-    Star,
-    Trash2,
-    Type,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Brush, Circle, Copy, Eye, EyeOff, ImagePlus, Minus, MousePointer2, Send, Square, Star, Trash2, Type } from "lucide-react";
 import { useNavigate } from "react-router";
 import { saveAs } from "file-saver";
 import { useDesignHandoffStore } from "@/pages/design/shared/use-design-handoff-store";
@@ -80,7 +64,22 @@ function createDefaultDoc(variant: CanvasVariant): CraftCanvasData {
                 { id: "accent-pill", name: "Badge / Primary", kind: "rect", x: 200, y: 152, w: 156, h: 34, fill: "#2563eb", stroke: "transparent", strokeWidth: 0, opacity: 1, radius: 17, visible: true },
                 { id: "badge-text", name: "Badge Label", kind: "text", x: 224, y: 160, w: 130, h: 24, fill: "#ffffff", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "DESIGN SYSTEM", fontSize: 13, visible: true },
                 { id: "hero-title", name: "Heading / H1", kind: "text", x: 200, y: 214, w: 540, h: 64, fill: "#f5f5f7", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "影策 UI 原型与组件画板", fontSize: 40, visible: true },
-                { id: "hero-sub", name: "Body / Subtitle", kind: "text", x: 200, y: 282, w: 560, h: 36, fill: "#a1a1aa", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "拖动画布元素、编辑样式属性，一键导出 PNG / SVG 或发送至创意画板", fontSize: 16, visible: true },
+                {
+                    id: "hero-sub",
+                    name: "Body / Subtitle",
+                    kind: "text",
+                    x: 200,
+                    y: 282,
+                    w: 560,
+                    h: 36,
+                    fill: "#a1a1aa",
+                    stroke: "transparent",
+                    strokeWidth: 0,
+                    opacity: 1,
+                    text: "拖动画布元素、编辑样式属性，一键导出 PNG / SVG 或发送至创意画板",
+                    fontSize: 16,
+                    visible: true,
+                },
                 { id: "card-1", name: "Metric Card A", kind: "rect", x: 200, y: 356, w: 220, h: 168, fill: "#20222f", stroke: "#31354a", strokeWidth: 1.5, opacity: 1, radius: 14, visible: true },
                 { id: "card-2", name: "Metric Card B", kind: "rect", x: 446, y: 356, w: 220, h: 168, fill: "#20222f", stroke: "#31354a", strokeWidth: 1.5, opacity: 1, radius: 14, visible: true },
                 { id: "card-3", name: "Accent Visual", kind: "circle", x: 710, y: 346, w: 190, h: 190, fill: "#3b82f6", stroke: "#93c5fd", strokeWidth: 3, opacity: 0.85, visible: true },
@@ -113,7 +112,22 @@ function createDefaultDoc(variant: CanvasVariant): CraftCanvasData {
             { id: "ps-glow", name: "主光源氛围", kind: "circle", x: 600, y: 110, w: 320, h: 320, fill: "#2563eb", stroke: "transparent", strokeWidth: 0, opacity: 0.32, visible: true },
             { id: "ps-accent", name: "暖色轮廓光", kind: "circle", x: 210, y: 260, w: 260, h: 260, fill: "#ec4899", stroke: "transparent", strokeWidth: 0, opacity: 0.24, visible: true },
             { id: "ps-title", name: "海报主标题", kind: "text", x: 196, y: 244, w: 680, h: 72, fill: "#f5f5f7", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "PHOTOSHOP · 影策影像精修", fontSize: 44, visible: true },
-            { id: "ps-sub", name: "副标题图层", kind: "text", x: 196, y: 316, w: 620, h: 34, fill: "#a1a1aa", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "支持导入本地照片、实时曝光/对比度/饱和度滤镜、多层绘制与 PNG 导出", fontSize: 16, visible: true },
+            {
+                id: "ps-sub",
+                name: "副标题图层",
+                kind: "text",
+                x: 196,
+                y: 316,
+                w: 620,
+                h: 34,
+                fill: "#a1a1aa",
+                stroke: "transparent",
+                strokeWidth: 0,
+                opacity: 1,
+                text: "支持导入本地照片、实时曝光/对比度/饱和度滤镜、多层绘制与 PNG 导出",
+                fontSize: 16,
+                visible: true,
+            },
         ],
     };
 }
@@ -299,15 +313,7 @@ function hitLayer(layer: CanvasLayer, x: number, y: number) {
     return x >= layer.x && x <= layer.x + w && y >= layer.y && y <= layer.y + h;
 }
 
-export function CraftCanvasStudio({
-    variant,
-    data,
-    onChange,
-    file,
-    registerExporter,
-    active,
-    onError,
-}: CraftEditorProps & { variant: CanvasVariant }) {
+export function CraftCanvasStudio({ variant, data, onChange, file, registerExporter, active, onError }: CraftEditorProps & { variant: CanvasVariant }) {
     const navigate = useNavigate();
     const doc = parseCraftCanvasData(data, variant);
     const docRef = useRef(doc);

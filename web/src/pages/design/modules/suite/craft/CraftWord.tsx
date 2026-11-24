@@ -124,7 +124,7 @@ export function CraftWord({ data, onChange, file, registerExporter, onError }: C
     useEffect(() => {
         if (!editor) return;
         const html = () =>
-            `<!doctype html><html lang="zh"><meta charset="utf-8"><title>影策文档</title><style>body{font:16px/1.7 system-ui;max-width:800px;margin:48px auto;color:#172432}img{max-width:100%}blockquote{border-left:3px solid #ccc;padding-left:20px}@media print{body{margin:0}}</style><body>${editor.getHTML()}</body></html>`;
+            `<!doctype html><html lang="zh"><meta charset="utf-8"><title>影策文档</title><style>body{font:16px/1.7 system-ui;max-width:800px;margin:48px auto;color:#172432}img{max-width:100%}blockquote{margin-inline:1.25em;color:#475569}@media print{body{margin:0}}</style><body>${editor.getHTML()}</body></html>`;
         registerExporter([
             { label: "HTML 文档", run: () => saveAs(new Blob([html()], { type: "text/html" }), "文档.html") },
             {

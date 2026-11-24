@@ -32,8 +32,8 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		capabilities := service.CloudAgentCapabilitySetInfo()
 		ok(c, gin.H{"version": 2, "permissionModes": []string{"read_only", "request_approval", "auto"}, "surfaces": []string{"canvas", "creation"}, "contextScopes": []string{"canvas"}, "contextCompaction": "pi_native", "maxRuntimeRequestBytes": 8 << 20, "skills": skillsEnabled, "writeTools": true, "billing": "fixed_request", "maxSteps": 0, "tools": tools, "capabilitySetVersion": capabilities.Version, "capabilitySetHash": capabilities.Hash, "nodeTypes": capabilities.Nodes})
 	})
-	// Skill usage exposes skill names and file paths, so it uses the same admin boundary.
-	r.GET("/agent/skills/usage", requireSkillAdministration(svc), func(c *gin.Context) {
+	// Usage is scoped to the authenticated user's own Agent runs.
+	r.GET("/agent/skills/usage", requireSkillAccess(svc), func(c *gin.Context) {
 		user, err := currentUser(c, svc)
 		if err != nil {
 			failService(c, err)
@@ -257,7 +257,31 @@ func RegisterAgentRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		ok(c, page)
 	})
-
+	r.DELETE("/agent/conversations/:id", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if err := svc.DeleteCloudAgentConversation(user.ID, c.Param("id")); err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"deleted": true})
+	})
+	r.POST("/agent/conversations/:id/compact", func(c *gin.Context) {
+		user, err := currentUser(c, svc)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		freed, err := svc.CompactCloudAgentConversation(user.ID, c.Param("id"))
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		ok(c, gin.H{"freedBytes": freed})
+	})
 	// Profiles are durable preference data, not an authorization surface. The
 	// service validates scope ownership and the compiler injects the effective
 	// layers only after the code-level policy has been fixed.

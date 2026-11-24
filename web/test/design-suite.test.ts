@@ -84,21 +84,7 @@ describe("创意套件目录、筛选与路由", () => {
     test("四种在线工具、Craft 编辑器与快捷入口解析到真实页面", () => {
         expect(ONLINE_TOOLS).toEqual(["ai-apps", "realtime", "color", "workflow"]);
         for (const tool of ONLINE_TOOLS) expect(resolveDesignSuiteRoute(tool, "item-1")).toEqual({ tool, itemId: "item-1", href: undefined });
-        for (const tool of [
-            "craft-ppt",
-            "craft-word",
-            "craft-excel",
-            "craft-pdf",
-            "craft-cad",
-            "craft-indesign",
-            "craft-after-effects",
-            "craft-photoshop",
-            "craft-figma",
-            "craft-illustrator",
-            "craft-lightroom",
-            "craft-premiere",
-            "craft-audition",
-        ]) {
+        for (const tool of ["craft-ppt", "craft-word", "craft-excel", "craft-pdf", "craft-cad", "craft-indesign", "craft-after-effects", "craft-photoshop", "craft-figma", "craft-illustrator", "craft-lightroom", "craft-premiere", "craft-audition"]) {
             expect(resolveDesignSuiteRoute(tool).tool).toBe(tool);
             expect(resolveDesignSuiteRoute(tool).href).toBeUndefined();
         }

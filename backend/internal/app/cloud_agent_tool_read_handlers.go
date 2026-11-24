@@ -317,7 +317,7 @@ func cloudAgentHandleImageAnnotationRender(repo *repository.Repository, userID s
 }
 
 func cloudAgentHandleSkillSearch(repo *repository.Repository, userID string, state *cloudAgentRuntime, call cloudAgentCall, services ...*Service) (any, error) {
-	if err := cloudAgentRequireSkillToolAdministrator(repo, userID, "skill_search", services...); err != nil {
+	if err := cloudAgentRequireSkillToolAccess(repo, userID, "skill_search", services...); err != nil {
 		return nil, err
 	}
 	// 检索范围必须与读取/策略同口径：当前入口不可用的技能不得出现在候选索引里。
@@ -348,7 +348,7 @@ func cloudAgentHandleSkillSearch(repo *repository.Repository, userID string, sta
 }
 
 func cloudAgentHandleSkillReadFile(repo *repository.Repository, userID string, state *cloudAgentRuntime, call cloudAgentCall, services ...*Service) (any, error) {
-	if err := cloudAgentRequireSkillToolAdministrator(repo, userID, "skill_read_file", services...); err != nil {
+	if err := cloudAgentRequireSkillToolAccess(repo, userID, "skill_read_file", services...); err != nil {
 		return nil, err
 	}
 	var service *Service

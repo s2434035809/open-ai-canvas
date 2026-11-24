@@ -166,8 +166,8 @@ describe("creation homepage default mode", () => {
     test("opens a fresh homepage in Agent mode rather than restoring a manual media mode", () => {
         const source = readCreateSource();
         expect(compactSource(source)).toContain("creationModelCapability, defaultCreationMode, modeLabels,");
-        expect(source).toContain("useState<CreationMode>(defaultCreationMode)");
-        expect(source).toContain("const nextMode = defaultCreationMode");
+        expect(source).toContain('useState<CreationMode>(() => (workspaceTeamId ? "text" : defaultCreationMode))');
+        expect(source).toContain('const nextMode = workspaceTeamId ? "text" : defaultCreationMode');
         expect(source).not.toContain('mode || "video"');
     });
 });

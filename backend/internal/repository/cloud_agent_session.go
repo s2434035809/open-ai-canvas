@@ -380,6 +380,9 @@ func (r *Repository) deleteAgentSession(userID, id string, cutoff *time.Time) er
 }
 
 func cloudAgentTaskSessionID(inputJSON string) (string, error) {
+	if strings.TrimSpace(inputJSON) == "" {
+		return "", nil
+	}
 	var input struct {
 		Agent struct {
 			Request struct {

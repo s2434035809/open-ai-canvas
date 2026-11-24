@@ -88,6 +88,7 @@ async function run(scenario: string) {
             return download();
         },
         uploadResourceFile: () => upload(),
+        uploadResourceThumbnail: async () => undefined,
         ResourceUploadError: UploadError,
         getResourceAccess: async () => ({ url: "https://example.test/media" }),
         resolveResourceAccessURL: (url: string) => url,

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"yingce/backend/internal/imagebilling"
 	"yingce/backend/internal/kernel"
@@ -29,6 +30,15 @@ type WalletSummary struct {
 	Page    int                       `json:"page"`
 	Limit   int                       `json:"pageSize"`
 	Policy  PublicCreditPolicy        `json:"policy"`
+}
+
+type WalletHistorySummary struct {
+	Account model.CreditAccount             `json:"account"`
+	Entries []repository.WalletHistoryEntry `json:"entries"`
+	Total   int64                           `json:"total"`
+	Page    int                             `json:"page"`
+	Limit   int                             `json:"pageSize"`
+	Policy  PublicCreditPolicy              `json:"policy"`
 }
 
 type RedeemBatchPage struct {
@@ -115,7 +125,7 @@ type tokenBillingEstimate struct {
 	Err             error
 }
 
-func (s *Service) Wallet(user *model.User, entryType string, page int, limit int) (*WalletSummary, error) {
+func (s *Service) Wallet(user *model.User, entryType string, page int, limit int) (*WalletHistorySummary, error) {
 	if user == nil {
 		return nil, Unauthorized("请先登录")
 	}
@@ -132,7 +142,7 @@ func (s *Service) Wallet(user *model.User, entryType string, page int, limit int
 	if err != nil {
 		return nil, err
 	}
-	entries, total, err := s.repo.CreditLedger(user.ID, strings.TrimSpace(entryType), limit, (page-1)*limit)
+	entries, total, err := s.repo.WalletHistory(user.ID, strings.TrimSpace(entryType), limit, (page-1)*limit)
 	if err != nil {
 		return nil, err
 	}
@@ -140,12 +150,15 @@ func (s *Service) Wallet(user *model.User, entryType string, page int, limit int
 		if strings.TrimSpace(entries[index].Note) != "" {
 			entries[index].Note = userFacingTaskError(entries[index].Note)
 		}
+		if entries[index].PaymentProviderID != "" {
+			entries[index].PaymentProviderName = s.paymentProviderDisplayName(entries[index].PaymentProviderID)
+		}
 	}
 	policy, err := s.publicCreditPolicy(user.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &WalletSummary{Account: *account, Entries: entries, Total: total, Page: page, Limit: limit, Policy: policy}, nil
+	return &WalletHistorySummary{Account: *account, Entries: entries, Total: total, Page: page, Limit: limit, Policy: policy}, nil
 }
 
 func (s *Service) RedeemCredits(user *model.User, code string, redeemedIP string) (*model.CreditAccount, error) {
@@ -945,6 +958,13 @@ func estimateTaskBillingTokens(input map[string]any, capability string) tokenBil
 		estimate := estimateArkVideoTokens(input)
 		estimate.ReferenceVideos = referenceVideoUsageFromInput(input)
 		return estimate
+	}
+	if capability == "audio" {
+		// Qwen TTS settles from provider usage. Reserve conservatively from the
+		// spoken text so an audio task does not inherit the text model's fixed
+		// 4096 output-token estimate regardless of its length.
+		chars := int64(utf8.RuneCountInString(stringValue(input["prompt"])))
+		return tokenBillingEstimate{InputTokens: max(1, (chars*6+4)/5), OutputTokens: max(64, chars*6)}
 	}
 	return estimateTaskTokens(input)
 }

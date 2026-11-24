@@ -18,6 +18,7 @@ const detachedReadyResourceRetention = 24 * time.Hour
 func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 	s.runWorkerLoop(func(ctx context.Context) {
 		s.drainResourceDeletionJobs(32)
+		s.cleanupExpiredTeamAssetPublications()
 		s.cleanupStaleAnnouncementImageDrafts()
 		s.cleanupExpiredArchivedAssets()
 		s.cleanupExpiredCreationHistory(ctx)
@@ -36,6 +37,7 @@ func (s *Service) startResourceDeletionWorker(ctx context.Context) {
 					s.cleanupExpiredCreationHistory(ctx)
 					lastHistoryCleanup = time.Now()
 				}
+				s.cleanupExpiredTeamAssetPublications()
 				if time.Since(lastPeriodicCleanup) >= time.Hour {
 					s.cleanupStaleAnnouncementImageDrafts()
 					s.cleanupExpiredArchivedAssets()

@@ -212,12 +212,7 @@ export function DesignEnhanceModule() {
     useEffect(() => {
         setSettings((current) => {
             if (mode === "image" && current.engine === "local") return current;
-            if (
-                modelOptions.includes(current.model) ||
-                (current.model.startsWith("rh::") &&
-                    runningHubWorkflows.some((w) => `rh::${w.kind === "app" ? "app" : "workflow"}::${w.workflowId.trim()}` === current.model))
-            )
-                return current;
+            if (modelOptions.includes(current.model) || (current.model.startsWith("rh::") && runningHubWorkflows.some((w) => `rh::${w.kind === "app" ? "app" : "workflow"}::${w.workflowId.trim()}` === current.model))) return current;
             const configured = mode === "image" ? generation.config.imageModel : generation.config.videoModel;
             return { ...current, engine: "ai", model: pickDefaultDesignModel(generation.config, modelOptions, "", configured) };
         });
@@ -695,14 +690,24 @@ export function DesignEnhanceModule() {
                                 mode === "image"
                                     ? [
                                           ...(runningHubWorkflows.length
-                                              ? [{ label: "SeedVR2 / RunningHub 超分工作流", options: runningHubWorkflows.map((w) => ({ value: `rh::${w.kind === "app" ? "app" : "workflow"}::${w.workflowId.trim()}`, label: w.title?.trim() || w.workflowId })) }]
+                                              ? [
+                                                    {
+                                                        label: "SeedVR2 / RunningHub 超分工作流",
+                                                        options: runningHubWorkflows.map((w) => ({ value: `rh::${w.kind === "app" ? "app" : "workflow"}::${w.workflowId.trim()}`, label: w.title?.trim() || w.workflowId })),
+                                                    },
+                                                ]
                                               : []),
                                           { label: "系统 AI 图片模型", options: modelOptions.map((model) => ({ value: model, label: designModelOptionLabel(generation.config, model) })) },
                                           { label: "本机处理 · 无 AI 重建", options: [{ value: "__local__", label: "本机快速插值（无 AI 重建）" }] },
                                       ]
                                     : [
                                           ...(runningHubWorkflows.length
-                                              ? [{ label: "SeedVR2 / RunningHub 视频超分", options: runningHubWorkflows.map((w) => ({ value: `rh::${w.kind === "app" ? "app" : "workflow"}::${w.workflowId.trim()}`, label: w.title?.trim() || w.workflowId })) }]
+                                              ? [
+                                                    {
+                                                        label: "SeedVR2 / RunningHub 视频超分",
+                                                        options: runningHubWorkflows.map((w) => ({ value: `rh::${w.kind === "app" ? "app" : "workflow"}::${w.workflowId.trim()}`, label: w.title?.trim() || w.workflowId })),
+                                                    },
+                                                ]
                                               : []),
                                           ...modelOptions.map((model) => ({ value: model, label: designModelOptionLabel(generation.config, model) })),
                                       ]

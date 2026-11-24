@@ -385,14 +385,7 @@ export function SuiteCatalog({ kind, itemId }: { kind: "ai-apps" | "workflow"; i
                                                 {project.title}
                                                 <span className="suite-meta">{new Date(project.updatedAt).toLocaleDateString()}</span>
                                             </Button>
-                                            <Button
-                                                size="small"
-                                                danger
-                                                type="text"
-                                                aria-label={`删除工作流工程 ${project.title}`}
-                                                icon={<Trash2 size={14} />}
-                                                onClick={() => setDeleteTarget(project)}
-                                            />
+                                            <Button size="small" danger type="text" aria-label={`删除工作流工程 ${project.title}`} icon={<Trash2 size={14} />} onClick={() => setDeleteTarget(project)} />
                                         </div>
                                     ))}
                                 </div>

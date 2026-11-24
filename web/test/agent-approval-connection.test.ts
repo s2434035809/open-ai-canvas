@@ -12,7 +12,7 @@ test("事件流未连接时「同意执行」仍然可点，点击直接提交�
     // 提前 return 的条件里只剩「没有运行/没有审批/重复提交」
     const guard = panel.match(/const submitApproval = async[\s\S]*?\n\s*const runId/)?.[0];
     expect(guard).toBeDefined();
-    expect(guard).toContain("if (!run || !approval || approvalRequestRef.current === approval.approvalId) return;");
+    expect(guard).toContain("if (!run || !approval || approvalBlockedReason || approvalRequestRef.current === approval.approvalId) return;");
     expect(guard).not.toMatch(/connectionStatus[\s\S]{0,80}?return;/);
 
     // 掉线时给出可见反馈，不允许静默

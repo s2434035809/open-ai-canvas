@@ -213,8 +213,27 @@ function CraftWorkbench({ tool }: { tool: CraftWorkbenchTool }) {
                 onCancel={() => !deleting && setDeleteOpen(false)}
                 footer={
                     <>
-                        <Button disabled={deleting} onClick={() => setDeleteOpen(false)}>取消</Button>
-                        <Button danger type="primary" loading={deleting} onClick={async () => { setDeleting(true); try { await deleteProject(project.id); setDeleteOpen(false); } catch (cause) { onError(craftError(cause)); } finally { setDeleting(false); } }}>删除</Button>
+                        <Button disabled={deleting} onClick={() => setDeleteOpen(false)}>
+                            取消
+                        </Button>
+                        <Button
+                            danger
+                            type="primary"
+                            loading={deleting}
+                            onClick={async () => {
+                                setDeleting(true);
+                                try {
+                                    await deleteProject(project.id);
+                                    setDeleteOpen(false);
+                                } catch (cause) {
+                                    onError(craftError(cause));
+                                } finally {
+                                    setDeleting(false);
+                                }
+                            }}
+                        >
+                            删除
+                        </Button>
                     </>
                 }
             >
@@ -231,7 +250,13 @@ export function CraftStudio({ toolSlug }: { toolSlug: string }) {
     if (!host) return <Alert type="error" title="未找到本机工作台" />;
     if (host.id === "craft-lightroom") {
         return (
-            <Suspense fallback={<p className="suite-loading" role="status">正在打开 Lightroom 专业调色…</p>}>
+            <Suspense
+                fallback={
+                    <p className="suite-loading" role="status">
+                        正在打开 Lightroom 专业调色…
+                    </p>
+                }
+            >
                 <ColorStudio />
             </Suspense>
         );
@@ -241,7 +266,17 @@ export function CraftStudio({ toolSlug }: { toolSlug: string }) {
     }
     if (host.kind === "external") {
         const runtime = craftRuntime(host.id);
-        if (runtime) return <section className="craft-runtime"><span className="craft-mark">{host.mark}</span><h2>{host.label} · 外部运行时</h2><p>已注册：{runtime.label} · 文件桥 v{runtime.fileBridgeVersion}</p><iframe title={`${host.label} 扩展运行时`} src={runtime.path} /></section>;
+        if (runtime)
+            return (
+                <section className="craft-runtime">
+                    <span className="craft-mark">{host.mark}</span>
+                    <h2>{host.label} · 外部运行时</h2>
+                    <p>
+                        已注册：{runtime.label} · 文件桥 v{runtime.fileBridgeVersion}
+                    </p>
+                    <iframe title={`${host.label} 扩展运行时`} src={runtime.path} />
+                </section>
+            );
         return <CraftWorkbench tool={host.id} key={host.id} />;
     }
     if (host.kind === "editor") return <CraftWorkbench tool={host.id} key={host.id} />;

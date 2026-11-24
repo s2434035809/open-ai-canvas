@@ -22,7 +22,7 @@ afterEach(() => {
     else Reflect.deleteProperty(globalThis, "window");
 });
 function queries(read: () => GenerationTask | Promise<GenerationTask>) {
-    const spy = spyOn(http, "get").mockImplementation(read as typeof http.get);
+    const spy = spyOn(http, "get").mockImplementation((async () => read()) as typeof http.get);
     restores.push(() => spy.mockRestore());
     return spy;
 }

@@ -58,6 +58,7 @@ function installStorage() {
     Object.defineProperty(globalThis, "window", {
         configurable: true,
         value: {
+            location: new URL("https://canvas.example.test/"),
             localStorage: {
                 getItem: (key: string) => (key === "yingce:active-user-scope" ? scope : null),
                 setItem: () => undefined,
