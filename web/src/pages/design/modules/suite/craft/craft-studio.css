@@ -8,14 +8,20 @@
     overflow: hidden;
     color: var(--user-ink);
     background: var(--user-page-bg);
+    --button-primary-bg: #2563eb;
+    --button-primary-hover-bg: #1d4ed8;
+    --button-primary-active-bg: #1e40af;
+    --button-primary-fg: #ffffff;
+    --button-primary-shadow: none;
+    --button-primary-active-shadow: none;
 }
 .craft-header {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 8px 16px;
+    gap: 10px;
+    height: 48px;
+    padding: 0 14px;
     border-bottom: 1px solid var(--user-border);
     background: var(--user-surface);
 }
@@ -30,6 +36,15 @@
     font-weight: 600;
     margin: 0;
 }
+.craft-header-divider {
+    padding-left: 10px;
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--user-ink-muted);
+    font-size: 12px;
+}
+.craft-header-spacer {
+    flex: 1;
+}
 .craft-save-status,
 .craft-local-note,
 .craft-footnote,
@@ -38,7 +53,7 @@
     font-size: 12px;
 }
 .craft-project-title {
-    width: min(260px, 30%);
+    width: min(190px, 22%);
 }
 .craft-save-status {
     flex: 1;
@@ -54,29 +69,135 @@
 .craft-mark {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--user-border);
-    border-radius: var(--radius-md);
-    font-weight: 650;
-    background: var(--user-surface-muted);
+    width: 24px;
+    height: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #f5f5f7;
+    color: #09090b;
 }
 .craft-project-actions {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 6px 16px;
+    gap: 6px;
     overflow-x: auto;
-    scrollbar-width: thin;
-    background: var(--user-surface);
+    scrollbar-width: none;
 }
 .craft-project-actions > * {
     flex-shrink: 0;
 }
 .craft-recent-projects {
-    width: 170px;
+    width: 136px;
+}
+.craft-start-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 32px 24px;
+    background: #0a0a0c;
+}
+.craft-start-card {
+    width: min(440px, 100%);
+    padding: 36px 32px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #141418;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+}
+.craft-start-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    background: #ffffff;
+    color: #09090b;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 750;
+    margin-bottom: 4px;
+}
+.craft-start-tool {
+    font-size: 12px;
+    color: #a1a1aa;
+}
+.craft-start-card h3 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    color: #f5f5f7;
+}
+.craft-start-card > p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: #a1a1aa;
+    line-height: 1.5;
+}
+.craft-start-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.craft-start-recent {
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.craft-start-recent > span {
+    font-size: 11px;
+    color: #71717a;
+}
+.craft-start-recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.craft-start-recent-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    color: #e4e4e7;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+        background 120ms ease,
+        border-color 120ms ease;
+}
+.craft-start-recent-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+.craft-start-recent-item small {
+    color: #71717a;
+    font-size: 11px;
+}
+.craft-start-footnote {
+    margin: 0;
+    font-size: 12px;
+    color: #71717a;
 }
 .craft-editor {
     display: grid;

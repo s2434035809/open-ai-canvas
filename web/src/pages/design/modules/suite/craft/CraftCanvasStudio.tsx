@@ -51,84 +51,41 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 
 const DEFAULT_FILTERS: CanvasFilters = { brightness: 100, contrast: 100, saturate: 100, hue: 0, blur: 0 };
 
+const CANVAS_PRESETS: Array<{ label: string; width: number; height: number }> = [
+    { label: "16:9 · 1280×720", width: 1280, height: 720 },
+    { label: "1:1 · 1080×1080", width: 1080, height: 1080 },
+    { label: "9:16 · 1080×1920", width: 1080, height: 1920 },
+    { label: "海报 · 1120×680", width: 1120, height: 680 },
+];
+
 function createDefaultDoc(variant: CanvasVariant): CraftCanvasData {
     if (variant === "figma") {
         return {
             variant,
-            width: 1120,
-            height: 680,
-            bg: "#111217",
+            width: 1280,
+            height: 720,
+            bg: "#0e0f13",
             filters: { ...DEFAULT_FILTERS },
-            layers: [
-                { id: "frame-card", name: "Hero Frame · 16:9", kind: "rect", x: 140, y: 86, w: 840, h: 508, fill: "#181922", stroke: "#2d3042", strokeWidth: 2, opacity: 1, radius: 20, visible: true },
-                { id: "accent-pill", name: "Badge / Primary", kind: "rect", x: 200, y: 152, w: 156, h: 34, fill: "#2563eb", stroke: "transparent", strokeWidth: 0, opacity: 1, radius: 17, visible: true },
-                { id: "badge-text", name: "Badge Label", kind: "text", x: 224, y: 160, w: 130, h: 24, fill: "#ffffff", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "DESIGN SYSTEM", fontSize: 13, visible: true },
-                { id: "hero-title", name: "Heading / H1", kind: "text", x: 200, y: 214, w: 540, h: 64, fill: "#f5f5f7", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "影策 UI 原型与组件画板", fontSize: 40, visible: true },
-                {
-                    id: "hero-sub",
-                    name: "Body / Subtitle",
-                    kind: "text",
-                    x: 200,
-                    y: 282,
-                    w: 560,
-                    h: 36,
-                    fill: "#a1a1aa",
-                    stroke: "transparent",
-                    strokeWidth: 0,
-                    opacity: 1,
-                    text: "拖动画布元素、编辑样式属性，一键导出 PNG / SVG 或发送至创意画板",
-                    fontSize: 16,
-                    visible: true,
-                },
-                { id: "card-1", name: "Metric Card A", kind: "rect", x: 200, y: 356, w: 220, h: 168, fill: "#20222f", stroke: "#31354a", strokeWidth: 1.5, opacity: 1, radius: 14, visible: true },
-                { id: "card-2", name: "Metric Card B", kind: "rect", x: 446, y: 356, w: 220, h: 168, fill: "#20222f", stroke: "#31354a", strokeWidth: 1.5, opacity: 1, radius: 14, visible: true },
-                { id: "card-3", name: "Accent Visual", kind: "circle", x: 710, y: 346, w: 190, h: 190, fill: "#3b82f6", stroke: "#93c5fd", strokeWidth: 3, opacity: 0.85, visible: true },
-            ],
+            layers: [{ id: "figma-frame", name: "主画板 Frame", kind: "rect", x: 140, y: 60, w: 1000, h: 600, fill: "#16171f", stroke: "#2a2d3a", strokeWidth: 1.5, opacity: 1, radius: 14, visible: true }],
         };
     }
     if (variant === "illustrator") {
         return {
             variant,
-            width: 1120,
-            height: 680,
-            bg: "#101116",
+            width: 1280,
+            height: 720,
+            bg: "#0e0f13",
             filters: { ...DEFAULT_FILTERS },
-            layers: [
-                { id: "vec-orbit", name: "矢量轨道圆", kind: "circle", x: 320, y: 100, w: 480, h: 480, fill: "transparent", stroke: "#3b82f6", strokeWidth: 3, opacity: 0.65, visible: true },
-                { id: "vec-star", name: "核心几何星标", kind: "star", x: 430, y: 210, w: 260, h: 260, fill: "#f59e0b", stroke: "#fde68a", strokeWidth: 3, opacity: 0.95, visible: true },
-                { id: "vec-bar", name: "装饰路径线", kind: "line", x: 180, y: 540, w: 760, h: 0, fill: "transparent", stroke: "#60a5fa", strokeWidth: 4, opacity: 0.8, visible: true },
-                { id: "vec-title", name: "品牌字标", kind: "text", x: 356, y: 564, w: 420, h: 44, fill: "#f5f5f7", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "VECTOR IDENTITY · 影策矢量", fontSize: 28, visible: true },
-            ],
+            layers: [{ id: "vec-artboard", name: "矢量画板", kind: "rect", x: 140, y: 60, w: 1000, h: 600, fill: "#16171f", stroke: "#2a2d3a", strokeWidth: 1.5, opacity: 1, radius: 8, visible: true }],
         };
     }
     return {
         variant: "photoshop",
-        width: 1120,
-        height: 680,
-        bg: "#0e1015",
+        width: 1280,
+        height: 720,
+        bg: "#0e0f13",
         filters: { ...DEFAULT_FILTERS },
-        layers: [
-            { id: "ps-backdrop", name: "海报底版", kind: "rect", x: 120, y: 64, w: 880, h: 552, fill: "#171923", stroke: "#2c3144", strokeWidth: 2, opacity: 1, radius: 12, visible: true },
-            { id: "ps-glow", name: "主光源氛围", kind: "circle", x: 600, y: 110, w: 320, h: 320, fill: "#2563eb", stroke: "transparent", strokeWidth: 0, opacity: 0.32, visible: true },
-            { id: "ps-accent", name: "暖色轮廓光", kind: "circle", x: 210, y: 260, w: 260, h: 260, fill: "#ec4899", stroke: "transparent", strokeWidth: 0, opacity: 0.24, visible: true },
-            { id: "ps-title", name: "海报主标题", kind: "text", x: 196, y: 244, w: 680, h: 72, fill: "#f5f5f7", stroke: "transparent", strokeWidth: 0, opacity: 1, text: "PHOTOSHOP · 影策影像精修", fontSize: 44, visible: true },
-            {
-                id: "ps-sub",
-                name: "副标题图层",
-                kind: "text",
-                x: 196,
-                y: 316,
-                w: 620,
-                h: 34,
-                fill: "#a1a1aa",
-                stroke: "transparent",
-                strokeWidth: 0,
-                opacity: 1,
-                text: "支持导入本地照片、实时曝光/对比度/饱和度滤镜、多层绘制与 PNG 导出",
-                fontSize: 16,
-                visible: true,
-            },
-        ],
+        layers: [{ id: "ps-artboard", name: "画布背景", kind: "rect", x: 80, y: 40, w: 1120, h: 640, fill: "#15161c", stroke: "#282b36", strokeWidth: 1.5, opacity: 1, radius: 8, visible: true }],
     };
 }
 
@@ -323,7 +280,8 @@ export function CraftCanvasStudio({ variant, data, onChange, file, registerExpor
     const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
     const [, setTick] = useState(0);
     const [tool, setTool] = useState<Tool>("select");
-    const [selectedId, setSelectedId] = useState<string | null>(doc.layers[doc.layers.length - 1]?.id ?? null);
+    const [inspectorTab, setInspectorTab] = useState<"layers" | "filters">("layers");
+    const [selectedId, setSelectedId] = useState<string | null>(doc.layers.length > 1 ? (doc.layers[doc.layers.length - 1]?.id ?? null) : null);
     const [draft, setDraft] = useState<CanvasLayer | null>(null);
     const dragRef = useRef<{ mode: "move" | "draw"; startX: number; startY: number; origX: number; origY: number; layerId?: string } | null>(null);
     const lastFileReqRef = useRef<number>(0);
@@ -640,11 +598,42 @@ export function CraftCanvasStudio({ variant, data, onChange, file, registerExpor
             </aside>
 
             {/* Center Interactive Canvas Stage */}
-            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", background: "#121318", borderBottom: border, flexWrap: "wrap" }}>
+            <div
+                style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    const dropped = e.dataTransfer.files?.[0];
+                    if (dropped && dropped.type.startsWith("image/")) importImageFile(dropped);
+                }}
+            >
+                <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 14px", background: "#121318", borderBottom: border, flexWrap: "wrap" }}>
                     <span style={muted}>
-                        画布 {doc.width} × {doc.height} · 图层 {doc.layers.length}
+                        {doc.width} × {doc.height} · 图层 {doc.layers.length}
                     </span>
+                    <div style={{ display: "inline-flex", gap: 4, marginLeft: 6 }}>
+                        {CANVAS_PRESETS.map((preset) => {
+                            const current = doc.width === preset.width && doc.height === preset.height;
+                            return (
+                                <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => onChange({ ...doc, width: preset.width, height: preset.height })}
+                                    style={{
+                                        border: current ? "1px solid rgba(59,130,246,0.55)" : "1px solid rgba(255,255,255,0.08)",
+                                        background: current ? "rgba(37,99,235,0.18)" : "rgba(255,255,255,0.03)",
+                                        color: current ? "#93c5fd" : "#a1a1aa",
+                                        borderRadius: 6,
+                                        padding: "2px 7px",
+                                        fontSize: 11,
+                                        cursor: "pointer",
+                                    }}
+                                >
+                                    {preset.label.split(" · ")[0]}
+                                </button>
+                            );
+                        })}
+                    </div>
                     <div style={{ flex: 1 }} />
                     <Button size="small" icon={<ImagePlus size={13} />} onClick={() => fileInputRef.current?.click()}>
                         置入图片
@@ -653,7 +642,7 @@ export function CraftCanvasStudio({ variant, data, onChange, file, registerExpor
                         发送到创意画板
                     </Button>
                 </div>
-                <div style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", padding: 20, overflow: "auto" }}>
+                <div style={{ flex: 1, minHeight: 0, display: "grid", placeItems: "center", padding: 18, overflow: "auto" }}>
                     <canvas
                         ref={canvasRef}
                         width={doc.width}
@@ -676,160 +665,191 @@ export function CraftCanvasStudio({ variant, data, onChange, file, registerExpor
                 </div>
             </div>
 
-            {/* Right Inspector: Layers + Properties + Image Adjustments */}
-            <aside style={{ width: 292, background: "#14151a", borderLeft: border, padding: 14, overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
-                <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                        <strong style={{ fontSize: 13 }}>图层栈 ({doc.layers.length})</strong>
-                        <label style={{ ...muted, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                            底色
-                            <input type="color" value={doc.bg} onChange={(e) => onChange({ ...doc, bg: e.target.value })} style={{ width: 26, height: 22, border: "none", background: "none" }} />
-                        </label>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 190, overflowY: "auto" }}>
-                        {[...doc.layers].reverse().map((l) => (
-                            <div
-                                key={l.id}
-                                onClick={() => setSelectedId(l.id)}
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 6,
-                                    padding: "6px 8px",
-                                    borderRadius: 8,
-                                    cursor: "pointer",
-                                    background: l.id === selectedId ? "rgba(59,130,246,0.16)" : "rgba(255,255,255,0.02)",
-                                    border: l.id === selectedId ? "1px solid rgba(59,130,246,0.4)" : "1px solid transparent",
-                                }}
-                            >
-                                <button
-                                    type="button"
-                                    aria-label={l.visible ? "隐藏图层" : "显示图层"}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        updateLayer(l.id, { visible: !l.visible });
-                                    }}
-                                    style={{ border: 0, background: "transparent", color: l.visible ? "#d4d4d8" : "#52525b", cursor: "pointer", padding: 2 }}
-                                >
-                                    {l.visible ? <Eye size={13} /> : <EyeOff size={13} />}
-                                </button>
-                                <span style={{ flex: 1, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
-                                <button
-                                    type="button"
-                                    aria-label="上移图层"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        moveLayerOrder(l.id, 1);
-                                    }}
-                                    style={{ border: 0, background: "transparent", color: "#a1a1aa", cursor: "pointer", padding: 2 }}
-                                >
-                                    <ArrowUp size={12} />
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label="下移图层"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        moveLayerOrder(l.id, -1);
-                                    }}
-                                    style={{ border: 0, background: "transparent", color: "#a1a1aa", cursor: "pointer", padding: 2 }}
-                                >
-                                    <ArrowDown size={12} />
-                                </button>
+            {/* Right Inspector: Tabbed Layers/Properties & Image Filters (Zero Clipping) */}
+            <aside style={{ width: 284, background: "#14151a", borderLeft: border, padding: 12, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, padding: 3, borderRadius: 9, background: "#0e0f13", border }}>
+                    {(
+                        [
+                            ["layers", `图层与属性 (${doc.layers.length})`],
+                            ["filters", "画质与滤镜"],
+                        ] as const
+                    ).map(([id, label]) => (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={() => setInspectorTab(id)}
+                            style={{
+                                border: 0,
+                                borderRadius: 7,
+                                padding: "5px 8px",
+                                fontSize: 12,
+                                fontWeight: inspectorTab === id ? 600 : 400,
+                                background: inspectorTab === id ? "#1e2029" : "transparent",
+                                color: inspectorTab === id ? "#f5f5f7" : "#a1a1aa",
+                                cursor: "pointer",
+                            }}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                {inspectorTab === "layers" ? (
+                    <>
+                        <div>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                                <strong style={{ fontSize: 12.5 }}>图层栈</strong>
+                                <label style={{ ...muted, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                    底色
+                                    <input type="color" value={doc.bg} onChange={(e) => onChange({ ...doc, bg: e.target.value })} style={{ width: 24, height: 20, border: "none", background: "none" }} />
+                                </label>
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 170, overflowY: "auto" }}>
+                                {[...doc.layers].reverse().map((l) => (
+                                    <div
+                                        key={l.id}
+                                        onClick={() => setSelectedId(l.id)}
+                                        style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: 6,
+                                            padding: "5px 8px",
+                                            borderRadius: 7,
+                                            cursor: "pointer",
+                                            background: l.id === selectedId ? "rgba(59,130,246,0.16)" : "rgba(255,255,255,0.02)",
+                                            border: l.id === selectedId ? "1px solid rgba(59,130,246,0.4)" : "1px solid transparent",
+                                        }}
+                                    >
+                                        <button
+                                            type="button"
+                                            aria-label={l.visible ? "隐藏图层" : "显示图层"}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                updateLayer(l.id, { visible: !l.visible });
+                                            }}
+                                            style={{ border: 0, background: "transparent", color: l.visible ? "#d4d4d8" : "#52525b", cursor: "pointer", padding: 2 }}
+                                        >
+                                            {l.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                                        </button>
+                                        <span style={{ flex: 1, fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
+                                        <button
+                                            type="button"
+                                            aria-label="上移图层"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                moveLayerOrder(l.id, 1);
+                                            }}
+                                            style={{ border: 0, background: "transparent", color: "#a1a1aa", cursor: "pointer", padding: 2 }}
+                                        >
+                                            <ArrowUp size={12} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label="下移图层"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                moveLayerOrder(l.id, -1);
+                                            }}
+                                            style={{ border: 0, background: "transparent", color: "#a1a1aa", cursor: "pointer", padding: 2 }}
+                                        >
+                                            <ArrowDown size={12} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {selected ? (
+                            <div style={{ borderTop: border, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                                <strong style={{ fontSize: 12.5 }}>图层属性</strong>
+                                <Input size="small" value={selected.name} onChange={(e) => updateLayer(selected.id, { name: e.target.value })} />
+                                {selected.kind === "text" ? (
+                                    <>
+                                        <Input.TextArea rows={2} value={selected.text} onChange={(e) => updateLayer(selected.id, { text: e.target.value })} />
+                                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                            <span style={muted}>字号</span>
+                                            <InputNumber size="small" min={10} max={180} value={selected.fontSize || 24} onChange={(v) => v && updateLayer(selected.id, { fontSize: v })} />
+                                        </div>
+                                    </>
+                                ) : null}
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                                    <label style={{ ...muted, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                        填充
+                                        <input type="color" value={selected.fill.startsWith("#") ? selected.fill : "#3b82f6"} onChange={(e) => updateLayer(selected.id, { fill: e.target.value })} />
+                                    </label>
+                                    <label style={{ ...muted, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                        描边
+                                        <input type="color" value={selected.stroke.startsWith("#") ? selected.stroke : "#93c5fd"} onChange={(e) => updateLayer(selected.id, { stroke: e.target.value })} />
+                                    </label>
+                                </div>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                                    <InputNumber size="small" prefix="W" min={4} max={2000} value={Math.round(selected.w)} onChange={(v) => v !== null && updateLayer(selected.id, { w: v })} />
+                                    <InputNumber size="small" prefix="H" min={0} max={2000} value={Math.round(selected.h)} onChange={(v) => v !== null && updateLayer(selected.id, { h: v })} />
+                                </div>
+                                <div>
+                                    <div style={{ display: "flex", justifyContent: "space-between", ...muted }}>
+                                        <span>不透明度</span>
+                                        <span>{Math.round(selected.opacity * 100)}%</span>
+                                    </div>
+                                    <Slider min={0} max={100} value={Math.round(selected.opacity * 100)} onChange={(v) => updateLayer(selected.id, { opacity: v / 100 })} />
+                                </div>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                    <Button
+                                        size="small"
+                                        icon={<Copy size={13} />}
+                                        onClick={() => {
+                                            const copy: CanvasLayer = { ...selected, id: uid(), name: `${selected.name} 副本`, x: selected.x + 24, y: selected.y + 24 };
+                                            onChange({ ...doc, layers: [...doc.layers, copy] });
+                                            setSelectedId(copy.id);
+                                        }}
+                                    >
+                                        复制
+                                    </Button>
+                                    <Button
+                                        size="small"
+                                        danger
+                                        icon={<Trash2 size={13} />}
+                                        onClick={() => {
+                                            onChange({ ...doc, layers: doc.layers.filter((l) => l.id !== selected.id) });
+                                            setSelectedId(null);
+                                        }}
+                                    >
+                                        删除
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : null}
+                    </>
+                ) : (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                            <strong style={{ fontSize: 12.5 }}>全局画质与滤镜</strong>
+                            <Button size="small" type="text" onClick={() => onChange({ ...doc, filters: { ...DEFAULT_FILTERS } })}>
+                                重置
+                            </Button>
+                        </div>
+                        {(
+                            [
+                                ["亮度", "brightness", 30, 200, "%"],
+                                ["对比度", "contrast", 30, 200, "%"],
+                                ["饱和度", "saturate", 0, 240, "%"],
+                                ["色相", "hue", -180, 180, "°"],
+                                ["高斯模糊", "blur", 0, 20, "px"],
+                            ] as const
+                        ).map(([label, key, min, max, unit]) => (
+                            <div key={key}>
+                                <div style={{ display: "flex", justifyContent: "space-between", ...muted }}>
+                                    <span>{label}</span>
+                                    <span>
+                                        {doc.filters[key]}
+                                        {unit}
+                                    </span>
+                                </div>
+                                <Slider min={min} max={max} value={doc.filters[key]} onChange={(v) => onChange({ ...doc, filters: { ...doc.filters, [key]: v } })} />
                             </div>
                         ))}
                     </div>
-                </div>
-
-                {selected ? (
-                    <div style={{ borderTop: border, paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-                        <strong style={{ fontSize: 13 }}>图层属性</strong>
-                        <Input size="small" value={selected.name} onChange={(e) => updateLayer(selected.id, { name: e.target.value })} />
-                        {selected.kind === "text" ? (
-                            <>
-                                <Input.TextArea rows={2} value={selected.text} onChange={(e) => updateLayer(selected.id, { text: e.target.value })} />
-                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                    <span style={muted}>字号</span>
-                                    <InputNumber size="small" min={10} max={180} value={selected.fontSize || 24} onChange={(v) => v && updateLayer(selected.id, { fontSize: v })} />
-                                </div>
-                            </>
-                        ) : null}
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                            <label style={{ ...muted, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                填充
-                                <input type="color" value={selected.fill.startsWith("#") ? selected.fill : "#3b82f6"} onChange={(e) => updateLayer(selected.id, { fill: e.target.value })} />
-                            </label>
-                            <label style={{ ...muted, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                描边
-                                <input type="color" value={selected.stroke.startsWith("#") ? selected.stroke : "#93c5fd"} onChange={(e) => updateLayer(selected.id, { stroke: e.target.value })} />
-                            </label>
-                        </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                            <InputNumber size="small" prefix="W" min={4} max={2000} value={Math.round(selected.w)} onChange={(v) => v !== null && updateLayer(selected.id, { w: v })} />
-                            <InputNumber size="small" prefix="H" min={0} max={2000} value={Math.round(selected.h)} onChange={(v) => v !== null && updateLayer(selected.id, { h: v })} />
-                        </div>
-                        <div>
-                            <div style={{ display: "flex", justifyContent: "space-between", ...muted }}>
-                                <span>不透明度</span>
-                                <span>{Math.round(selected.opacity * 100)}%</span>
-                            </div>
-                            <Slider min={0} max={100} value={Math.round(selected.opacity * 100)} onChange={(v) => updateLayer(selected.id, { opacity: v / 100 })} />
-                        </div>
-                        <div style={{ display: "flex", gap: 6 }}>
-                            <Button
-                                size="small"
-                                icon={<Copy size={13} />}
-                                onClick={() => {
-                                    const copy: CanvasLayer = { ...selected, id: uid(), name: `${selected.name} 副本`, x: selected.x + 24, y: selected.y + 24 };
-                                    onChange({ ...doc, layers: [...doc.layers, copy] });
-                                    setSelectedId(copy.id);
-                                }}
-                            >
-                                复制
-                            </Button>
-                            <Button
-                                size="small"
-                                danger
-                                icon={<Trash2 size={13} />}
-                                onClick={() => {
-                                    onChange({ ...doc, layers: doc.layers.filter((l) => l.id !== selected.id) });
-                                    setSelectedId(null);
-                                }}
-                            >
-                                删除
-                            </Button>
-                        </div>
-                    </div>
-                ) : null}
-
-                <div style={{ borderTop: border, paddingTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                        <strong style={{ fontSize: 13 }}>全局画质与滤镜</strong>
-                        <Button size="small" type="text" onClick={() => onChange({ ...doc, filters: { ...DEFAULT_FILTERS } })}>
-                            重置
-                        </Button>
-                    </div>
-                    {(
-                        [
-                            ["亮度", "brightness", 30, 200, "%"],
-                            ["对比度", "contrast", 30, 200, "%"],
-                            ["饱和度", "saturate", 0, 240, "%"],
-                            ["色相", "hue", -180, 180, "°"],
-                            ["高斯模糊", "blur", 0, 20, "px"],
-                        ] as const
-                    ).map(([label, key, min, max, unit]) => (
-                        <div key={key}>
-                            <div style={{ display: "flex", justifyContent: "space-between", ...muted }}>
-                                <span>{label}</span>
-                                <span>
-                                    {doc.filters[key]}
-                                    {unit}
-                                </span>
-                            </div>
-                            <Slider min={min} max={max} value={doc.filters[key]} onChange={(v) => onChange({ ...doc, filters: { ...doc.filters, [key]: v } })} />
-                        </div>
-                    ))}
-                </div>
+                )}
             </aside>
         </div>
     );

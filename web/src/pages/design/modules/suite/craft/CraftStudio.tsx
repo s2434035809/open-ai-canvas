@@ -68,6 +68,21 @@ function validateProject(project: CraftProject) {
     return project;
 }
 
+const toolSubtitles: Record<CraftWorkbenchTool, string> = {
+    "craft-photoshop": "编辑图片、文字与图层，支持实时滤镜与 PNG / SVG 导出",
+    "craft-figma": "设计界面原型、组件画板与标注，支持一键送入创意画板",
+    "craft-illustrator": "编辑矢量路径、几何图形与品牌字标，导出高清 SVG",
+    "craft-cad": "绘制平面图、标注尺寸与多图层 CAD 工程，支持 DXF / SVG",
+    "craft-ppt": "编辑多页演示文稿与图文排版，支持小影辅助生成与导出",
+    "craft-indesign": "专业画册与出版物网格排版，多页管理与导出",
+    "craft-after-effects": "关键帧动态图形、时间轴预览与合成导出",
+    "craft-premiere": "多轨视频剪辑、画面裁切与成片导出",
+    "craft-audition": "多轨音频混音、波形编辑与音量包络",
+    "craft-word": "编辑文字、段落、表格与图片，保存完整工程并输出 DOCX / PDF",
+    "craft-excel": "多表数据处理、公式计算与 CSV / XLSX 导出",
+    "craft-pdf": "阅读、批注与整理 PDF 文档，支持本机保存",
+};
+
 function CraftWorkbench({ tool }: { tool: CraftWorkbenchTool }) {
     const [exporters, setExporters] = useState<CraftExporter[]>([]);
     const [file, setFile] = useState<{ file: File; request: number } | null>(null);
@@ -75,6 +90,7 @@ function CraftWorkbench({ tool }: { tool: CraftWorkbenchTool }) {
     const [saveNotice, setSaveNotice] = useState("");
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [workspaceOpen, setWorkspaceOpen] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
     const onError = useCallback((message: string) => setError(message), []);
     const { project, setProject, projects, directory, setDirectory, saving, saveStatus, save, replaceProject, deleteProject } = useCraftProject(tool, onError);
@@ -104,109 +120,160 @@ function CraftWorkbench({ tool }: { tool: CraftWorkbenchTool }) {
                 await replaceProject(next);
                 setFile(null);
             } else setFile({ file, request: Date.now() });
+            setWorkspaceOpen(true);
         } catch (error) {
             onError(craftError(error));
         }
     }
+    const startNewProject = () => {
+        setWorkspaceOpen(true);
+        void replaceProject(newCraftProject(tool))
+            .then(() => {
+                setFile(null);
+                setError("");
+            })
+            .catch((error) => onError(craftError(error)));
+    };
+    const openRecentProject = (id: string) => {
+        void (async () => {
+            try {
+                const next = projects.find((item) => item.id === id);
+                if (!next) throw new Error("工程已不存在。");
+                validateProject(next);
+                await replaceProject(next);
+                setFile(null);
+                setError("");
+                setWorkspaceOpen(true);
+            } catch (error) {
+                onError(craftError(error));
+            }
+        })();
+    };
     const Editor = editors[tool];
+    const hostInfo = resolveCraftHost(tool);
     const exports = [...exporters, { label: "Craft JSON 工程（含本机附件）", run: async () => saveAs(new Blob([await portableCraftJSON(project)], { type: "application/json" }), `${project.title}.craft.json`) }];
     return (
         <section className="craft-workbench">
             <header className="craft-header">
                 <div className="craft-heading">
-                    <span className="craft-mark">{resolveCraftHost(tool)?.mark}</span>
-                    <h2>{resolveCraftHost(tool)?.label}</h2>
+                    <span className="craft-mark">{hostInfo?.mark}</span>
+                    <h2>{hostInfo?.label}</h2>
+                    {!workspaceOpen ? <span className="craft-header-divider">本机工作台</span> : null}
                 </div>
-                <Input
-                    className="craft-project-title"
-                    aria-label="工程名称"
-                    value={project.title}
-                    maxLength={120}
-                    onChange={(event) => setProject((value) => ({ ...value, title: event.target.value, updatedAt: new Date().toISOString() }))}
-                    onBlur={() => {
-                        if (!project.title.trim()) setProject((value) => ({ ...value, title: "未命名工程" }));
-                    }}
-                />
-                <span className="craft-save-status" role="status">
-                    {saveStatus}
-                </span>
-                <span className="craft-local-note" title="内容仅存本机。使用小影时，将当前文档文本交给影策系统通道。">
-                    工程保存在本机
-                </span>
+                {workspaceOpen ? (
+                    <>
+                        <Input
+                            size="small"
+                            className="craft-project-title"
+                            aria-label="工程名称"
+                            value={project.title}
+                            maxLength={120}
+                            onChange={(event) => setProject((value) => ({ ...value, title: event.target.value, updatedAt: new Date().toISOString() }))}
+                            onBlur={() => {
+                                if (!project.title.trim()) setProject((value) => ({ ...value, title: "未命名工程" }));
+                            }}
+                        />
+                        <span className="craft-save-status" role="status">
+                            {saveStatus}
+                        </span>
+                    </>
+                ) : (
+                    <div className="craft-header-spacer" />
+                )}
+                <div className="craft-project-actions" role="toolbar" aria-label="工程操作">
+                    <Button size="small" onClick={() => void chooseDirectory()}>
+                        {directory ? directory.name : "选择文件夹"}
+                    </Button>
+                    <Button size="small" onClick={startNewProject}>
+                        新建工程
+                    </Button>
+                    <Button size="small" onClick={() => fileInput.current?.click()}>
+                        打开文件
+                    </Button>
+                    <Select
+                        size="small"
+                        aria-label="本机工程列表"
+                        value={workspaceOpen && projects.some((item) => item.id === project.id) ? project.id : undefined}
+                        placeholder="本机工程"
+                        className="craft-recent-projects"
+                        options={projects.map((item) => ({ value: item.id, label: item.title }))}
+                        onChange={openRecentProject}
+                        classNames={{ popup: { root: "mona-dark-select-popup" } }}
+                    />
+                    {workspaceOpen ? (
+                        <>
+                            <Button size="small" loading={saving} onClick={() => void save().catch((error) => onError(craftError(error)))}>
+                                保存
+                            </Button>
+                            <Button size="small" danger icon={<Trash2 size={13} />} disabled={saving || deleting} onClick={() => setDeleteOpen(true)}>
+                                删除
+                            </Button>
+                            <Dropdown
+                                classNames={{ root: "mona-dark-dropdown" }}
+                                menu={{
+                                    items: exports.map((item, index) => ({ key: String(index), label: item.label })),
+                                    onClick: ({ key }) => {
+                                        const item = exports[Number(key)];
+                                        if (item)
+                                            void Promise.resolve()
+                                                .then(item.run)
+                                                .catch((error) => onError(craftError(error)));
+                                    },
+                                }}
+                            >
+                                <Button size="small" type="primary">
+                                    导出
+                                </Button>
+                            </Dropdown>
+                        </>
+                    ) : null}
+                    <input
+                        ref={fileInput}
+                        type="file"
+                        accept={acceptFiles[tool]}
+                        hidden
+                        onChange={(event) => {
+                            const selected = event.target.files?.[0];
+                            if (selected) void openFile(selected);
+                            event.target.value = "";
+                        }}
+                    />
+                </div>
             </header>
-            <div className="craft-project-actions" role="toolbar" aria-label="工程操作">
-                <Button onClick={() => void chooseDirectory()}>{directory ? directory.name : "选择文件夹"}</Button>
-                <Button
-                    onClick={() =>
-                        void replaceProject(newCraftProject(tool))
-                            .then(() => {
-                                setFile(null);
-                                setError("");
-                            })
-                            .catch((error) => onError(craftError(error)))
-                    }
-                >
-                    新建工程
-                </Button>
-                <Button onClick={() => fileInput.current?.click()}>打开文件</Button>
-                <Select
-                    aria-label="本机工程列表"
-                    value={projects.some((item) => item.id === project.id) ? project.id : undefined}
-                    placeholder="最近工程"
-                    className="craft-recent-projects"
-                    options={projects.map((item) => ({ value: item.id, label: item.title }))}
-                    onChange={(id) =>
-                        void (async () => {
-                            try {
-                                const next = projects.find((item) => item.id === id);
-                                if (!next) throw new Error("工程已不存在。");
-                                validateProject(next);
-                                await replaceProject(next);
-                                setFile(null);
-                                setError("");
-                            } catch (error) {
-                                onError(craftError(error));
-                            }
-                        })()
-                    }
-                    classNames={{ popup: { root: "mona-dark-select-popup" } }}
-                />
-                <Button loading={saving} onClick={() => void save().catch((error) => onError(craftError(error)))}>
-                    保存
-                </Button>
-                <Button danger icon={<Trash2 size={14} />} disabled={saving || deleting} onClick={() => setDeleteOpen(true)}>
-                    删除
-                </Button>
-                <Dropdown
-                    classNames={{ root: "mona-dark-dropdown" }}
-                    menu={{
-                        items: exports.map((item, index) => ({ key: String(index), label: item.label })),
-                        onClick: ({ key }) => {
-                            const item = exports[Number(key)];
-                            if (item)
-                                void Promise.resolve()
-                                    .then(item.run)
-                                    .catch((error) => onError(craftError(error)));
-                        },
-                    }}
-                >
-                    <Button type="primary">导出</Button>
-                </Dropdown>
-                <input
-                    ref={fileInput}
-                    type="file"
-                    accept={acceptFiles[tool]}
-                    hidden
-                    onChange={(event) => {
-                        const selected = event.target.files?.[0];
-                        if (selected) void openFile(selected);
-                        event.target.value = "";
-                    }}
-                />
-            </div>
             {saveNotice && <Alert type="info" title={saveNotice} closable onClose={() => setSaveNotice("")} />}
             {error && <Alert type="error" title={error} closable onClose={() => setError("")} />}
-            <Editor key={project.id} data={project.data} onChange={onChange} file={file} registerExporter={registerExporter} active onError={onError} />
+            {workspaceOpen ? (
+                <Editor key={project.id} data={project.data} onChange={onChange} file={file} registerExporter={registerExporter} active onError={onError} />
+            ) : (
+                <div className="craft-start-stage">
+                    <div className="craft-start-card">
+                        <span className="craft-start-icon">{hostInfo?.mark}</span>
+                        <span className="craft-start-tool">{hostInfo?.label}</span>
+                        <h3>开始新的创作</h3>
+                        <p>{toolSubtitles[tool]}</p>
+                        <div className="craft-start-actions">
+                            <Button type="primary" onClick={startNewProject}>
+                                + 新建工程
+                            </Button>
+                            <Button onClick={() => fileInput.current?.click()}>打开文件</Button>
+                        </div>
+                        {projects.length > 0 ? (
+                            <div className="craft-start-recent">
+                                <span>最近本机工程</span>
+                                <div className="craft-start-recent-list">
+                                    {projects.slice(0, 4).map((item) => (
+                                        <button key={item.id} type="button" className="craft-start-recent-item" onClick={() => openRecentProject(item.id)}>
+                                            <span>{item.title || "未命名工程"}</span>
+                                            <small>{new Date(item.updatedAt).toLocaleDateString("zh-CN")}</small>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+                    </div>
+                    <p className="craft-start-footnote">保存会更新本机工程记录，只写入变化的数据；导出才会生成单独文件。</p>
+                </div>
+            )}
             <AppModal
                 open={deleteOpen}
                 title="删除本机工程？"
