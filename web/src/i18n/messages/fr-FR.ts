@@ -49,6 +49,7 @@ export const frFR: Messages = {
             switchUnavailable: "Attendez la fin de la création en cours",
             home: "Créer",
             projects: "Courts métrages",
+            art: "Tableau créatif",
             ecommerce: "Agent e-commerce",
             canvas: "Canevas libre",
             toolboxImage: "Génération d'images",
@@ -64,6 +65,7 @@ export const frFR: Messages = {
         collapsed: {
             home: "Créer",
             projects: "Séries",
+            art: "Tableau",
             canvas: "Canevas",
             assets: "Ress.",
             skills: "Comp.",
@@ -74,6 +76,7 @@ export const frFR: Messages = {
         pageTitles: {
             home: "Créer",
             projects: "Courts métrages",
+            art: "Tableau créatif",
             canvas: "Canevas libre",
             tasks: "Historique",
             assets: "Ressources",

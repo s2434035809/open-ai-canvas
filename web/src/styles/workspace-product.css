@@ -1,6 +1,6 @@
 /* Shared product components. Page files own composition; these rules own material,
    control geometry and interaction. Spatial canvas and admin layouts stay isolated. */
-.app-user-workspace .studio-collection-page > div {
+.app-user-workspace .studio-collection-page > div:not(.miora-studio-page-backdrop) {
     width: min(var(--product-content-max), calc(100% - 64px));
     margin-inline: auto;
     padding: 24px 0 48px;
@@ -266,7 +266,7 @@
     .app-product-workspace .app-pagination-bar { justify-content: center; }
     .app-product-workspace .app-pagination-total { flex-basis: 100%; text-align: center; }
     .app-product-workspace .app-pagination-controls { margin-inline: auto; justify-content: center; }
-    .app-user-workspace .studio-collection-page > div { width: calc(100% - 32px); padding-top: 20px; }
+    .app-user-workspace .studio-collection-page > div:not(.miora-studio-page-backdrop) { width: calc(100% - 32px); padding-top: 20px; }
     .app-user-workspace .canvas-collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
     .collection-toolbar-controls > .ant-input-affix-wrapper { width: 100%; }
     .collection-toolbar-controls { flex-basis: 100%; }
@@ -332,7 +332,7 @@
 .app-product-workspace [data-category="social"] { --category-accent: var(--product-accent-green); }
 
 .app-product-workspace .library-page > div,
-.app-product-workspace .studio-collection-page > div {
+.app-product-workspace .studio-collection-page > div:not(.miora-studio-page-backdrop) {
     width: min(var(--product-content-max), calc(100% - 64px));
     padding-top: 24px;
     padding-bottom: 44px;
@@ -829,7 +829,7 @@
 
 @media (max-width: 900px) {
     .app-product-workspace .library-page > div,
-    .app-product-workspace .studio-collection-page > div { width: calc(100% - 32px); }
+    .app-product-workspace .studio-collection-page > div:not(.miora-studio-page-backdrop) { width: calc(100% - 32px); }
 }
 
 .app-product-workspace .project-workspace-header {
@@ -848,7 +848,7 @@
 
 @media (max-width: 620px) {
     .app-product-workspace .library-page > div,
-    .app-product-workspace .studio-collection-page > div { width: calc(100% - 24px); padding-top: 16px; padding-bottom: 32px; }
+    .app-product-workspace .studio-collection-page > div:not(.miora-studio-page-backdrop) { width: calc(100% - 24px); padding-top: 16px; padding-bottom: 32px; }
     .app-product-workspace .app-page-header { align-items: flex-start; padding-bottom: 8px; }
     .app-product-workspace .app-page-header-title,
     .app-product-workspace .app-page-header h1 { font-size: 16px !important; }

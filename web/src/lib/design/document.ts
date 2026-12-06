@@ -5,18 +5,7 @@
  * 版式方案在应用前先在这里归一化。
  */
 
-import {
-    DESIGN_DEFAULT_PRESET,
-    DESIGN_SCHEMA_VERSION,
-    DESIGN_SIZE_PRESETS,
-    type DesignDocument,
-    type DesignElement,
-    type DesignImageElement,
-    type DesignPage,
-    type DesignShapeElement,
-    type DesignTextElement,
-    type DesignVideoElement,
-} from "./contracts";
+import { DESIGN_DEFAULT_PRESET, DESIGN_SCHEMA_VERSION, DESIGN_SIZE_PRESETS, type DesignDocument, type DesignElement, type DesignImageElement, type DesignPage, type DesignShapeElement, type DesignTextElement, type DesignVideoElement } from "./contracts";
 
 export function createDesignId(prefix: string): string {
     const random = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -69,7 +58,19 @@ function elementBase(input: { x: number; y: number; width: number; height: numbe
     };
 }
 
-export function createTextElement(input: { text: string; x?: number; y?: number; width?: number; height?: number; zIndex?: number; fontSize?: number; fontWeight?: number; color?: string; align?: "left" | "center" | "right"; fontFamily?: string }): DesignTextElement {
+export function createTextElement(input: {
+    text: string;
+    x?: number;
+    y?: number;
+    width?: number;
+    height?: number;
+    zIndex?: number;
+    fontSize?: number;
+    fontWeight?: number;
+    color?: string;
+    align?: "left" | "center" | "right";
+    fontFamily?: string;
+}): DesignTextElement {
     const fontSize = input.fontSize ?? 48;
     return {
         ...elementBase({ x: input.x ?? 80, y: input.y ?? 80, width: input.width ?? 600, height: input.height ?? Math.round(fontSize * 1.4), zIndex: input.zIndex ?? 1 }),
@@ -95,15 +96,15 @@ export function createImageElement(input: { src: string; x?: number; y?: number;
         assetId: input.assetId ?? "",
         naturalWidth,
         naturalHeight,
-        fit: "cover",
+        fit: "contain",
         // 图片自身不做填充，填充色只在形状上有意义。
         fill: "transparent",
     };
 }
 
 export function createVideoElement(input: { src: string; x?: number; y?: number; width?: number; height?: number; zIndex?: number; assetId?: string; naturalWidth?: number; naturalHeight?: number }): DesignVideoElement {
-    const naturalWidth = input.naturalWidth && input.naturalWidth > 0 ? input.naturalWidth : input.width ?? 600;
-    const naturalHeight = input.naturalHeight && input.naturalHeight > 0 ? input.naturalHeight : input.height ?? 600;
+    const naturalWidth = input.naturalWidth && input.naturalWidth > 0 ? input.naturalWidth : (input.width ?? 600);
+    const naturalHeight = input.naturalHeight && input.naturalHeight > 0 ? input.naturalHeight : (input.height ?? 600);
     return {
         ...elementBase({ x: input.x ?? 80, y: input.y ?? 80, width: input.width ?? 600, height: input.height ?? 600, zIndex: input.zIndex ?? 1 }),
         kind: "video",

@@ -1,6 +1,7 @@
 import { zipSync, strToU8 } from "fflate";
 import { loadRasterImage } from "@/lib/image-raster";
 import { inspectLayerAlpha, type LayerRasterInfo } from "@/lib/canvas/canvas-image-layers";
+import { encodeLayersToPsdBlob } from "@/lib/canvas/psd-export";
 import { canvasBlob, releaseCreativeLayers, type CreativeLayer } from "@/pages/design/shared/media";
 import { layerPaintOrder, layersManifest, type LayersEntry, type LayersProject } from "./layers-model";
 
@@ -92,6 +93,26 @@ export async function layersZipBlob(project: LayersProject, layers: LayersRaster
     }
     signal?.throwIfAborted();
     return new Blob([zipSync(entries)], { type: "application/zip" });
+}
+
+export function layersPsdBlob(layers: LayersRaster[], width: number, height: number): Blob {
+    const activeLayers = layers.filter((layer) => !layer.deleted);
+    return encodeLayersToPsdBlob({
+        width,
+        height,
+        layers: activeLayers.map((layer) => ({
+            name: layer.name || "图层",
+            left: Math.round(layer.x),
+            top: Math.round(layer.y),
+            opacity: layer.opacity,
+            hidden: !layer.visible,
+            imageData: {
+                width: layer.width,
+                height: layer.height,
+                data: layer.rgba,
+            },
+        })),
+    });
 }
 
 export function downloadLayersBlob(blob: Blob, name: string) {

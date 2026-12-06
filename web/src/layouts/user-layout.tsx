@@ -14,6 +14,7 @@ import { TeamSpaceDirectoryHost } from "@/components/layout/team-space-directory
 import { getFeatureAvailability } from "@/services/api/auth";
 import "@/styles/workspace-product.css";
 import "@/styles/workspace-menus.css";
+import "@/styles/studio-luxury-refresh.css";
 
 const workspaceTheme = getWorkspaceAntThemeConfig();
 // 平台唯一的 Agent 面板按需加载，不拖慢首屏；画布编辑器只发布画布上下文，不再自己渲染面板。

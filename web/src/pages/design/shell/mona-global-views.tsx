@@ -61,7 +61,7 @@ function MonaHome() {
         event.preventDefault();
         if (!prompt.trim()) return;
         shell?.closeGlobalView();
-        navigate(`/plugins/design/${prompt.includes("对话") ? "chat" : "art"}`);
+        navigate(prompt.includes("对话") ? "/plugins/design/chat" : "/art/canvas");
     };
     return (
         <div className="mona-home-view">
@@ -105,7 +105,7 @@ function MonaHome() {
                             className="mona-workshop-card"
                             onClick={() => {
                                 shell?.closeGlobalView();
-                                navigate(`/plugins/design/${id}`);
+                                navigate(id === "art" ? "/art" : `/plugins/design/${id}`);
                             }}
                         >
                             <span className="mona-workshop-icon">{icon}</span>
@@ -170,7 +170,7 @@ function MonaShowcase() {
                     type="button"
                     onClick={() => {
                         shell?.closeGlobalView();
-                        navigate("/plugins/design/art");
+                        navigate("/art/canvas");
                     }}
                 >
                     我的投稿
@@ -222,7 +222,7 @@ function MonaShowcase() {
                         className="mona-light-button"
                         onClick={() => {
                             shell?.closeGlobalView();
-                            navigate("/plugins/design/art");
+                            navigate("/art");
                         }}
                     >
                         打开创意画板
@@ -263,7 +263,7 @@ function MonaReferences() {
     const handoff = (item: PinterestPinItem, referenceOnly = false) => {
         send("art", [{ kind: "image", url: item.proxyImageUrl || item.imageUrl, width: item.width, height: item.height, name: item.title || "Pinterest 灵感", metadata: { source: item.pinUrl, referenceOnly } }], "art");
         shell?.closeGlobalView();
-        navigate("/plugins/design/art");
+        navigate("/art/canvas");
     };
     return (
         <div className="mona-global-page">
@@ -393,7 +393,7 @@ function MonaAssets() {
         if (!src && !storageKey) return;
         sendToArt(asset.id, asset.kind as "image" | "video" | "audio", src || fallbackUrl || "", target, storageKey);
         shell?.closeGlobalView();
-        navigate(target === "art" ? "/plugins/design/art" : `/plugins/design/${target}`);
+        navigate(target === "art" ? "/art/canvas" : `/plugins/design/${target}`);
     };
 
     return (
@@ -534,7 +534,7 @@ export function designProjectTabForSubModule(subModule: string): string {
 export function designProjectRoute(subModule: string, id: string): { pathname: string; state?: Record<string, unknown> } {
     switch (subModule) {
         case "art":
-            return { pathname: `/plugins/design/art/${id}` };
+            return { pathname: `/art/canvas/${id}` };
         case "chat":
             return { pathname: `/plugins/design/chat/${id}` };
         case "enhance":
@@ -558,7 +558,7 @@ export function designProjectRoute(subModule: string, id: string): { pathname: s
         case "suite-workflow":
             return { pathname: "/plugins/design/suite/workflow", state: { workflowProjectId: id } };
         default:
-            return { pathname: `/plugins/design/art/${id}` };
+            return { pathname: `/art/canvas/${id}` };
     }
 }
 

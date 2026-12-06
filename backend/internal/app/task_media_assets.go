@@ -59,6 +59,13 @@ func (s *Service) mediaTaskProject(task *model.Task) (string, error) {
 	} else if !errors.Is(ecommerceErr, gorm.ErrRecordNotFound) {
 		return "", ecommerceErr
 	}
+	// Standalone design documents store their document ID in task.ProjectID when
+	// invoked from design studio / standalone art canvas, so register output to personal library.
+	if _, designErr := s.repo.GetDesignDocument(task.UserID, id); designErr == nil {
+		return "", nil
+	} else if !errors.Is(designErr, gorm.ErrRecordNotFound) {
+		return "", designErr
+	}
 	if isEcommerceMediaTask(task) {
 		return "", NotFound("任务所属画布或项目已不存在")
 	}

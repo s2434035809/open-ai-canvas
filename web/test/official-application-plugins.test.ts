@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { OFFICIAL_APPLICATION_PLUGIN_IDS, isOfficialApplicationPluginId } from "../src/lib/plugins/official-applications";
 import { getRegisteredPlugin } from "../src/lib/plugins/plugin-registry";
-import { DESIGN_STUDIO_MODULES, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isDesignStudioPath } from "../src/lib/plugins/design-studio-registry";
+import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_MODULES, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isArtBoardPath, isDesignStudioPath } from "../src/lib/plugins/design-studio-registry";
 import "../src/lib/plugins/builtin";
 
 describe("official application plugin classification", () => {
@@ -43,11 +43,11 @@ describe("official application plugin classification", () => {
         }
     });
 
-    test("maps eight modules under one Design Studio host route", () => {
+    test("maps seven modules under Design Studio host route and extracts Creative Board to standalone /art", () => {
         expect(DESIGN_STUDIO_ROOT_PATH).toBe("/plugins/design");
+        expect(ART_BOARD_ROOT_PATH).toBe("/art");
         const modulePaths = Object.fromEntries(DESIGN_STUDIO_MODULES.map(({ id, path }) => [id, path]));
         expect(modulePaths).toEqual({
-            art: "/plugins/design/art",
             chat: "/plugins/design/chat",
             audio: "/plugins/design/audio",
             ecommerce: "/plugins/design/ecommerce",
@@ -58,6 +58,10 @@ describe("official application plugin classification", () => {
         });
         expect(isDesignStudioPath(DESIGN_STUDIO_ROOT_PATH)).toBe(true);
         for (const path of Object.values(modulePaths)) expect(isDesignStudioPath(path)).toBe(true);
+        expect(isArtBoardPath("/art")).toBe(true);
+        expect(isArtBoardPath("/art/canvas/doc-1")).toBe(true);
+        expect(isArtBoardPath("/art/schedules")).toBe(true);
+        expect(isArtBoardPath("/artwork")).toBe(false);
         expect(isDesignStudioPath("/plugins/design-draft")).toBe(false);
         expect(isDesignStudioPath("/plugins/creative/art")).toBe(false);
     });

@@ -15,6 +15,7 @@ import { progressFillStyle } from "@/lib/progress-fill";
 import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { RelativeTime } from "@/components/ui/product/relative-time";
+import "@/styles/studio-subpages-miora.css";
 import "./drama.css";
 
 const PAGE_SIZES = [24, 48, 96];
@@ -35,6 +36,7 @@ export default function DramaListPage() {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
     const [keyword, setKeyword] = useState("");
+    const [quickStory, setQuickStory] = useState("");
     const [status, setStatus] = useState<DramaStatus | "all">("all");
     const [dragging, setDragging] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
@@ -103,81 +105,208 @@ export default function DramaListPage() {
             </WorkspacePage>
         );
 
-    const actions = (
-        <div className="collection-header-actions">
-            <Button icon={<ClipboardPaste />} onClick={() => navigate("/projects/new?paste=1")}>
-                粘贴正文
-            </Button>
-            <Button type="primary" icon={<Plus />} onClick={() => fileRef.current?.click()}>
-                上传小说
-            </Button>
-        </div>
-    );
+    const openPasteFlow = () => {
+        const text = quickStory.trim();
+        if (text) {
+            const file = new File([text], "故事灵感.txt", { type: "text/plain" });
+            openFile(file);
+            return;
+        }
+        navigate("/projects/new?paste=1");
+    };
 
     return (
-        <WorkspacePage className="studio-collection-page drama-library">
-            <div className="drama-root" {...dragProps}>
-                <div className="studio-band">
-                    <PageHeader title="短剧" description="上传一本小说，流水线自动改编、拆集、建角色、出分镜并合成成片。" meta={<span className="app-projects-header-meta">{total} 部</span>} actions={total ? actions : undefined} />
-                    {total ? (
-                        <CollectionToolbar
-                            label="短剧浏览工具"
-                            active={filtered}
-                            onReset={() => {
-                                setKeyword("");
-                                setStatus("all");
+        <div className="miora-studio-page creation-scrollbar drama-library" {...dragProps}>
+            {/* Full-bleed Page-Level Top-Right Video Backdrop (flush top & right on any viewport) */}
+            <div className="miora-studio-page-backdrop" aria-hidden="true">
+                <video
+                    className="miora-studio-hero-media is-light"
+                    src="/studio/aklio-hero-drama.mp4"
+                    poster="/studio/aklio-hero-drama.jpg"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    disablePictureInPicture
+                />
+                <video
+                    className="miora-studio-hero-media is-dark"
+                    src="/studio/aklio-hero-drama-dark.mp4"
+                    poster="/studio/aklio-hero-drama-dark.jpg"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    disablePictureInPicture
+                />
+            </div>
+
+            <div className="miora-studio-shell drama-root">
+                {/* Miora Film Studio Hero */}
+                <header className="miora-studio-hero">
+
+                    <div className="miora-studio-hero-copy">
+                        <h1 className="miora-studio-title">
+                            想拍点啥？
+                            <br />
+                            <span className="is-accent">短剧制作一站搞定</span>
+                        </h1>
+                        <p className="miora-studio-subtitle">
+                            从小说到角色、分镜与成片，一切皆可入镜。支持拖入 TXT / Markdown 自动改编合成成片。
+                        </p>
+                    </div>
+
+                    {/* Centered Frosted Quick-Entry Composer */}
+                    <div className="miora-studio-composer">
+                        <textarea
+                            className="miora-studio-composer-input"
+                            rows={2}
+                            value={quickStory}
+                            onChange={(event) => setQuickStory(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                                    event.preventDefault();
+                                    openPasteFlow();
+                                }
                             }}
-                        >
-                            <ListSearchInput value={keyword} placeholder="搜索作品名" aria-label="搜索作品名" onValueChange={setKeyword} />
-                            <div className="drama-library-status" role="radiogroup" aria-label="按状态筛选">
+                            placeholder="粘贴小说正文或写下你的短剧故事灵感，也可以直接把 TXT / Markdown 文件拖进页面..."
+                        />
+                        <div className="miora-studio-composer-bar">
+                            <div className="miora-studio-composer-left">
+                                <button type="button" className="miora-studio-pill-btn" onClick={() => fileRef.current?.click()}>
+                                    <FileUp className="size-3.5" />
+                                    <span>上传小说</span>
+                                </button>
+                                <button type="button" className="miora-studio-pill-btn" onClick={() => navigate("/projects/new?paste=1")}>
+                                    <ClipboardPaste className="size-3.5" />
+                                    <span>粘贴正文</span>
+                                </button>
+                            </div>
+                            <div className="miora-studio-composer-right">
+                                <button type="button" className="miora-studio-pill-btn is-primary" onClick={openPasteFlow}>
+                                    <Plus className="size-3.5" />
+                                    <span>{quickStory.trim() ? "以此灵感开拍" : "新建短剧"}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Quick Direction Cards */}
+                    <div className="miora-studio-quick-row">
+                        <button type="button" className="miora-studio-quick-card" onClick={() => fileRef.current?.click()}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/sys-drama-cinema.jpg" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>小说一键转短剧</strong>
+                                <span>上传 TXT / MD 自动拆集</span>
+                            </span>
+                        </button>
+                        <button type="button" className="miora-studio-quick-card" onClick={() => navigate("/projects/new?paste=1")}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/sys-pack-script.jpg" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>剧本 / 大纲粘贴</strong>
+                                <span>快速进入分集改编</span>
+                            </span>
+                        </button>
+                        <button type="button" className="miora-studio-quick-card" onClick={() => navigate("/canvas?mode=new")}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/sys-pack-storyboard.jpg" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>自由分镜画布</strong>
+                                <span>自由拼接镜头与视觉</span>
+                            </span>
+                        </button>
+                    </div>
+                </header>
+
+                {/* My Drama Works Section (1:1 miora.design 2-row underline tab + pill controls) */}
+                <section className="miora-studio-section" aria-label="我的短剧作品">
+                    <div className="miora-studio-tab-bar" role="tablist">
+                        <span className="miora-studio-tab is-active" role="tab" aria-selected="true">
+                            <span>我的短剧作品</span>
+                            <span className="miora-studio-section-count">({total})</span>
+                        </span>
+                    </div>
+
+                    {total ? (
+                        <div className="miora-studio-controls">
+                            <div className="miora-studio-pills" role="radiogroup" aria-label="按状态筛选">
                                 {STATUS_FILTERS.map((item) => {
                                     const count = item.value === "all" ? total : counts[item.value] || 0;
                                     if (item.value !== "all" && !count && status !== item.value) return null;
                                     return (
-                                        <button key={item.value} type="button" role="radio" aria-checked={status === item.value} className={`drama-library-status-item is-${item.value}`} onClick={() => setStatus(item.value)}>
-                                            {item.value !== "all" ? <span className="drama-dot" /> : null}
-                                            {item.label}
-                                            <b>{count}</b>
+                                        <button
+                                            key={item.value}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={status === item.value}
+                                            className={`miora-studio-filter-pill${status === item.value ? " is-active" : ""}`}
+                                            onClick={() => setStatus(item.value)}
+                                        >
+                                            <span>{item.label}</span>
+                                            <span>{count}</span>
                                         </button>
                                     );
                                 })}
                             </div>
-                        </CollectionToolbar>
-                    ) : null}
-                </div>
-
-                {!total ? (
-                    <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
-                ) : data?.items.length ? (
-                    <>
-                        <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>
-                            {data.items.map((item) => (
-                                <DramaCard key={item.project.id} item={item} onDelete={() => confirmDelete(item)} />
-                            ))}
+                            <div className="miora-studio-tools">
+                                <ListSearchInput className="min-w-0 sm:!w-64" value={keyword} placeholder="搜索作品名" aria-label="搜索作品名" onValueChange={setKeyword} />
+                                {filtered ? (
+                                    <Button
+                                        size="small"
+                                        onClick={() => {
+                                            setKeyword("");
+                                            setStatus("all");
+                                        }}
+                                    >
+                                        重置
+                                    </Button>
+                                ) : null}
+                            </div>
                         </div>
-                        <PaginationBar
-                            current={page}
-                            pageSize={pageSize}
-                            total={data.total}
-                            itemLabel="部"
-                            pageSizeOptions={PAGE_SIZES}
-                            onChange={(next, size) => {
-                                setPage(next);
-                                setPageSize(size);
+                    ) : null}
+
+                    {!total ? (
+                        <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
+                    ) : data?.items.length ? (
+                        <>
+                            <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>
+                                {data.items.map((item) => (
+                                    <DramaCard key={item.project.id} item={item} onDelete={() => confirmDelete(item)} />
+                                ))}
+                            </div>
+                            <div className="mt-6">
+                                <PaginationBar
+                                    current={page}
+                                    pageSize={pageSize}
+                                    total={data.total}
+                                    itemLabel="部"
+                                    pageSizeOptions={PAGE_SIZES}
+                                    onChange={(next, size) => {
+                                        setPage(next);
+                                        setPageSize(size);
+                                    }}
+                                />
+                            </div>
+                        </>
+                    ) : (
+                        <WorkspaceNoResultsState
+                            icon="projects"
+                            query={keyword}
+                            description="换一个作品名，或清除状态筛选。"
+                            onClear={() => {
+                                setKeyword("");
+                                setStatus("all");
                             }}
                         />
-                    </>
-                ) : (
-                    <WorkspaceNoResultsState
-                        icon="projects"
-                        query={keyword}
-                        description="换一个作品名，或清除状态筛选。"
-                        onClear={() => {
-                            setKeyword("");
-                            setStatus("all");
-                        }}
-                    />
-                )}
+                    )}
+                </section>
 
                 {dragging ? (
                     <div className="drama-library-drop" aria-hidden>
@@ -200,7 +329,7 @@ export default function DramaListPage() {
                     }}
                 />
             </div>
-        </WorkspacePage>
+        </div>
     );
 }
 

@@ -38,7 +38,6 @@ import "./studio-shell.css";
 const AssetPickerModal = lazy(() => import("@/components/canvas/asset-picker-modal").then((module) => ({ default: module.AssetPickerModal })));
 
 const moduleDetails: Record<DesignStudioModuleId, { icon: LucideIcon; description: string }> = {
-    art: { icon: Palette, description: "图像编辑与无限画布" },
     chat: { icon: MessageSquare, description: "与小影展开多模态对话" },
     audio: { icon: AudioLines, description: "文本转语音、长音频与音色实验" },
     ecommerce: { icon: Package, description: "商品套图与模特试穿" },

@@ -598,8 +598,11 @@ export function DesignLayersModule() {
                             <Button block icon={<Send size={15} />} onClick={() => void workspace.sendToArt()} disabled={busy}>
                                 作为多图层发送到创意画板
                             </Button>
+                            <Button block type="primary" icon={<Download size={15} />} onClick={() => void workspace.performExport("psd")} disabled={busy}>
+                                导出可编辑 PSD 文件 (.psd)
+                            </Button>
                             <Button block icon={<Download size={15} />} onClick={() => void workspace.performExport("zip")} disabled={busy}>
-                                打包导出全部图层 (ZIP)
+                                打包导出 PNG 图层 (ZIP)
                             </Button>
                             <div>
                                 <Button onClick={() => void workspace.performExport("composite")} disabled={busy}>

@@ -1192,13 +1192,13 @@ describe("真实电商页面生命周期", () => {
         await sessions.writeEcommerceWorkspace(scope, { sessionId: crypto.randomUUID(), draft, plan: null, project: null, creationMode: "ai", autoGenerate: false });
         await render();
         // 未开放商品视频时不放永远点不了的按钮。
-        expect(host.querySelector(".ecs-kind-switch")?.textContent).not.toContain("商品视频");
+        expect(host.querySelector(".ecs-head-actions")?.textContent).not.toContain("商品视频");
         const mainSecondary = Array.from(host.querySelectorAll<HTMLButtonElement>(".ecs-scene")).find((button) => button.textContent?.includes("主副图"))!;
         await act(async () => {
             mainSecondary.click();
         });
         expect(mainSecondary.getAttribute("aria-pressed")).toBe("true");
-        expect(host.querySelector(".ecs-project-line")?.textContent).toContain("主副图");
+        expect(host.querySelector(".ecs-scene-options > summary")?.textContent).toContain("主副图");
         expect(sessions.peekEcommerceWorkspace(scope)?.draft).toMatchObject({ imageType: "set", count: 2, typeOptions: { distribution: "主图 1 张、副图 1 张" } });
         await act(async () => {
             host.querySelector<HTMLButtonElement>('[aria-label="增加一张"]')!.click();
@@ -1858,7 +1858,7 @@ describe("真实电商页面生命周期", () => {
         projects.set(saved.id, saved);
         sessions.setEcommerceActiveProject(scope, saved.id);
         await render();
-        await press("新建项目");
+        await press("新商品");
         expect(productInput()?.value).toBe("");
         expect(planningProgress()).toBeNull();
         await act(async () => {

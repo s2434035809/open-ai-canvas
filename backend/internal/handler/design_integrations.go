@@ -719,6 +719,20 @@ func clipWebpage(ctx context.Context, raw string) (clippedWebpageResult, error) 
 		return clippedWebpageResult{}, errors.New("网页返回了错误状态，无法剪藏")
 	}
 	contentType := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.HasPrefix(contentType, "image/") {
+		finalURL := resp.Request.URL
+		imgURL := finalURL.String()
+		return clippedWebpageResult{
+			URL:           imgURL,
+			Title:         "直链参考图片",
+			SiteName:      finalURL.Hostname(),
+			CoverURL:      imgURL,
+			ProxyCoverURL: designMediaProxyPath(imgURL),
+			Images: []clippedImage{
+				{URL: imgURL, ProxyURL: designMediaProxyPath(imgURL), Alt: "网页图片直链"},
+			},
+		}, nil
+	}
 	if contentType != "" && !strings.Contains(contentType, "text/html") && !strings.Contains(contentType, "application/xhtml+xml") {
 		return clippedWebpageResult{}, errors.New("目标地址不是 HTML 网页")
 	}

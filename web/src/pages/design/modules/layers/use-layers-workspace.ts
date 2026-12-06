@@ -30,7 +30,7 @@ import {
     type LayersSettings,
     type LayersSource,
 } from "./layers-model";
-import { compositeLayersBlob, downloadLayersBlob, layersZipBlob, prepareLayersRasters, releaseLayersRasters, type LayersRaster } from "./layers-media";
+import { compositeLayersBlob, downloadLayersBlob, layersPsdBlob, layersZipBlob, prepareLayersRasters, releaseLayersRasters, type LayersRaster } from "./layers-media";
 
 type SourceRuntime = LayersSource & { dataUrl: string };
 type Snapshot = { source: SourceRuntime | null; layers: LayersRaster[]; settings: LayersSettings; title: string; documentId?: string };
@@ -507,13 +507,20 @@ export function useLayersWorkspace() {
         setPreview("original");
         navigateSaved("/plugins/design/layers");
     };
-    const performExport = async (kind: "composite" | "zip" | "asset") => {
+    const performExport = async (kind: "composite" | "zip" | "psd" | "asset") => {
         if (!project || !layers.some((layer) => !layer.deleted) || operation) return;
         const controller = new AbortController();
         taskController.current = controller;
-        setOperation(kind === "asset" ? "正在保存合成图到资产库" : "正在导出");
+        setOperation(kind === "asset" ? "正在保存合成图到资产库" : kind === "psd" ? "正在打包 .PSD 多图层文件" : "正在导出");
         setError("");
         try {
+            if (kind === "psd") {
+                const blob = layersPsdBlob(layers, source!.width, source!.height);
+                controller.signal.throwIfAborted();
+                downloadLayersBlob(blob, `${safeLayersName(title)}.psd`);
+                setNotice("已导出可编辑 .PSD 分层文件");
+                return;
+            }
             if (kind === "zip") {
                 const blob = await layersZipBlob(project, layers, controller.signal);
                 controller.signal.throwIfAborted();
@@ -551,7 +558,7 @@ export function useLayersWorkspace() {
         const saved = projectFromSnapshot(current.current);
         if (!saved) return;
         useDesignHandoffStore.getState().send("art", [buildLayersHandoff(saved, current.current.documentId)], "layers");
-        navigateSaved("/plugins/design/art");
+        navigateSaved("/art/canvas");
     };
     const sendLayerToEnhance = async (layer: LayersRaster) => {
         if (!(await persist())) return;

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { PanelLeft } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 
@@ -12,7 +13,7 @@ import { WorkspaceStorageLimitNotice } from "@/components/layout/workspace-stora
 import { WorkspaceWalletHost } from "@/components/layout/workspace-wallet-modal";
 import { GenerationSuccessNotifier } from "@/components/layout/generation-success-notifier";
 import { useWorkspaceDocumentTitle } from "@/hooks/use-workspace-document-title";
-import { isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
+import { isArtCanvasEditorPath, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
 import { isSpatialWorkbenchPath, workspacePagePath } from "@/lib/workspace-routes";
 
@@ -33,12 +34,27 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const showGlobalTopBar = !hideChrome;
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
     const creationWorkspace = pagePath === "/" || pagePath === "/create" || pagePath.startsWith("/c/");
-    const designStudio = isDesignStudioPath(pathname);
+    const designStudio = isDesignStudioPath(pathname) || isArtCanvasEditorPath(pagePath);
+    const studioSubWorkbench =
+        !hideChrome &&
+        !designStudio &&
+        (pagePath === "/canvas" ||
+            pagePath === "/projects" ||
+            pagePath.startsWith("/projects/") ||
+            pagePath === "/art" ||
+            (pagePath.startsWith("/art/") && !pagePath.startsWith("/art/canvas")) ||
+            pagePath === "/ecommerce" ||
+            pagePath.startsWith("/ecommerce/"));
+    const isMioraFullBleed =
+        !hideChrome &&
+        !designStudio &&
+        (creationWorkspace || studioSubWorkbench || pagePath === "/skills" || pagePath === "/connectors" || pagePath === "/settings");
+    const showTopBar = showGlobalTopBar && !designStudio && !isMioraFullBleed;
     const teamWorkspace = pathname.startsWith("/teams/");
 
     const isMobileViewport = () => window.innerWidth < 1024;
     const sidebarCollapsed = designStudio ? !isMobileViewport() && !designSidebarExpanded : desktopSidebarCollapsed;
-    const showHostSidebar = !hideChrome && (!designStudio || mobileSidebarExpanded || designSidebarExpanded);
+    const showHostSidebar = !hideChrome;
 
     const setSidebarCollapsed = (collapsed: boolean) => {
         if (isMobileViewport()) {
@@ -58,8 +74,10 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     };
 
     useEffect(() => {
-        if (!designStudio) setDesignSidebarExpanded(false);
-    }, [designStudio]);
+        if (!designStudio || pagePath === "/art/canvas" || pagePath.startsWith("/art/canvas/")) {
+            setDesignSidebarExpanded(false);
+        }
+    }, [designStudio, pagePath]);
 
     useEffect(() => {
         if (!designStudio) return;
@@ -104,7 +122,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     return (
         <>
             <WorkspaceTopBarExtensionProvider>
-                <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", creationWorkspace && "is-creation-workspace", designStudio && "is-design-studio")}>
+                <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", creationWorkspace && "is-creation-workspace", studioSubWorkbench && "is-studio-workbench", isMioraFullBleed && "is-miora-full-bleed", designStudio && "is-design-studio")}>
                     {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label={t("shell.collapseSidebar")} onClick={() => setMobileSidebarExpanded(false)} /> : null}
 
                     {showGlobalTopBar && !designStudio ? <BannerAnnouncementsSlider /> : null}
@@ -117,10 +135,20 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                         ) : null}
 
                         <div className="app-workspace-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                            {showGlobalTopBar && !designStudio ? (
+                            {showTopBar ? (
                                 <WorkspaceTopBar sidebarOpen={isMobileViewport() ? mobileSidebarExpanded : !sidebarCollapsed} onToggleSidebar={() => setSidebarCollapsed(isMobileViewport() ? mobileSidebarExpanded : !sidebarCollapsed)} />
+                            ) : !hideChrome && !designStudio && !mobileSidebarExpanded ? (
+                                <button
+                                    type="button"
+                                    className="miora-floating-sidebar-trigger lg:hidden"
+                                    aria-label={t("shell.expandSidebar", { defaultValue: "展开导航" })}
+                                    title={t("shell.expandSidebar", { defaultValue: "展开导航" })}
+                                    onClick={() => setMobileSidebarExpanded(true)}
+                                >
+                                    <PanelLeft className="size-4" />
+                                </button>
                             ) : null}
-                            <div className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", showGlobalTopBar && !designStudio && "workspace-route-content")}>{children}</div>
+                            <div className={cn("relative min-h-0 min-w-0 flex-1 overflow-hidden", showTopBar && "workspace-route-content")}>{children}</div>
                         </div>
                     </div>
 

@@ -27,7 +27,7 @@ export function SuiteOutput({ media, onError }: { media: SuiteMedia; onError: (e
     const [saving, setSaving] = useState(false);
     const handoff = (target: "art" | "suite/color" | "tv") => {
         useDesignHandoffStore.getState().send(target, [{ ...media, name: media.name, url: suiteMediaUrl(media) }], "suite");
-        navigate(`/plugins/design/${target}`);
+        navigate(target === "art" ? "/art/canvas" : `/plugins/design/${target}`);
     };
     return (
         <article className="suite-output">

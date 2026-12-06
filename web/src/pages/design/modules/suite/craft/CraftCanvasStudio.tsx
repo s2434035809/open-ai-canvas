@@ -400,7 +400,7 @@ export function CraftCanvasStudio({ variant, data, onChange, file, registerExpor
             const blob = await exportPngBlob();
             const f = new File([blob], `${variant}-artboard.png`, { type: "image/png" });
             useDesignHandoffStore.getState().send("art", [{ kind: "image", name: f.name, file: f, url: URL.createObjectURL(blob) }], "suite");
-            navigate("/plugins/design/art");
+            navigate("/art/canvas");
         } catch (cause) {
             onError(cause instanceof Error ? cause.message : "发送到创意画板失败");
         }

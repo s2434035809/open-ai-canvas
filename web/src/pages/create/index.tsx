@@ -473,6 +473,7 @@ export default function CreatePage() {
     const threadScrollRef = useRef<HTMLElement>(null);
     const launchpadRef = useRef<HTMLElement>(null);
     const reducedMotion = useReducedMotion();
+    const [homeReducedMotion, setHomeReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const [launchpadCondensed, setLaunchpadCondensed] = useState(false);
     const followLatestMessageRef = useRef(true);
     const taskSyncWarningRef = useRef(false);
@@ -492,6 +493,14 @@ export default function CreatePage() {
     const [composerPreferencesInitialized, setComposerPreferencesInitialized] = useState(false);
     promptRef.current = prompt;
     attachmentsRef.current = attachments;
+
+    useEffect(() => {
+        const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const updateHomeReducedMotion = () => setHomeReducedMotion(mediaQuery.matches);
+        updateHomeReducedMotion();
+        mediaQuery.addEventListener("change", updateHomeReducedMotion);
+        return () => mediaQuery.removeEventListener("change", updateHomeReducedMotion);
+    }, []);
 
     const activeConversation = useMemo(() => (conversationScope === activeConversationScope ? conversations.find((item) => item.id === activeId) || conversations[0] : undefined), [activeConversationScope, activeId, conversationScope, conversations]);
     const activeAgentRun = activeConversation?.agentRuns?.find((run) => run.id === activeConversation.agentRunId);
@@ -1267,7 +1276,7 @@ export default function CreatePage() {
 
     const selectMode = (requested: CreationMode) => {
         if (workspaceTeamId && requested !== "text") return;
-        const next = workspaceTeamId ? "text" : requested === "text" ? "agent" : requested;
+        const next = workspaceTeamId ? "text" : requested;
         if (next !== "image") setSmartCreationActive(false);
         setMode(next);
         updateActive((conversation) => selectCreationConversationMode(conversation, next));
@@ -2660,6 +2669,17 @@ export default function CreatePage() {
         conversationRoute.show(activeConversation.agentSessionId, true);
     }, [hydrated, location.state, conversationRoute.conversationId, conversationRoute.show, activeConversation?.id, activeConversation?.agentSessionId]);
 
+    // 支持从连接器等页面携带 initialPrompt 跳转到首页并自动填入输入框
+    const consumedInitialPromptRef = useRef<string>("");
+    useEffect(() => {
+        const state = location.state as { initialPrompt?: string } | null;
+        const incoming = state?.initialPrompt?.trim();
+        if (!incoming || consumedInitialPromptRef.current === incoming) return;
+        consumedInitialPromptRef.current = incoming;
+        setPrompt(incoming);
+        window.requestAnimationFrame(() => composerFocusRef.current?.focus());
+    }, [location.state]);
+
     const copyConversationLink = async (conversation: CreationConversation) => {
         try {
             const id = await syncConversationHistory(conversation);
@@ -3297,6 +3317,47 @@ export default function CreatePage() {
                         </AnimatePresence>
                         <main ref={threadScrollRef} onScroll={handleThreadScroll} className="creation-home-scroll creation-scrollbar">
                             <section ref={launchpadRef} className="creation-launchpad" aria-label={t("create.page.launchpadLabel")}>
+                                <div className="miora-home-banner" aria-hidden="true">
+                                    <div className="miora-home-banner-shape is-light">
+                                        {homeReducedMotion ? (
+                                            <img className="miora-home-banner-video" src="/studio/aklio-home-fishing-dawn-8s-v2.jpg" alt="" />
+                                        ) : (
+                                            <video
+                                                className="miora-home-banner-video"
+                                                src="/studio/aklio-home-fishing-dawn-8s-v2.mp4"
+                                                poster="/studio/aklio-home-fishing-dawn-8s-v2.jpg"
+                                                autoPlay
+                                                loop
+                                                muted
+                                                playsInline
+                                                preload="auto"
+                                                disablePictureInPicture
+                                            />
+                                        )}
+                                    </div>
+                                    <div className="miora-home-banner-shape is-dark">
+                                        {homeReducedMotion ? (
+                                            <img className="miora-home-banner-video" src="/studio/aklio-home-fishing-night-8s-v2.jpg" alt="" />
+                                        ) : (
+                                            <video
+                                                className="miora-home-banner-video"
+                                                src="/studio/aklio-home-fishing-night-8s-v2.mp4"
+                                                poster="/studio/aklio-home-fishing-night-8s-v2.jpg"
+                                                autoPlay
+                                                loop
+                                                muted
+                                                playsInline
+                                                preload="auto"
+                                                disablePictureInPicture
+                                            />
+                                        )}
+                                    </div>
+                                    <div className="miora-home-slogan" aria-hidden="true">
+                                        <span className="miora-home-slogan-left">Your ideas.</span>
+                                        <span className="miora-home-slogan-gap" />
+                                        <span className="miora-home-slogan-right">Take flight.</span>
+                                    </div>
+                                </div>
                                 <header className="creation-start-heading">
                                     <div>
                                         <h1>{themeHomeHeading || t("create.page.heading", { brand: brandName })}</h1>

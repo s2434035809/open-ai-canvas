@@ -49,6 +49,7 @@ export const jaJP: Messages = {
             switchUnavailable: "作成が完了してから会話を切り替えてください",
             home: "作成",
             projects: "ショートドラマ制作",
+            art: "クリエイティブボード",
             ecommerce: "EC エージェント",
             canvas: "フリーキャンバス",
             toolboxImage: "画像生成",
@@ -64,6 +65,7 @@ export const jaJP: Messages = {
         collapsed: {
             home: "作成",
             projects: "ドラマ",
+            art: "ボード",
             canvas: "キャンバス",
             assets: "素材",
             skills: "スキル",
@@ -74,6 +76,7 @@ export const jaJP: Messages = {
         pageTitles: {
             home: "作成",
             projects: "ショートドラマ制作",
+            art: "クリエイティブボード",
             canvas: "フリーキャンバス",
             tasks: "作成履歴",
             assets: "アセット",

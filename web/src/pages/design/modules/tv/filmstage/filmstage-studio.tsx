@@ -257,7 +257,7 @@ export function FilmStageStudio({ projectId }: { projectId?: string }) {
     const send = (output: StageOutput, target: "art" | "tv") => {
         if (output.kind !== "image") return;
         useDesignHandoffStore.getState().send(target, [{ ...output, metadata: { purpose: target === "tv" ? "drama-shot" : "filmstage-frame", filmstageProjectId: project.id } }], "tv");
-        navigate(target === "art" ? "/plugins/design/art" : "/plugins/design/tv/drama");
+        navigate(target === "art" ? "/art/canvas" : "/plugins/design/tv/drama");
     };
     const saveAsset = (output: StageOutput) =>
         void run("正在保存资产", async (signal) => {

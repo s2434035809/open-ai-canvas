@@ -106,8 +106,9 @@ test("all 8 Design Studio modules mount cleanly without React/Zustand snapshot l
         const { createMemoryRouter, RouterProvider } = await import("react-router");
         const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
         const { ConfigProvider } = await import("antd");
-        const { RequireApplicationPlugin } = await import("../src/components/plugins/require-application-plugin");
+        const { RequireApplicationPlugin, StandaloneWorkspaceAdmission } = await import("../src/components/plugins/require-application-plugin");
         const { DesignStudioShell } = await import("../src/pages/design/shell/design-studio-shell");
+        const { ArtHubScreen } = await import("../src/pages/art");
         const { DesignArtModule } = await import("../src/pages/design/modules/art");
         const { ChatModuleScreen } = await import("../src/pages/design/modules/chat");
         const { DesignAudioModule } = await import("../src/pages/design/modules/audio");
@@ -118,7 +119,13 @@ test("all 8 Design Studio modules mount cleanly without React/Zustand snapshot l
         const { DesignLayersModule } = await import("../src/pages/design/modules/layers");
 
         const routes = [
-            "/plugins/design/art",
+            "/art",
+            "/art/projects",
+            "/art/skills",
+            "/art/assets",
+            "/art/schedules",
+            "/art/xiaoying",
+            "/art/canvas",
             "/plugins/design/chat",
             "/plugins/design/audio/home",
             "/plugins/design/audio/tts",
@@ -161,10 +168,37 @@ test("all 8 Design Studio modules mount cleanly without React/Zustand snapshot l
             const router = createMemoryRouter(
                 [
                     {
+                        path: "/art",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(ArtHubScreen, { initialSection: "home" })),
+                    },
+                    {
+                        path: "/art/projects",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(ArtHubScreen, { initialSection: "projects" })),
+                    },
+                    {
+                        path: "/art/skills",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(ArtHubScreen, { initialSection: "skills" })),
+                    },
+                    {
+                        path: "/art/assets",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(ArtHubScreen, { initialSection: "assets" })),
+                    },
+                    {
+                        path: "/art/schedules",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(ArtHubScreen, { initialSection: "schedules" })),
+                    },
+                    {
+                        path: "/art/xiaoying",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(ArtHubScreen, { initialSection: "xiaoying" })),
+                    },
+                    {
+                        path: "/art/canvas/:documentId?",
+                        element: React.createElement(StandaloneWorkspaceAdmission, null, React.createElement(DesignArtModule)),
+                    },
+                    {
                         path: "/plugins/design",
                         element: React.createElement(RequireApplicationPlugin, { pluginId: "design-studio" }, React.createElement(DesignStudioShell)),
                         children: [
-                            { path: "art/:documentId?", element: React.createElement(DesignArtModule) },
                             { path: "chat/:conversationId?", element: React.createElement(ChatModuleScreen) },
                             { path: "audio/:subView?", element: React.createElement(DesignAudioModule) },
                             { path: "ecommerce/:categorySlug?/:toolSlug?", element: React.createElement(DesignEcommerceModule) },

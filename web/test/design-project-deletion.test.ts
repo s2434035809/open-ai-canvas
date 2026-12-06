@@ -19,12 +19,12 @@ describe("design project helpers", () => {
     });
 
     it("builds routes", () => {
-        expect(designProjectRoute("art", "a1")).toEqual({ pathname: "/plugins/design/art/a1" });
+        expect(designProjectRoute("art", "a1")).toEqual({ pathname: "/art/canvas/a1" });
         expect(designProjectRoute("chat", "c1")).toEqual({ pathname: "/plugins/design/chat/c1" });
         expect(designProjectRoute("enhance", "e1")).toEqual({ pathname: "/plugins/design/enhance", state: { enhanceHistoryId: "e1" } });
         expect(designProjectRoute("audio", "a b")).toEqual({ pathname: "/plugins/design/audio/studio?project=a%20b" });
         expect(designProjectRoute("suite-workflow", "w1")).toEqual({ pathname: "/plugins/design/suite/workflow", state: { workflowProjectId: "w1" } });
-        expect(designProjectRoute("other", "o1")).toEqual({ pathname: "/plugins/design/art/o1" });
+        expect(designProjectRoute("other", "o1")).toEqual({ pathname: "/art/canvas/o1" });
     });
 
     it("notifies document change subscribers", () => {

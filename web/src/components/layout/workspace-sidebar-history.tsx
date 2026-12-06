@@ -65,10 +65,16 @@ function HistoryPagination({ hasMore, expanded, loading, failed, onMore, onColla
 
 const conversationIcons = { video: Video, image: ImageIcon, text: FileText };
 
-function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
+function ConversationHistory({ userId, onNavigate, searchQuery = "" }: { userId: string; onNavigate: () => void; searchQuery?: string }) {
     const { t } = useTranslation();
     const history = useCreationSidebarHistory(userId);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const filteredItems = useMemo(() => {
+        if (!normalizedQuery) return history.items;
+        return history.items.filter((item) => (item.title || t("nav.sidebar.newConversation")).toLowerCase().includes(normalizedQuery));
+    }, [history.items, normalizedQuery, t]);
+    const displayItems = normalizedQuery ? filteredItems : filteredItems.slice(0, visibleCount);
     return (
         <HistorySection
             title={t("nav.sidebar.conversations")}
@@ -99,7 +105,7 @@ function ConversationHistory({ userId, onNavigate }: { userId: string; onNavigat
                 </div>
             ) : null}
             <ul className="workspace-history-list">
-                {history.items.slice(0, visibleCount).map((item) => {
+                {displayItems.map((item) => {
                     const current = item.id === history.activeId;
                     const disabled = !current && !history.canSelect;
                     const Icon = conversationIcons[item.mode];
@@ -145,7 +151,7 @@ function CanvasThumbnail({ project }: { project: CanvasLibrarySummary }) {
     );
 }
 
-function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
+function CanvasHistory({ userId, onNavigate, searchQuery = "" }: { userId: string; onNavigate: () => void; searchQuery?: string }) {
     const { t } = useTranslation();
     const hydrated = useUserStore((state) => state.hydrated);
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -163,6 +169,12 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
         for (const page of query.data?.pages ?? []) for (const project of page.projects) if (!unique.has(project.id)) unique.set(project.id, project);
         return [...unique.values()];
     }, [query.data]);
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const filteredProjects = useMemo(() => {
+        if (!normalizedQuery) return projects;
+        return projects.filter((project) => (project.title || t("create.recent.untitledCanvas")).toLowerCase().includes(normalizedQuery));
+    }, [normalizedQuery, projects, t]);
+    const displayProjects = normalizedQuery ? filteredProjects : filteredProjects.slice(0, visibleCount);
     const loadMore = async () => {
         if (query.isFetching || loadingMore.current) return;
         if (projects.length >= visibleCount + PAGE_SIZE || !query.hasNextPage) {
@@ -194,7 +206,7 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
                 <HistorySkeleton />
             ) : (
                 <ul className="workspace-history-list">
-                    {projects.slice(0, visibleCount).map((project) => (
+                    {displayProjects.map((project) => (
                         <li key={project.id}>
                             <Link to={`/canvas/${project.id}`} className="workspace-history-item" title={project.title || t("create.recent.untitledCanvas")} onClick={onNavigate} onPointerEnter={preload} onFocus={preload}>
                                 <CanvasThumbnail project={project} />
@@ -228,11 +240,11 @@ function CanvasHistory({ userId, onNavigate }: { userId: string; onNavigate: () 
     );
 }
 
-export function WorkspaceSidebarHistory({ userId, onNavigate }: { userId: string; onNavigate: () => void }) {
+export function WorkspaceSidebarHistory({ userId, onNavigate, searchQuery = "" }: { userId: string; onNavigate: () => void; searchQuery?: string }) {
     return (
         <div className="workspace-sidebar-history">
-            <ConversationHistory key={`conversations-${userId}`} userId={userId} onNavigate={onNavigate} />
-            <CanvasHistory key={`canvases-${userId}`} userId={userId} onNavigate={onNavigate} />
+            <ConversationHistory key={`conversations-${userId}`} userId={userId} onNavigate={onNavigate} searchQuery={searchQuery} />
+            <CanvasHistory key={`canvases-${userId}`} userId={userId} onNavigate={onNavigate} searchQuery={searchQuery} />
         </div>
     );
 }

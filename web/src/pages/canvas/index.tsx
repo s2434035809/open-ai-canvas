@@ -35,6 +35,7 @@ import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
+import "@/styles/studio-subpages-miora.css";
 
 const CanvasDeleteProjectsDialog = lazy(() => import("@/components/canvas/canvas-delete-projects-dialog").then((module) => ({ default: module.CanvasDeleteProjectsDialog })));
 
@@ -46,6 +47,7 @@ export default function CanvasPage() {
     const inputRef = useRef<HTMLInputElement>(null);
     const autoOpenRef = useRef(false);
     const [keyword, setKeyword] = useState("");
+    const [newCanvasName, setNewCanvasName] = useState("");
     const [sort, setSort] = useState<"updated" | "name" | "nodes">("updated");
     const [projectFilter, setProjectFilter] = useState("all");
     const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -114,11 +116,14 @@ export default function CanvasPage() {
         },
         [forwardedQuery, navigate, preloadProject],
     );
-    const createAndEnter = () => {
+    const createAndEnterWithTitle = (customTitle?: string) => {
         trackSiteTrafficAction("new_canvas");
-        const id = useCanvasStore.getState().createDraftProject(`自由画布 ${projects.length + 1}`);
+        const title = customTitle?.trim() || newCanvasName.trim() || `自由画布 ${projects.length + 1}`;
+        const id = useCanvasStore.getState().createDraftProject(title);
+        setNewCanvasName("");
         enterProject(id);
     };
+    const createAndEnter = () => createAndEnterWithTitle();
     const filteredProjects = useMemo(() => {
         if (userId) return projects;
         const query = keyword.trim().toLowerCase();
@@ -448,173 +453,303 @@ export default function CanvasPage() {
     if (hydrated && !libraryQuery.isError && (mode === "new" || mode === "recent" || mode === "handoff")) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">正在打开画布...</main>;
 
     return (
-        <WorkspacePage className="studio-collection-page">
-            <div className="studio-band">
-                <PageHeader
-                    title="自由画布"
-                    description="把镜头、素材和想法留在同一张画布里。"
-                    meta={<span className="app-projects-header-meta">{totalProjects} 个</span>}
-                    actions={
-                        <div className="collection-header-actions">
-                            <Button type="primary" disabled={!hydrated} icon={<Plus />} onClick={createAndEnter}>
-                                新建画布
-                            </Button>
-                            <Button disabled={!hydrated} icon={<FileUp />} onClick={() => inputRef.current?.click()}>
-                                导入
-                            </Button>
+        <div className="miora-studio-page creation-scrollbar studio-collection-page">
+            {/* Full-bleed Page-Level Top-Right Video Backdrop (flush top & right on any viewport) */}
+            <div className="miora-studio-page-backdrop" aria-hidden="true">
+                <video
+                    className="miora-studio-hero-media is-light"
+                    src="/studio/aklio-hero-canvas.mp4"
+                    poster="/studio/aklio-hero-canvas.jpg"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    disablePictureInPicture
+                />
+                <video
+                    className="miora-studio-hero-media is-dark"
+                    src="/studio/aklio-hero-canvas-dark.mp4"
+                    poster="/studio/aklio-hero-canvas-dark.jpg"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    disablePictureInPicture
+                />
+            </div>
+
+            <div className="miora-studio-shell">
+                {/* Miora Canvas Studio Hero */}
+                <header className="miora-studio-hero">
+
+                    <div className="miora-studio-hero-copy">
+                        <h1 className="miora-studio-title">
+                            从一张无限画布
+                            <br />
+                            <span className="is-accent">串联全链路视觉创作</span>
+                        </h1>
+                        <p className="miora-studio-subtitle">
+                            把镜头、参考图、生图节点与视频片段留在同一张画布里，自由编排你的创作工作流。
+                        </p>
+                    </div>
+
+                    {/* Centered Frosted Quick-Entry Card */}
+                    <div className="miora-studio-composer">
+                        <textarea
+                            className="miora-studio-composer-input"
+                            rows={2}
+                            value={newCanvasName}
+                            onChange={(event) => setNewCanvasName(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" && !event.shiftKey) {
+                                    event.preventDefault();
+                                    if (hydrated) createAndEnterWithTitle();
+                                }
+                            }}
+                            placeholder="给新画布起个名字（例如「赛博朋克短片分镜」「新品情绪板」），按 Enter 直接创建并进入画布..."
+                        />
+                        <div className="miora-studio-composer-bar">
+                            <div className="miora-studio-composer-left">
+                                <button type="button" className="miora-studio-pill-btn" disabled={!hydrated} onClick={() => inputRef.current?.click()}>
+                                    <FileUp className="size-3.5" />
+                                    <span>导入画布 (.zip)</span>
+                                </button>
+                                <button type="button" className="miora-studio-pill-btn" onClick={() => setHistoryOpen(true)}>
+                                    <History className="size-3.5" />
+                                    <span>创作历史</span>
+                                </button>
+                            </div>
+                            <div className="miora-studio-composer-right">
+                                <button type="button" className="miora-studio-pill-btn is-primary" disabled={!hydrated} onClick={() => createAndEnterWithTitle()}>
+                                    <Plus className="size-3.5" />
+                                    <span>新建画布</span>
+                                </button>
+                            </div>
                         </div>
-                    }
-                />
+                    </div>
 
-                <CollectionToolbar
-                    label="画布浏览工具"
-                    active={Boolean(keyword || projectFilter !== "all" || sort !== "updated")}
-                    onReset={() => {
-                        setKeyword("");
-                        setProjectFilter("all");
-                        setSort("updated");
-                    }}
-                    trailing={
-                        <Button type="text" icon={<History />} onClick={() => setHistoryOpen(true)}>
-                            创作历史
-                        </Button>
-                    }
-                >
-                    <ListSearchInput value={keyword} placeholder="搜索画布" aria-label="搜索画布" onValueChange={setKeyword} />
-                    {!workspaceTeamId && (
-                        <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: projectFilterItems, selectedKeys: [projectFilter], onClick: ({ key }) => setProjectFilter(String(key)) }}>
-                            <Button icon={<SlidersHorizontal />} aria-label="按所属项目筛选">
-                                {projectFilterLabel}
-                            </Button>
-                        </Dropdown>
-                    )}
-                    <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: sortItems, selectedKeys: [sort], onClick: ({ key }) => setSort(key as typeof sort) }}>
-                        <Button icon={sort === "updated" ? <Clock3 /> : sort === "name" ? <ArrowDownAZ /> : <ListFilter />} aria-label="画布排序">
-                            {sortLabel}
-                        </Button>
-                    </Dropdown>
-                </CollectionToolbar>
-            </div>
+                    {/* Quick Scenario Starters */}
+                    <div className="miora-studio-quick-row">
+                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle(`自由画布 ${projects.length + 1}`)}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/assets-bento-moodboard.webp" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>空白画布</strong>
+                                <span>自由组织图文视频</span>
+                            </span>
+                        </button>
+                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle("影视分镜画布")}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/sys-pack-storyboard.jpg" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>影视分镜板</strong>
+                                <span>多镜头连贯推演</span>
+                            </span>
+                        </button>
+                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle("角色设定画布")}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/sys-pack-character.jpg" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>角色与视觉设定</strong>
+                                <span>三视图与风格锚点</span>
+                            </span>
+                        </button>
+                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle("品牌海报拼贴")}>
+                            <span className="miora-studio-quick-thumb">
+                                <img src="/lovart-assets/sys-creative-layers.jpg" alt="" />
+                            </span>
+                            <span className="miora-studio-quick-copy">
+                                <strong>品牌与海报拼贴</strong>
+                                <span>多方案视觉对比</span>
+                            </span>
+                        </button>
+                    </div>
+                </header>
 
-            <div className="collection-content">
-                {selectedIds.length ? (
-                    <div className="collection-selection-bar">
-                        <strong className="mr-auto font-medium">已选 {selectedIds.length} 个画布</strong>
-                        {!workspaceTeamId && (
-                            <Button
-                                size="small"
-                                disabled={!hydrated || projectQuery.isLoading}
-                                onClick={() => {
-                                    setAssociationProjectId(selectedProjects[0]?.projectId || "");
-                                    setAssociationOpen(true);
-                                }}
+                {/* My Canvas Projects Section (1:1 miora.design 2-row underline tab + pill controls) */}
+                <section className="miora-studio-section" aria-label="我的画布">
+                    <div className="miora-studio-tab-bar" role="tablist">
+                        <span className="miora-studio-tab is-active" role="tab" aria-selected="true">
+                            <span>我的画布</span>
+                            <span className="miora-studio-section-count">({totalProjects})</span>
+                        </span>
+                    </div>
+
+                    <div className="miora-studio-controls">
+                        <div className="miora-studio-pills" role="group" aria-label="画布快捷筛选">
+                            <button
+                                type="button"
+                                className={`miora-studio-filter-pill${projectFilter === "all" ? " is-active" : ""}`}
+                                onClick={() => setProjectFilter("all")}
                             >
-                                加入项目
-                            </Button>
+                                全部画布
+                            </button>
+                            {!workspaceTeamId &&
+                                (projectQuery.data?.projects || []).slice(0, 4).map((item) => (
+                                    <button
+                                        key={item.project.id}
+                                        type="button"
+                                        className={`miora-studio-filter-pill${projectFilter === item.project.id ? " is-active" : ""}`}
+                                        onClick={() => setProjectFilter(item.project.id)}
+                                    >
+                                        {item.project.name}
+                                    </button>
+                                ))}
+                        </div>
+                        <div className="miora-studio-tools">
+                            <ListSearchInput className="min-w-0 sm:!w-64" value={keyword} placeholder="搜索画布" aria-label="搜索画布" onValueChange={setKeyword} />
+                            <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: sortItems, selectedKeys: [sort], onClick: ({ key }) => setSort(key as typeof sort) }}>
+                                <Button icon={sort === "updated" ? <Clock3 /> : sort === "name" ? <ArrowDownAZ /> : <ListFilter />} aria-label="画布排序">
+                                    {sortLabel}
+                                </Button>
+                            </Dropdown>
+                            {!workspaceTeamId && (
+                                <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: projectFilterItems, selectedKeys: [projectFilter], onClick: ({ key }) => setProjectFilter(String(key)) }}>
+                                    <Button icon={<SlidersHorizontal />} aria-label="按所属项目筛选">
+                                        筛选
+                                    </Button>
+                                </Dropdown>
+                            )}
+                            {keyword || projectFilter !== "all" || sort !== "updated" ? (
+                                <Button
+                                    size="small"
+                                    onClick={() => {
+                                        setKeyword("");
+                                        setProjectFilter("all");
+                                        setSort("updated");
+                                    }}
+                                >
+                                    重置
+                                </Button>
+                            ) : null}
+                        </div>
+                    </div>
+
+                    <div className="collection-content">
+                        {selectedIds.length ? (
+                            <div className="collection-selection-bar">
+                                <strong className="mr-auto font-medium">已选 {selectedIds.length} 个画布</strong>
+                                {!workspaceTeamId && (
+                                    <Button
+                                        size="small"
+                                        disabled={!hydrated || projectQuery.isLoading}
+                                        onClick={() => {
+                                            setAssociationProjectId(selectedProjects[0]?.projectId || "");
+                                            setAssociationOpen(true);
+                                        }}
+                                    >
+                                        加入项目
+                                    </Button>
+                                )}
+                                {selectedProjects.some((project) => project.projectId) ? (
+                                    <Button
+                                        size="small"
+                                        disabled={!hydrated}
+                                        onClick={() => {
+                                            setAssociationProjectId("");
+                                            void associateSelected("");
+                                        }}
+                                    >
+                                        移出项目
+                                    </Button>
+                                ) : null}
+                                <Button size="small" disabled={!hydrated} icon={<Download className="size-3.5" />} onClick={() => void exportSelected()}>
+                                    导出
+                                </Button>
+                                <Button size="small" danger disabled={!hydrated} onClick={() => setDeleteIds(selectedIds)}>
+                                    删除
+                                </Button>
+                            </div>
+                        ) : null}
+
+                        {userId && libraryQuery.isError && !hasRenderableProjects ? (
+                            <WorkspaceErrorState compact title="画布列表读取失败" description={libraryQuery.error instanceof Error ? libraryQuery.error.message : "请检查网络后重试。"} actionLabel="重试" onRetry={() => void libraryQuery.refetch()} />
+                        ) : !hydrated || (userId && libraryQuery.isPending && !hasRenderableProjects) ? (
+                            <WorkspaceLoadingState label="正在恢复画布" detail="读取本地缓存与账号同步状态" />
+                        ) : visibleProjects.length ? (
+                            <>
+                                <CollectionGrid className={`canvas-collection-grid${libraryQuery.isFetching && !libraryQuery.isPlaceholderData ? " is-stale" : ""}`}>
+                                    {visibleProjects.map((project) => (
+                                        <CanvasFolderCard
+                                            key={project.id}
+                                            project={project}
+                                            projectName={project.projectId ? projectNames.get(project.projectId) || "未同步项目" : undefined}
+                                            onClick={() => enterProject(project.id)}
+                                            onPrefetch={preloadProject}
+                                            opening={openingProjectId === project.id}
+                                        />
+                                    ))}
+                                </CollectionGrid>
+                                {libraryQuery.isError ? (
+                                    <p role="status" className="mt-3 text-center text-xs text-foreground/55">
+                                        {libraryQuery.error instanceof Error ? libraryQuery.error.message : "正在显示上次缓存的画布列表"}
+                                    </p>
+                                ) : null}
+                            </>
+                        ) : keyword || projectFilter !== "all" ? (
+                            <WorkspaceNoResultsState
+                                icon="canvas"
+                                query={keyword}
+                                onClear={() => {
+                                    setKeyword("");
+                                    setProjectFilter("all");
+                                }}
+                            />
+                        ) : (
+                            <WorkspaceState
+                                icon="canvas"
+                                title="让第一个想法落在画布上"
+                                description="图片、分镜和灵感，都可以在这里自由组织。"
+                                action={
+                                    <Button type="primary" icon={<Plus />} disabled={!hydrated} title={hydrated ? undefined : "正在恢复本地画布，完成后可新建"} onClick={createAndEnter}>
+                                        新建画布
+                                    </Button>
+                                }
+                            />
                         )}
-                        {selectedProjects.some((project) => project.projectId) ? (
-                            <Button
-                                size="small"
-                                disabled={!hydrated}
-                                onClick={() => {
-                                    setAssociationProjectId("");
-                                    void associateSelected("");
-                                }}
-                            >
-                                移出项目
-                            </Button>
+                        {hydrated && visibleProjects.length && (hasMore || libraryQuery.isFetchNextPageError) ? (
+                            <div ref={loadMoreRef} className="library-load-more" aria-live="polite" aria-busy={libraryQuery.isFetchingNextPage}>
+                                {libraryQuery.isFetchNextPageError ? (
+                                    <Button onClick={() => void libraryQuery.fetchNextPage()}>加载失败，重试</Button>
+                                ) : libraryQuery.isFetchingNextPage ? (
+                                    <LoaderCircle className="size-4 animate-spin" role="img" aria-label="正在加载更多画布" />
+                                ) : null}
+                            </div>
                         ) : null}
-                        <Button size="small" disabled={!hydrated} icon={<Download className="size-3.5" />} onClick={() => void exportSelected()}>
-                            导出
-                        </Button>
-                        <Button size="small" danger disabled={!hydrated} onClick={() => setDeleteIds(selectedIds)}>
-                            删除
-                        </Button>
                     </div>
-                ) : null}
+                </section>
 
-                {userId && libraryQuery.isError && !hasRenderableProjects ? (
-                    <WorkspaceErrorState compact title="画布列表读取失败" description={libraryQuery.error instanceof Error ? libraryQuery.error.message : "请检查网络后重试。"} actionLabel="重试" onRetry={() => void libraryQuery.refetch()} />
-                ) : !hydrated || (userId && libraryQuery.isPending && !hasRenderableProjects) ? (
-                    <WorkspaceLoadingState label="正在恢复画布" detail="读取本地缓存与账号同步状态" />
-                ) : visibleProjects.length ? (
-                    <>
-                        <CollectionGrid className={`canvas-collection-grid${libraryQuery.isFetching && !libraryQuery.isPlaceholderData ? " is-stale" : ""}`}>
-                            {visibleProjects.map((project) => (
-                                <CanvasFolderCard
-                                    key={project.id}
-                                    project={project}
-                                    projectName={project.projectId ? projectNames.get(project.projectId) || "未同步项目" : undefined}
-                                    onClick={() => enterProject(project.id)}
-                                    onPrefetch={preloadProject}
-                                    opening={openingProjectId === project.id}
-                                />
-                            ))}
-                        </CollectionGrid>
-                        {libraryQuery.isError ? (
-                            <p role="status" className="mt-3 text-center text-xs text-foreground/55">
-                                {libraryQuery.error instanceof Error ? libraryQuery.error.message : "正在显示上次缓存的画布列表"}
-                            </p>
-                        ) : null}
-                    </>
-                ) : keyword || projectFilter !== "all" ? (
-                    <WorkspaceNoResultsState
-                        icon="canvas"
-                        query={keyword}
-                        onClear={() => {
-                            setKeyword("");
-                            setProjectFilter("all");
-                        }}
+                <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />
+                <Modal
+                    title="加入项目"
+                    open={associationOpen}
+                    okText="保存关联"
+                    cancelText="取消"
+                    okButtonProps={{ disabled: !associationProjectId, loading: projectQuery.isFetching }}
+                    onCancel={() => setAssociationOpen(false)}
+                    onOk={() => void associateSelected()}
+                >
+                    <p className="mb-3 text-sm text-foreground/60">选中的画布会保留原有节点和本地媒体，只增加项目关联。</p>
+                    <Select
+                        className="w-full"
+                        value={associationProjectId || undefined}
+                        placeholder="选择项目"
+                        options={(projectQuery.data?.projects || []).map((item) => ({ label: item.project.name, value: item.project.id }))}
+                        onChange={setAssociationProjectId}
                     />
-                ) : (
-                    <WorkspaceState
-                        icon="canvas"
-                        title="让第一个想法落在画布上"
-                        description="图片、分镜和灵感，都可以在这里自由组织。"
-                        action={
-                            <Button type="primary" icon={<Plus />} disabled={!hydrated} title={hydrated ? undefined : "正在恢复本地画布，完成后可新建"} onClick={createAndEnter}>
-                                新建画布
-                            </Button>
-                        }
-                    />
-                )}
-                {/* 无限滚动哨兵：只在加载中显示安静的 spinner、失败时给重试；全部加载后不再输出总数文案。 */}
-                {hydrated && visibleProjects.length && (hasMore || libraryQuery.isFetchNextPageError) ? (
-                    <div ref={loadMoreRef} className="library-load-more" aria-live="polite" aria-busy={libraryQuery.isFetchingNextPage}>
-                        {libraryQuery.isFetchNextPageError ? (
-                            <Button onClick={() => void libraryQuery.fetchNextPage()}>加载失败，重试</Button>
-                        ) : libraryQuery.isFetchingNextPage ? (
-                            <LoaderCircle className="size-4 animate-spin" role="img" aria-label="正在加载更多画布" />
-                        ) : null}
-                    </div>
+                </Modal>
+                <CanvasHistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} />
+                {deleteDialogOpen ? (
+                    <Suspense fallback={null}>
+                        <CanvasDeleteProjectsDialog />
+                    </Suspense>
                 ) : null}
             </div>
-
-            <input ref={inputRef} type="file" accept="application/zip,.zip" className="hidden" onChange={(event) => void importCanvas(event.target.files?.[0])} />
-            <Modal
-                title="加入项目"
-                open={associationOpen}
-                okText="保存关联"
-                cancelText="取消"
-                okButtonProps={{ disabled: !associationProjectId, loading: projectQuery.isFetching }}
-                onCancel={() => setAssociationOpen(false)}
-                onOk={() => void associateSelected()}
-            >
-                <p className="mb-3 text-sm text-foreground/60">选中的画布会保留原有节点和本地媒体，只增加项目关联。</p>
-                <Select
-                    className="w-full"
-                    value={associationProjectId || undefined}
-                    placeholder="选择项目"
-                    options={(projectQuery.data?.projects || []).map((item) => ({ label: item.project.name, value: item.project.id }))}
-                    onChange={setAssociationProjectId}
-                />
-            </Modal>
-            <CanvasHistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} />
-            {deleteDialogOpen ? (
-                <Suspense fallback={null}>
-                    <CanvasDeleteProjectsDialog />
-                </Suspense>
-            ) : null}
-        </WorkspacePage>
+        </div>
     );
 }

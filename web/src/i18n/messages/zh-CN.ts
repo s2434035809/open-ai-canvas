@@ -50,6 +50,7 @@ export const zhCN = {
             switchUnavailable: "创作进行中，稍后可切换对话",
             home: "创作",
             projects: "短剧制作",
+            art: "创意画板",
             ecommerce: "电商 Agent",
             canvas: "自由画布",
             toolboxImage: "图片生成",
@@ -65,6 +66,7 @@ export const zhCN = {
         collapsed: {
             home: "创作",
             projects: "短剧",
+            art: "画板",
             canvas: "画布",
             assets: "资产",
             skills: "技能",
@@ -75,6 +77,7 @@ export const zhCN = {
         pageTitles: {
             home: "创作",
             projects: "短剧制作",
+            art: "创意画板",
             canvas: "自由画布",
             tasks: "创作历史",
             assets: "资产",

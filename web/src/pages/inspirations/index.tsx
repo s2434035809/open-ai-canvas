@@ -485,6 +485,7 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
                                         showSources={inspirationSourcesVisible}
                                         categoryLabel={categoryLabel(item)}
                                         onOpen={() => setDetail(item)}
+                                        onUse={() => handleUse(item)}
                                         onToggleFavorite={() => toggleFavorite(id)}
                                         onRestore={() => {
                                             restoreEntry(id);
@@ -559,6 +560,7 @@ function InspirationCard({
     showSources,
     categoryLabel,
     onOpen,
+    onUse,
     onToggleFavorite,
     onRestore,
     onEdit,
@@ -570,6 +572,7 @@ function InspirationCard({
     showSources: boolean;
     categoryLabel: string;
     onOpen: () => void;
+    onUse: () => void;
     onToggleFavorite: () => void;
     onRestore: () => void;
     onEdit: () => void;
@@ -594,6 +597,16 @@ function InspirationCard({
                         {showSources && item.credit ? <span className="inspiration-chip">{item.credit}</span> : null}
                     </span>
                 </span>
+            </button>
+            <button
+                type="button"
+                className="miora-inspiration-remix"
+                onClick={(event) => {
+                    event.stopPropagation();
+                    onUse();
+                }}
+            >
+                做同款
             </button>
             <div className={`inspiration-card-actions${favorite || menuOpen ? " is-visible" : ""}`}>
                 <Tooltip title={favoriteLabel}>

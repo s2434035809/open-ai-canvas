@@ -48,6 +48,7 @@ export const enUS: Messages = {
             switchUnavailable: "Wait for the current creation to finish",
             home: "Create",
             projects: "Short dramas",
+            art: "Creative Board",
             ecommerce: "E-commerce Agent",
             canvas: "Canvas",
             toolboxImage: "Image generation",
@@ -63,6 +64,7 @@ export const enUS: Messages = {
         collapsed: {
             home: "Create",
             projects: "Drama",
+            art: "Board",
             canvas: "Canvas",
             assets: "Assets",
             skills: "Skills",
@@ -73,6 +75,7 @@ export const enUS: Messages = {
         pageTitles: {
             home: "Create",
             projects: "Short dramas",
+            art: "Creative Board",
             canvas: "Canvas",
             tasks: "History",
             assets: "Assets",

@@ -4,7 +4,8 @@ export type ArtDrawerTab = "references" | "assets" | "pinterest" | "clipper" | "
 
 export type ArtPropertySubTab = "props" | "tools" | "color" | "view";
 export type ArtMoreToolsSubTab = "image" | "video" | "document" | "more";
-export type ArtComposerMode = "agent" | "image" | "video";
+export type ArtComposerMode = "agent" | "agent-plus" | "image" | "video";
+export type ArtRightPanelTab = null | "layers" | "files" | "comments";
 export type ArtCanvasTool = "select" | "pan" | "comment" | "draw" | "frame" | "text" | "rect" | "ellipse" | "line";
 export type ArtReferenceFilter = "all" | "image" | "video" | "audio" | "document";
 
@@ -44,22 +45,33 @@ export type ArtCustomFont = {
 
 export type ArtCanvasGeneratorNode = {
     id: string;
-    mode: "image" | "video";
+    mode: "image" | "video" | "font";
     x: number;
     y: number;
     width: number;
     height: number;
     prompt: string;
+    quality?: "自动" | "高" | "中" | "低";
+    count?: number;
     aspect: string;
     duration: string;
     resolution: string;
     model: string;
     refImage?: string;
     refName?: string;
+    tailRefImage?: string;
     status: "idle" | "running" | "done" | "error";
     progressText?: string;
     resultUrl?: string;
     error?: string;
+};
+
+export type ArtTouchPin = {
+    id: string;
+    index: number;
+    xPct: number;
+    yPct: number;
+    instruction: string;
 };
 
 export type ArtModalKind = null | "add-artboard" | "web-link" | "font-library" | "object-versions" | "mockup" | "web-layout" | "speaker-notes" | "studio-3d" | "comments" | "share-cloud" | "font-gen" | "voice-podcast" | "skill-book" | "toolbar-settings";

@@ -66,15 +66,62 @@ export function fetchPinterestBoard(input: string) {
         .then((result) => ({ ...result, items: result.items.map(withResolvedPinProxyURLs) }));
 }
 
-export function clipWebpage(url: string) {
-    return http.post<ClippedWebpageResult>("/design/clipper/fetch", { url }).then((result) => ({
-        ...result,
-        proxyCoverUrl: result.coverUrl ? designMediaProxyUrl(result.coverUrl) : "",
-        images: result.images.map((image) => ({
-            ...image,
-            proxyUrl: image.url ? designMediaProxyUrl(image.url) : "",
-        })),
-    }));
+const DIRECT_IMAGE_URL_RE = /\.(png|jpe?g|webp|gif|avif|bmp|svg)(?:$|[?#])/i;
+
+function normalizeClipInputUrl(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    return trimmed.includes("://") ? trimmed : `https://${trimmed}`;
+}
+
+export async function clipWebpage(url: string): Promise<ClippedWebpageResult> {
+    const normalized = normalizeClipInputUrl(url);
+    if (DIRECT_IMAGE_URL_RE.test(normalized)) {
+        const proxied = designMediaProxyUrl(normalized);
+        return {
+            url: normalized,
+            title: "直链参考图片",
+            description: "",
+            siteName: (() => {
+                try {
+                    return new URL(normalized).hostname;
+                } catch {
+                    return "图片直链";
+                }
+            })(),
+            favicon: "",
+            coverUrl: normalized,
+            proxyCoverUrl: proxied,
+            images: [{ url: normalized, proxyUrl: proxied, alt: "网页图片直链" }],
+        };
+    }
+    try {
+        const result = await http.post<ClippedWebpageResult>("/design/clipper/fetch", { url: normalized });
+        return {
+            ...result,
+            proxyCoverUrl: result.coverUrl ? designMediaProxyUrl(result.coverUrl) : "",
+            images: result.images.map((image) => ({
+                ...image,
+                proxyUrl: image.url ? designMediaProxyUrl(image.url) : "",
+            })),
+        };
+    } catch (cause) {
+        const msg = cause instanceof Error ? cause.message : "";
+        if (msg.includes("HTML") || msg.includes("图片")) {
+            const proxied = designMediaProxyUrl(normalized);
+            return {
+                url: normalized,
+                title: "直链参考图片",
+                description: "",
+                siteName: "图片直链",
+                favicon: "",
+                coverUrl: normalized,
+                proxyCoverUrl: proxied,
+                images: [{ url: normalized, proxyUrl: proxied, alt: "网页图片直链" }],
+            };
+        }
+        throw cause;
+    }
 }
 
 function withResolvedPinProxyURLs(pin: PinterestPinItem): PinterestPinItem {

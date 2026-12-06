@@ -1,42 +1,31 @@
 .design-xiaoying-thread {
     --dx-bg: transparent;
-    --dx-surface: #141418;
-    --dx-surface-hover: #1d1d24;
-    --dx-border: rgba(255, 255, 255, 0.09);
-    --dx-border-strong: rgba(255, 255, 255, 0.16);
-    --dx-text: rgba(255, 255, 255, 0.92);
-    --dx-text-muted: rgba(255, 255, 255, 0.52);
-    --dx-accent: #e8e8ea;
-    /* Native Yingce canvas-cloud-agent tokens in pure MONA dark obsidian */
-    --agent-surface-base: #0b0b0d;
-    --agent-material-solid: #111115;
-    --agent-ink: #f5f5f7;
-    --agent-caption: #9ca3af;
-    --agent-accent: #60a5fa;
-    --agent-surface-soft: rgba(255, 255, 255, 0.05);
-    --agent-surface-hover: rgba(255, 255, 255, 0.09);
-    --agent-surface-raised: #17171d;
-    --agent-radius-surface: 14px;
-    --foreground: #f5f5f7;
+    --dx-surface: var(--agent-surface-raised, #18181c);
+    --dx-surface-hover: var(--agent-surface-hover, rgba(255, 255, 255, 0.08));
+    --dx-border: color-mix(in srgb, var(--agent-ink, #f5f5f7) 10%, transparent);
+    --dx-border-strong: color-mix(in srgb, var(--agent-ink, #f5f5f7) 18%, transparent);
+    --dx-text: var(--agent-ink, rgba(255, 255, 255, 0.92));
+    --dx-text-muted: var(--agent-caption, rgba(255, 255, 255, 0.56));
+    --dx-accent: var(--agent-accent, #60a5fa);
 
     display: flex;
     flex-direction: column;
     gap: 14px;
     min-width: 0;
     width: 100%;
-    padding: 6px 2px 12px;
+    padding: 8px 12px 14px;
     color: var(--dx-text);
     background: var(--dx-bg);
 }
 
 .design-xiaoying-thread.is-compact {
-    gap: 12px;
-    font-size: 13px;
+    gap: 14px;
+    font-size: 13.5px;
 }
 
 .design-xiaoying-thread .agent-message-body {
     font-size: 13.5px;
-    line-height: 1.62;
+    line-height: 1.65;
     overflow-wrap: anywhere;
 }
 

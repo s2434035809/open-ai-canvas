@@ -21,6 +21,15 @@ import { teamCredits, teamIdFromPath } from "@/lib/team-query-keys";
 import { openTeamInvitations } from "./team-invitation-center";
 import { openSpaceDirectory } from "./team-space-directory";
 
+const ART_SUB_LABELS: Record<string, string> = {
+    projects: "项目",
+    skills: "技能",
+    assets: "我的素材",
+    profile: "个人主页",
+    schedules: "设计委托",
+    xiaoying: "小影",
+};
+
 export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
     const brandName = useAppearanceStore((state) => state.appearance.brandName);
     const { t } = useTranslation();
@@ -43,6 +52,8 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
     const spaceLabel = [spaceTitle, spaceBalance, teamTotal].filter(Boolean).join(" ") + "，查看各空间额度";
     const sectionKey = workspacePageTitleKey(pathname);
     const pageTitle = teamId ? scopedCredit?.name || "团队空间" : pathname === "/teams" ? "公司与团队" : sectionKey ? t(sectionKey) : brandName;
+    const pathSegments = pathname.split("/").filter(Boolean);
+    const artSubTitle = pathSegments[0] === "art" && pathSegments[1] ? ART_SUB_LABELS[pathSegments[1]] : undefined;
     const balance = availableMicrocredits === null ? "--" : (availableMicrocredits / 1_000_000).toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
 
     return (
@@ -55,9 +66,21 @@ export function WorkspaceTopBar({ sidebarOpen, onToggleSidebar }: { sidebarOpen:
                     {brandName}
                 </Link>
                 <ChevronRight aria-hidden />
-                <span className="truncate" aria-current="page">
-                    {pageTitle}
-                </span>
+                {artSubTitle ? (
+                    <>
+                        <Link to="/art" className="font-medium text-foreground/65 transition-colors hover:text-foreground">
+                            {pageTitle}
+                        </Link>
+                        <ChevronRight aria-hidden />
+                        <span className="truncate" aria-current="page">
+                            {artSubTitle}
+                        </span>
+                    </>
+                ) : (
+                    <span className="truncate" aria-current="page">
+                        {pageTitle}
+                    </span>
+                )}
             </nav>
             <WorkspaceTopBarExtensionSlot />
             <div className="app-workspace-topbar-actions">

@@ -1,0 +1,751 @@
+/* ==========================================================================
+   Miora 1:1 Skills Page (/skills) — Light & Dark Dual-Theme Parity
+   ========================================================================== */
+
+.miora-skills-page {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    background: var(--user-page-bg);
+    color: var(--user-ink);
+}
+
+.miora-skills-shell {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--miora-frame-max, 1488px);
+    margin: 0 auto;
+    padding: 28px var(--miora-page-gutter, 48px) 88px;
+    overflow-x: clip;
+}
+
+/* Top Sub-Navigation: 技能 | 连接器 | 记忆 ↗ (self-contained for cold load) */
+.miora-connectors-subnav {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.miora-connectors-subnav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 2px 10px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--user-ink-muted);
+    text-decoration: none;
+    transition: color 150ms ease;
+}
+
+.miora-connectors-subnav-link:hover {
+    color: var(--user-ink);
+}
+
+.miora-connectors-subnav-link.is-active {
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.miora-connectors-subnav-link.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--miora-brand, #fa7014);
+}
+
+/* Hero Zone */
+.miora-skills-hero {
+    position: relative;
+    display: flex;
+    min-height: 340px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 12px 0 32px;
+}
+
+.miora-skills-hero-copy {
+    position: relative;
+    z-index: 2;
+    max-width: min(600px, 46%);
+}
+
+.miora-skills-hero-copy h1 {
+    margin: 0 0 8px;
+    font-size: clamp(28px, 3vw, 36px);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+    color: var(--user-ink);
+}
+
+.miora-skills-hero-copy p {
+    margin: 0 0 22px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--user-ink-muted);
+}
+
+.miora-skills-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.miora-skills-action-btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.miora-skills-action-btn:hover {
+    background: var(--user-surface-hover);
+    border-color: var(--user-border-strong);
+}
+
+.miora-skills-action-btn.is-primary {
+    border-color: transparent;
+    background: var(--user-ink);
+    color: var(--user-page-bg);
+    font-weight: 600;
+}
+
+.miora-skills-action-btn.is-primary:hover {
+    opacity: 0.88;
+}
+
+/* Keep the original scene and its subject inside the hero safe area. */
+.miora-skills-hero-art {
+    position: absolute;
+    top: 0;
+    right: clamp(24px, calc(20vw - 196px), 90px);
+    width: min(900px, calc(100% - 120px));
+    aspect-ratio: 43 / 24;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.miora-skills-shell {
+    z-index: 1;
+}
+
+.miora-skills-hero-img.is-aklio-owl {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 100%;
+    height: auto;
+    /* Fade the scene margins while keeping the owl opaque. */
+    --miora-scene-mask:
+        linear-gradient(to right, transparent, rgba(0, 0, 0, 0.35) 10%, #000 26%, #000 84%, rgba(0, 0, 0, 0.75) 93%, transparent),
+        linear-gradient(to bottom, #000 76%, rgba(0, 0, 0, 0.94) 83%, rgba(0, 0, 0, 0.65) 90%, rgba(0, 0, 0, 0.18) 97%, transparent);
+    -webkit-mask-image: var(--miora-scene-mask);
+    mask-image: var(--miora-scene-mask);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+}
+
+.miora-skills-hero-img.is-aklio-owl.is-light,
+.miora-skills-hero-img.is-aklio-owl.is-dark {
+    mix-blend-mode: normal;
+}
+
+html.dark .miora-skills-hero-img.is-aklio-owl.is-light,
+html:not(.dark) .miora-skills-hero-img.is-aklio-owl.is-dark {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    .miora-skills-shell {
+        max-width: 1200px;
+        padding-inline: 36px;
+    }
+
+    .miora-skills-hero {
+        min-height: 0;
+    }
+
+    .miora-skills-hero-copy {
+        max-width: 600px;
+    }
+
+    .miora-skills-hero-art {
+        display: none;
+    }
+}
+
+/* Dedicated "我的技能 (N)" Shelf Section (1:1 miora.design/skills) */
+.miora-my-skills-section {
+    position: relative;
+    z-index: 2;
+    margin-bottom: 32px;
+}
+
+.miora-my-skills-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    margin-bottom: 14px;
+}
+
+.miora-my-skills-head-left {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.miora-my-skills-subtabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+}
+
+.miora-my-skills-subtab {
+    height: 22px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: 11.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+.miora-my-skills-subtab:hover {
+    color: var(--user-ink);
+}
+
+.miora-my-skills-subtab.is-active {
+    background: var(--user-surface);
+    color: var(--user-ink);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.miora-my-skills-empty {
+    padding: 18px 20px;
+    border-radius: 14px;
+    border: 1px dashed var(--user-border-strong);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: 12.5px;
+}
+
+.miora-skills-block-title {
+    margin: 0;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--user-ink);
+}
+
+.miora-skills-block-count {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--user-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.miora-my-skills-more {
+    height: 28px;
+    padding: 0 11px 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.miora-my-skills-more:hover {
+    background: var(--user-surface-hover);
+    border-color: var(--user-border-strong);
+    color: var(--user-ink);
+}
+
+.miora-skills-grid.is-my-skills .miora-skill-card {
+    background: var(--user-surface-muted);
+}
+
+html.dark .miora-skills-grid.is-my-skills .miora-skill-card {
+    background: rgba(255, 255, 255, 0.045);
+}
+
+/* Scope Bar (探索技能 | 我的技能 | 我创建的 | 我的收藏) */
+.miora-skills-section-head {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.miora-skills-scope-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+}
+
+.miora-skills-scope-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 140ms ease;
+}
+
+.miora-skills-scope-tab:hover {
+    color: var(--user-ink);
+}
+
+.miora-skills-scope-tab.is-active {
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.miora-skills-scope-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--miora-brand, #fa7014);
+}
+
+.miora-skills-scope-count {
+    font-size: 12px;
+    color: var(--user-ink-soft);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Controls Row: Category Pills (Left) + Sort & Search (Right) */
+.miora-skills-controls {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 18px;
+}
+
+.miora-skills-cat-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+}
+
+.miora-skills-cat-pill {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+.miora-skills-cat-pill:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.miora-skills-cat-pill.is-active {
+    background-image: var(--miora-pill-active-bg);
+    box-shadow: var(--miora-pill-active-shadow);
+    color: var(--miora-pill-active-ink);
+    font-weight: 600;
+}
+
+.miora-skills-right-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+/* 3-Column Horizontal Skill Cards Grid (1:1 miora.design/skills) */
+.miora-skills-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (max-width: 1180px) {
+    .miora-skills-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .miora-skills-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.miora-skills-grid.is-refreshing {
+    opacity: 0.65;
+    transition: opacity 150ms ease;
+}
+
+.miora-skill-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--miora-card-border, var(--user-border));
+    background: var(--user-surface);
+    transition: background 160ms ease, border-color 160ms ease, box-shadow 200ms ease;
+}
+
+.miora-skill-card:hover {
+    border-color: var(--user-border-strong);
+    box-shadow: var(--miora-card-hover-shadow);
+}
+
+.miora-skill-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+}
+
+.miora-skill-card-title-btn {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.miora-skill-card-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--user-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.miora-skill-card-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* Miora Signature Orange Toggle Switch for Installed/Added Skills */
+.miora-skill-switch {
+    position: relative;
+    width: 34px;
+    height: 20px;
+    padding: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--user-border-strong);
+    cursor: pointer;
+    transition: background 160ms ease;
+    display: inline-flex;
+    align-items: center;
+}
+
+.miora-skill-switch.is-on {
+    background: var(--miora-brand, #fa7014);
+}
+
+.miora-skill-switch-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    transition: transform 160ms ease;
+}
+
+.miora-skill-switch.is-on .miora-skill-switch-thumb {
+    transform: translateX(14px);
+}
+
+/* Card Body: Left Text + Footer, Right 128x72 Visual Cover */
+.miora-skill-card-body {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    min-height: 76px;
+}
+
+.miora-skill-card-content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.miora-skill-card-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--user-ink-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.miora-skill-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--user-ink-soft);
+}
+
+.miora-skill-card-author {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.miora-skill-author-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--user-accent-soft);
+    color: var(--miora-brand, #fa7014);
+    font-size: 10px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.miora-skill-card-metrics {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.miora-skill-metric-btn {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--user-ink-soft);
+    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    transition: color 140ms ease;
+}
+
+.miora-skill-metric-btn:hover,
+.miora-skill-metric-btn[aria-pressed="true"] {
+    color: var(--miora-brand, #fa7014);
+}
+
+/* Right-side 128x72 Visual Cover Preview with Hover Scrim CTA */
+.miora-skill-cover-wrap {
+    position: relative;
+    width: 128px;
+    height: 76px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+    cursor: pointer;
+}
+
+.miora-skill-cover-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 240ms ease;
+}
+
+.miora-skill-card:hover .miora-skill-cover-wrap img {
+    transform: scale(1.05);
+}
+
+.miora-skill-cover-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 150ms ease;
+}
+
+.miora-skill-card:hover .miora-skill-cover-overlay {
+    opacity: 1;
+}
+
+.miora-skill-cover-cta {
+    height: 26px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #111111;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.miora-skill-own-badge {
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(250, 112, 20, 0.28);
+    background: var(--user-accent-soft);
+    color: var(--miora-brand, #fa7014);
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+}
+
+.miora-skill-icon-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--user-ink-soft);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.miora-skill-card:hover .miora-skill-icon-btn,
+.miora-skill-card:focus-within .miora-skill-icon-btn,
+.miora-skill-icon-btn[aria-expanded="true"] {
+    opacity: 1;
+}
+
+.miora-skill-icon-btn:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.miora-skill-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 6px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: 10.5px;
+    cursor: pointer;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.miora-skill-skeleton {
+    height: 140px;
+    border-radius: 16px;
+    border: 1px solid var(--miora-card-border, var(--user-border));
+    background: var(--user-surface);
+    animation: pulse 1.6s ease-in-out infinite;
+}

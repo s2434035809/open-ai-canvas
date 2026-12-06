@@ -9,6 +9,8 @@ import { designModelOptionLabel, designVideoUpscaleModels, isDesignModelRecently
 import { designCapabilityMessage } from "../src/pages/design/shared/capability-banner";
 import { createDesignTaskCancellation, designGenerationConfig, designGenerationMetadata } from "../src/pages/design/shared/use-design-generation";
 import { useDesignHandoffStore } from "../src/pages/design/shared/use-design-handoff-store";
+import { buildXiaoyingMemoryPromptPrefix } from "../src/pages/art/art-xiaoying-memory-store";
+import { stripInjectedMemoryPrefix } from "../src/pages/design/shared/design-xiaoying-thread";
 
 function channel(id: string, model: string, capability: "text" | "image" | "video" | "audio", protocol?: string): ModelChannel {
     return {
@@ -80,6 +82,15 @@ describe("design shared adapters", () => {
                 projectId: "doc-1",
             }),
         ).toEqual({ requestId: "r1", pluginId: "design-studio", subModule: "art", toolId: "generate-image", projectId: "doc-1" });
+
+        expect(
+            designGenerationMetadata("art", {
+                metadata: { requestId: "r2", pluginId: "design-studio" },
+                toolId: "vectorize",
+                projectId: "doc-1",
+                standalone: true,
+            }),
+        ).toEqual({ requestId: "r2", subModule: "art", toolId: "vectorize", projectId: "doc-1" });
     });
 
     test("media studios keep the selected system model when global workflows are enabled", () => {
@@ -277,6 +288,33 @@ describe("design shared adapters", () => {
         test("ignores preferences that are not in the model list", () => {
             expect(pickDefaultDesignModel(config, models, "ghost::model", "c1::healthy-model")).toBe("c1::healthy-model");
             expect(pickDefaultDesignModel(config, models, "ghost::model", "c2::failing-model")).toBe("c1::healthy-model");
+        });
+    });
+
+    describe("Xiaoying prompt context & retry stripping", () => {
+        test("buildXiaoyingMemoryPromptPrefix skips empty brand kits & stripInjectedMemoryPrefix removes injected headers cleanly", () => {
+            const emptyPrefix = buildXiaoyingMemoryPromptPrefix({
+                profileNote: "",
+                memories: [],
+                brandKits: [{ id: "k1", name: "未命名", colors: [], headingFont: "", createdAt: "" }],
+                capabilities: { designResearch: false, autoMemory: true, webSearch: true, canvasInspect: true },
+            });
+            expect(emptyPrefix).toBe("");
+
+            const populatedPrefix = buildXiaoyingMemoryPromptPrefix({
+                profileNote: "",
+                memories: [],
+                brandKits: [{ id: "k1", name: "FoxBrand", colors: ["#FF6600"], headingFont: "PingFang SC", createdAt: "" }],
+                capabilities: { designResearch: true, autoMemory: true, webSearch: true, canvasInspect: true },
+            });
+            expect(populatedPrefix).toContain("【默认品牌套件《FoxBrand》】主色 #FF6600，标题字体 PingFang SC");
+            expect(populatedPrefix).toContain("【主动设计调研已开启】");
+
+            const polluted =
+                "【默认品牌套件《未命名》】主色 ，标题字体 \n" +
+                "【主动设计调研已开启】请先简要结合行业优秀构图、配色与字体层级给出依据，再输出可执行方案。\n\n" +
+                "用这张做一张ip海报";
+            expect(stripInjectedMemoryPrefix(polluted)).toBe("用这张做一张ip海报");
         });
     });
 });

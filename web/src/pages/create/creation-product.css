@@ -10,7 +10,7 @@
 }
 .creation-home-scroll > * {
     width: 100%;
-    max-width: 1280px;
+    max-width: var(--miora-content-max, 1280px);
     margin-inline: auto;
 }
 .creation-home-scroll > .creation-launchpad {

@@ -7,6 +7,11 @@ import { fetchPluginRuntimeState } from "@/services/api/plugins";
 import { useUserStore } from "@/stores/use-user-store";
 
 const PluginAdmission = createContext<(() => Promise<void>) | null>(null);
+const noopAdmission = async () => undefined;
+
+export function StandaloneWorkspaceAdmission({ children }: { children: ReactNode }) {
+    return <PluginAdmission.Provider value={noopAdmission}>{children}</PluginAdmission.Provider>;
+}
 
 export function useApplicationPluginAdmission() {
     const admission = useContext(PluginAdmission);

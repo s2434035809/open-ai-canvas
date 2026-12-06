@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { createBrowserRouter, Navigate, Outlet, redirectDocument, useLocation, type RouteObject } from "react-router";
+import { createBrowserRouter, Navigate, Outlet, redirectDocument, useLocation, useParams, type RouteObject } from "react-router";
 import { lazyAdminPage } from "@/pages/admin/admin-page-loader";
 
 import { AuthDialogHost } from "@/components/auth/auth-dialog-host";
@@ -7,7 +7,7 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { RequireSkillAdmin } from "@/components/auth/require-skill-admin";
 // 功能开关守卫包在页面 Suspense 之外，懒加载会让整个工作区退回全屏加载页；体积很小，直接静态引入。
 import { RequireFeature } from "@/components/auth/require-feature";
-import { RequireApplicationPlugin } from "@/components/plugins/require-application-plugin";
+import { RequireApplicationPlugin, StandaloneWorkspaceAdmission } from "@/components/plugins/require-application-plugin";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { StudioOpening } from "@/pages/projects/studio/studio-opening";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
@@ -16,7 +16,7 @@ import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import { AuthScene } from "@/pages/auth/auth-scene";
 import RouteErrorPage from "@/pages/route-error";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
-import { DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
+import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
 import { teamIdFromPath } from "@/lib/team-query-keys";
 import { workspacePagePath, workspaceTeamId } from "@/lib/workspace-routes";
 
@@ -77,6 +77,7 @@ const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const NotFound = preloadableLazy(() => import("@/pages/not-found"));
 const DesignStudioPage = lazy(() => import("@/pages/design").then((module) => ({ default: module.DesignStudioPage })));
+const ArtHubScreen = lazy(() => import("@/pages/art").then((module) => ({ default: module.ArtHubScreen })));
 const DesignArtModule = lazy(() => import("@/pages/design/modules/art").then((module) => ({ default: module.DesignArtModule })));
 const DesignChatModule = lazy(() => import("@/pages/design/modules/chat").then((module) => ({ default: module.ChatModuleScreen })));
 const DesignAudioModule = lazy(() => import("@/pages/design/modules/audio").then((module) => ({ default: module.DesignAudioModule })));
@@ -87,6 +88,7 @@ const DesignSuiteModule = lazy(() => import("@/pages/design/modules/suite").then
 const DesignLayersModule = lazy(() => import("@/pages/design/modules/layers").then((module) => ({ default: module.DesignLayersModule })));
 const SkillsPage = workspaceRoutePages.skills;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
+const ConnectorsPage = preloadableLazy(() => import("@/pages/connectors"));
 const PluginsPage = workspaceRoutePages.plugins;
 const EagleLibraryPage = workspaceRoutePages.eagleLibrary;
 const TasksPage = workspaceRoutePages.tasks;
@@ -108,6 +110,11 @@ function deferred(element: ReactNode, fallback: ReactNode = <WorkspaceRouteLoade
 
 function fullScreenDeferred(element: ReactNode) {
     return <Suspense fallback={<FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />}>{element}</Suspense>;
+}
+
+function ArtDocRedirect() {
+    const { documentId } = useParams<{ documentId?: string }>();
+    return <Navigate to={documentId ? `${ART_BOARD_ROOT_PATH}/canvas/${encodeURIComponent(documentId)}` : ART_BOARD_ROOT_PATH} replace />;
 }
 
 function applicationPlugin(pluginId: string, element: ReactNode) {
@@ -238,6 +245,7 @@ const routes: RouteObject[] = [
             },
             { path: "/skills", element: <RequireAuth>{deferred(<SkillsPage />)}</RequireAuth> },
             { path: "/skills/:skillId/edit", element: <RequireSkillAdmin>{deferred(<SkillWorkbenchPage />)}</RequireSkillAdmin> },
+            { path: "/connectors", element: <RequireAuth>{deferred(<ConnectorsPage />)}</RequireAuth> },
             {
                 path: "/plugins",
                 element: (
@@ -255,12 +263,33 @@ const routes: RouteObject[] = [
                 ),
             },
             {
+                path: ART_BOARD_ROOT_PATH,
+                element: (
+                    <RequireAuth>
+                        <StandaloneWorkspaceAdmission>
+                            <Outlet />
+                        </StandaloneWorkspaceAdmission>
+                    </RequireAuth>
+                ),
+                children: [
+                    { index: true, element: deferred(<ArtHubScreen initialSection="home" />) },
+                    { path: "projects", element: deferred(<ArtHubScreen initialSection="projects" />) },
+                    { path: "skills", element: deferred(<ArtHubScreen initialSection="skills" />) },
+                    { path: "assets", element: deferred(<ArtHubScreen initialSection="assets" />) },
+                    { path: "profile", element: deferred(<ArtHubScreen initialSection="profile" />) },
+                    { path: "schedules", element: deferred(<ArtHubScreen initialSection="schedules" />) },
+                    { path: "xiaoying", element: deferred(<ArtHubScreen initialSection="xiaoying" />) },
+                    { path: "canvas/:documentId?", element: deferred(<DesignArtModule />) },
+                    { path: ":documentId", element: <ArtDocRedirect /> },
+                ],
+            },
+            {
                 path: DESIGN_STUDIO_ROOT_PATH,
                 element: applicationPlugin(DESIGN_STUDIO_PLUGIN_ID, <DesignStudioPage />),
                 children: [
-                    { index: true, element: <Navigate to="art" replace /> },
-                    { path: "editor", element: <Navigate to={`${DESIGN_STUDIO_ROOT_PATH}/art`} replace /> },
-                    { path: "art/:documentId?", element: deferred(<DesignArtModule />) },
+                    { index: true, element: <Navigate to="chat" replace /> },
+                    { path: "editor", element: <Navigate to={`${ART_BOARD_ROOT_PATH}/canvas`} replace /> },
+                    { path: "art/:documentId?", element: <ArtDocRedirect /> },
                     { path: "chat/:conversationId?", element: deferred(<DesignChatModule />) },
                     { path: "audio/:subView?", element: deferred(<DesignAudioModule />) },
                     { path: "ecommerce", element: deferred(<DesignEcommerceModule />) },

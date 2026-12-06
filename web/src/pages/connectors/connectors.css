@@ -1,0 +1,750 @@
+/* ==========================================================================
+   Miora 1:1 Connectors Page (/connectors) — Light & Dark Dual-Theme Parity
+   ========================================================================== */
+
+.miora-connectors-page {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    background: var(--user-page-bg);
+    color: var(--user-ink);
+}
+
+.miora-connectors-shell {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--miora-frame-max, 1488px);
+    margin: 0 auto;
+    padding: 28px var(--miora-page-gutter, 48px) 88px;
+    overflow-x: clip;
+}
+
+/* Top Sub-Navigation: 技能 | 连接器 | 记忆 ↗ */
+.miora-connectors-subnav {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.miora-connectors-subnav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 2px 10px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--user-ink-muted);
+    text-decoration: none;
+    transition: color 150ms ease;
+}
+
+.miora-connectors-subnav-link:hover {
+    color: var(--user-ink);
+}
+
+.miora-connectors-subnav-link.is-active {
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.miora-connectors-subnav-link.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--miora-brand, #fa7014);
+}
+
+/* Hero Section */
+.miora-connectors-hero {
+    position: relative;
+    display: flex;
+    min-height: 340px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 12px 0 32px;
+}
+
+.miora-connectors-hero-copy {
+    position: relative;
+    z-index: 2;
+    max-width: min(600px, 46%);
+}
+
+.miora-connectors-hero-copy h1 {
+    margin: 0 0 8px;
+    font-size: clamp(28px, 3vw, 36px);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--user-ink);
+}
+
+.miora-connectors-hero-copy p {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: var(--user-ink-muted);
+}
+
+.miora-connectors-hero-controls {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+}
+
+@media (max-width: 640px) {
+    .miora-connectors-hero-controls {
+        flex-wrap: wrap;
+    }
+}
+
+.miora-connectors-custom-btn {
+    height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--user-ink);
+    color: var(--user-page-bg);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: opacity 150ms ease, transform 120ms ease;
+}
+
+.miora-connectors-custom-btn:hover {
+    opacity: 0.88;
+}
+
+.miora-connectors-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: min(320px, 100%);
+    height: 36px;
+    padding: 0 10px 0 12px;
+    border-radius: 999px;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+    transition: border-color 150ms ease, background 150ms ease;
+}
+
+.miora-connectors-search:focus-within {
+    border-color: var(--miora-brand, #fa7014);
+    background: var(--user-surface);
+}
+
+.miora-connectors-search svg {
+    color: var(--user-ink-soft);
+    flex-shrink: 0;
+}
+
+.miora-connectors-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    padding: 0 8px;
+    font-size: 13px;
+    color: var(--user-ink);
+}
+
+.miora-connectors-search input::placeholder {
+    color: var(--user-ink-soft);
+}
+
+.miora-connectors-search kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 6px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    font-size: 11px;
+    color: var(--user-ink-soft);
+}
+
+/* Keep the original scene and its subject inside the hero safe area. */
+.miora-connectors-hero-art {
+    position: absolute;
+    top: 0;
+    right: clamp(24px, calc(20vw - 196px), 90px);
+    width: min(900px, calc(100% - 120px));
+    aspect-ratio: 43 / 24;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.miora-connectors-shell {
+    z-index: 1;
+}
+
+.miora-connectors-hero-bg-img.is-aklio-owl {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 100%;
+    height: auto;
+    /* Fade the scene margins while keeping the owl opaque. */
+    --miora-scene-mask:
+        linear-gradient(to right, transparent, rgba(0, 0, 0, 0.35) 10%, #000 26%, #000 84%, rgba(0, 0, 0, 0.75) 93%, transparent),
+        linear-gradient(to bottom, #000 76%, rgba(0, 0, 0, 0.94) 83%, rgba(0, 0, 0, 0.65) 90%, rgba(0, 0, 0, 0.18) 97%, transparent);
+    -webkit-mask-image: var(--miora-scene-mask);
+    mask-image: var(--miora-scene-mask);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+}
+
+.miora-connectors-hero-bg-img.is-aklio-owl.is-light,
+.miora-connectors-hero-bg-img.is-aklio-owl.is-dark {
+    mix-blend-mode: normal;
+}
+
+html.dark .miora-connectors-hero-bg-img.is-aklio-owl.is-light,
+html:not(.dark) .miora-connectors-hero-bg-img.is-aklio-owl.is-dark {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    .miora-connectors-shell {
+        max-width: 1200px;
+        padding-inline: 36px;
+    }
+
+    .miora-connectors-hero {
+        min-height: 0;
+    }
+
+    .miora-connectors-hero-copy {
+        max-width: 600px;
+    }
+
+    .miora-connectors-hero-art {
+        display: none;
+    }
+}
+
+/* Section Titles */
+.miora-connectors-section-title {
+    margin: 0 0 14px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--user-ink);
+}
+
+/* Featured 4-Column Single Row (3 Previews + 1 Upcoming, 1:1 miora.design/connectors) */
+.miora-connectors-featured-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 32px;
+}
+
+@media (max-width: 1180px) {
+    .miora-connectors-featured-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .miora-connectors-featured-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.miora-connectors-featured-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    border: 1px solid var(--miora-card-border, var(--user-border));
+    background: var(--user-surface);
+    text-align: left;
+    cursor: pointer;
+    transition: transform 200ms ease, box-shadow 220ms ease, border-color 180ms ease;
+}
+
+.miora-connectors-featured-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--miora-card-hover-shadow);
+    border-color: var(--user-border-strong);
+}
+
+.miora-connectors-featured-preview {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+}
+
+.miora-connectors-featured-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 260ms ease;
+}
+
+.miora-connectors-featured-card:hover .miora-connectors-featured-preview img {
+    transform: scale(1.03);
+}
+
+.miora-connectors-upcoming-tile img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    display: block;
+}
+
+.miora-connectors-featured-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px 2px;
+}
+
+.miora-connectors-featured-meta strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--user-ink);
+}
+
+.miora-connectors-featured-meta span {
+    display: block;
+    font-size: 12px;
+    color: var(--user-ink-muted);
+    margin-top: 2px;
+}
+
+/* Upcoming Card */
+.miora-connectors-upcoming-card {
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--miora-card-border, var(--user-border));
+    background: var(--user-surface);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.miora-connectors-upcoming-card h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--user-ink);
+}
+
+.miora-connectors-upcoming-card p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--user-ink-muted);
+}
+
+.miora-connectors-upcoming-icons {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding-top: 4px;
+}
+
+.miora-connectors-upcoming-tile {
+    height: 40px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(0, 0, 0, 0.65);
+}
+
+.miora-connectors-upcoming-tile:last-child {
+    background: var(--user-surface-muted);
+    border-color: transparent;
+    color: var(--user-ink-muted);
+}
+
+/* Catalog Tabs: 官方 | 自定义 */
+.miora-connectors-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+
+.miora-connectors-tab {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 0;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+}
+
+.miora-connectors-tab:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.miora-connectors-tab.is-active {
+    background-image: var(--miora-pill-active-bg);
+    box-shadow: var(--miora-pill-active-shadow);
+    color: var(--miora-pill-active-ink);
+    font-weight: 600;
+}
+
+/* 3-Column Catalog Grid (1:1 miora.design/connectors) */
+.miora-connectors-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+@media (max-width: 1120px) {
+    .miora-connectors-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .miora-connectors-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.miora-connector-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px solid var(--miora-card-border, var(--user-border));
+    background: var(--user-surface);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 160ms ease, box-shadow 200ms ease, background 160ms ease;
+}
+
+.miora-connector-card:hover {
+    border-color: var(--user-border-strong);
+    box-shadow: var(--miora-card-hover-shadow);
+}
+
+.miora-connector-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    font-size: 15px;
+    font-weight: 700;
+    border: 1px solid var(--user-border);
+}
+
+.miora-connector-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.miora-connector-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.miora-connector-title-row strong {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--user-ink);
+}
+
+.miora-connector-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(16, 185, 129, 0.14);
+    color: #10b981;
+}
+
+.miora-connector-info p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--user-ink-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.miora-connector-plus-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.miora-connector-plus-btn:hover,
+.miora-connector-card:hover .miora-connector-plus-btn {
+    background: var(--miora-brand, #fa7014);
+    border-color: transparent;
+    color: #ffffff;
+}
+
+.miora-connector-plus-btn.is-connected {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.28);
+    color: #10b981;
+}
+
+/* Empty State for Custom Tab */
+.miora-connectors-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 52px 24px;
+    border-radius: 16px;
+    border: 1px dashed var(--user-border-strong);
+    background: var(--user-surface);
+    text-align: center;
+}
+
+.miora-connectors-empty strong {
+    font-size: 14.5px;
+    color: var(--user-ink);
+}
+
+.miora-connectors-empty p {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--user-ink-muted);
+}
+
+/* Detail & Connect Modal */
+.miora-connector-modal-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.miora-connector-modal-head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    color: var(--user-ink);
+}
+
+.miora-connector-modal-head p {
+    margin: 3px 0 0;
+    font-size: 13px;
+    color: var(--user-ink-muted);
+}
+
+.miora-connector-cases {
+    padding: 14px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(250, 112, 20, 0.08) 0%, rgba(96, 165, 250, 0.06) 100%);
+    border: 1px solid var(--user-border);
+    margin-bottom: 18px;
+}
+
+.miora-connector-cases-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--user-ink-muted);
+    margin-bottom: 10px;
+}
+
+.miora-connector-case-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--user-ink);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 140ms ease;
+}
+
+.miora-connector-case-row:hover {
+    background: var(--user-surface-hover);
+}
+
+.miora-connector-connect-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+    margin-bottom: 16px;
+}
+
+.miora-connector-mode-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.miora-connector-mode-pill {
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 140ms ease;
+}
+
+.miora-connector-mode-pill.is-active {
+    border-color: var(--miora-brand, #fa7014);
+    background: var(--user-accent-soft);
+    color: var(--miora-brand, #fa7014);
+    font-weight: 600;
+}
+
+.miora-connector-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.miora-connector-field label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--user-ink-muted);
+}
+
+.miora-connector-primary-cta {
+    width: 100%;
+    height: 40px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--user-ink);
+    color: var(--user-page-bg);
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: opacity 140ms ease;
+}
+
+.miora-connector-primary-cta:hover {
+    opacity: 0.9;
+}
+
+/* Sidebar Merged Popover Card (技能 · 连接器 · 记忆) */
+.miora-hub-popover-card {
+    width: 268px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.miora-hub-popover-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: var(--user-ink);
+    transition: background 140ms ease;
+}
+
+.miora-hub-popover-item:hover,
+.miora-hub-popover-item.is-active {
+    background: var(--user-surface-hover);
+}
+
+.miora-hub-popover-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.miora-hub-popover-copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.miora-hub-popover-copy strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--user-ink);
+}
+
+.miora-hub-popover-copy span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--user-ink-muted);
+}

@@ -3,6 +3,7 @@ import { isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
 const PAGE_TITLE_KEYS: Record<string, string> = {
     create: "nav.pageTitles.home",
     projects: "nav.pageTitles.projects",
+    art: "nav.pageTitles.art",
     canvas: "nav.pageTitles.canvas",
     tasks: "nav.pageTitles.tasks",
     assets: "nav.pageTitles.assets",

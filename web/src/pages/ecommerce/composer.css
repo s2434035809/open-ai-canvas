@@ -1,4 +1,4 @@
-/* 电商创作页（/ecommerce）：左侧方案与作品，右侧创作面板。
+/* 电商创作页（/ecommerce）：首页居中创作，进入任务后左侧作品、右侧输入。
    与 /toolbox/image 同一套面板规则：面板只有一层表面，区块之间用细分隔线，不套卡片；
    字号只用 --fs-label / --fs-caption / --fs-ui / --fs-body / --fs-heading 五档。
    旧 workspace/studio/agent-theme 仍服务历史弹窗、方向卡片与风格库；这里出现的同名类都在 .ecs-* 作用域内覆盖。 */
@@ -14,11 +14,26 @@
     min-width: 0;
     min-height: 0;
 }
+.ecs-page.is-landing-page {
+    display: block;
+    overflow-x: clip;
+    overflow-y: auto;
+}
+.ecs-page.is-landing-page > div:first-child {
+    box-sizing: border-box;
+    position: relative;
+    display: block;
+    width: 100%;
+    height: auto;
+    min-height: 100%;
+    padding-bottom: 88px;
+}
 .ecs-shell {
     --ecs-motion: var(--motion-dur-base) var(--motion-ease-out);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(380px, 420px);
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 520px);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-6);
     width: 100%;
     height: 100%;
     min-width: 0;
@@ -26,6 +41,91 @@
     padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
     background: var(--user-page-bg);
     color: var(--user-ink);
+}
+.ecs-shell.is-landing {
+    position: relative;
+    z-index: 1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: start;
+    gap: var(--space-6);
+    height: auto;
+    min-height: 100%;
+    background: transparent;
+}
+.ecs-shell.is-landing .ecs-page-head {
+    box-sizing: border-box;
+    min-height: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 44px;
+    padding-bottom: 0;
+    margin-bottom: 0;
+}
+.ecs-shell.is-landing .miora-studio-hero-copy {
+    min-height: 0;
+    max-width: 560px;
+    margin-bottom: 0;
+}
+.ecs-shell.is-landing .ecs-head-actions {
+    position: relative;
+    z-index: 2;
+    justify-content: flex-start;
+    max-width: 100%;
+}
+.ecs-shell.is-landing > .ecs-head-actions {
+    grid-column: 1;
+    grid-row: 3;
+    width: var(--miora-studio-composer-width, 100%);
+}
+.ecs-page-head {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-width: 0;
+}
+.ecs-page-identity {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+}
+.ecs-page-identity > span,
+.ecs-page-identity p {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: var(--lh-body);
+}
+.ecs-page-identity h1 {
+    overflow: hidden;
+    margin: 0;
+    color: var(--user-ink);
+    font-size: var(--fs-title);
+    font-weight: 600;
+    line-height: var(--lh-heading);
+    letter-spacing: var(--ls-title);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ecs-head-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+.ecs-shell > .commerce-output-gallery {
+    grid-column: 1;
+    grid-row: 2;
+}
+.ecs-shell.is-landing > .commerce-output-gallery {
+    display: none;
 }
 .ecs-mobile-tabs {
     display: none;
@@ -38,6 +138,8 @@
 /* ---------- 右侧创作面板 ---------- */
 .ecs-composer {
     display: flex;
+    grid-column: 2;
+    grid-row: 2;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
@@ -46,89 +148,24 @@
     border-radius: var(--r-2xl);
     background: var(--user-surface);
 }
-.ecs-composer-head {
+.ecs-shell.is-landing > .ecs-composer {
+    grid-column: 1;
+    justify-self: start;
+    width: var(--miora-studio-composer-width, 100%);
+    max-width: var(--miora-composer-max, 960px);
+    height: auto;
+    overflow: visible;
+    background: color-mix(in srgb, var(--user-surface) 64%, transparent);
+}
+.ecs-shell.is-landing .ecs-composer-scroll {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-3) 0 var(--space-4);
-}
-.ecs-kind-switch {
-    display: inline-flex;
-    gap: 2px;
-    padding: var(--space-1);
-    border-radius: var(--r-lg);
-    background: var(--user-surface-muted);
-}
-.ecs-kind-switch button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--r-md);
-    background: transparent;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-ui);
-    font-weight: 500;
-    cursor: pointer;
-}
-.ecs-kind-switch button.is-active {
-    background: var(--user-surface);
-    color: var(--user-ink);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--user-ink) 10%, transparent);
-}
-.ecs-kind-switch button:disabled {
-    color: var(--user-ink-soft);
-    cursor: not-allowed;
-}
-.ecs-head-actions {
-    display: flex;
-    gap: 2px;
-}
-.ecs-icon-button {
-    display: inline-grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-md);
-    background: transparent;
-    color: var(--user-ink-muted);
-    cursor: pointer;
-    transition:
-        background-color var(--ecs-motion),
-        color var(--ecs-motion);
-}
-.ecs-icon-button:hover:not(:disabled) {
-    background: var(--user-surface-muted);
-    color: var(--user-ink);
-}
-.ecs-icon-button:disabled {
-    cursor: not-allowed;
-    opacity: 0.42;
-}
-.ecs-project-line {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-    min-width: 0;
-    padding: var(--space-3) var(--space-4) 0;
-}
-.ecs-project-line strong {
-    overflow: hidden;
-    font-size: var(--fs-heading);
-    font-weight: 600;
-    line-height: var(--lh-heading);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.ecs-project-line span {
     flex: none;
-    color: var(--user-ink-soft);
-    font-size: var(--fs-caption);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    overflow: visible;
+    padding: 0;
+    scrollbar-gutter: auto;
 }
 .ecs-paused {
     margin: var(--space-3) var(--space-4) 0;
@@ -155,8 +192,27 @@
     min-width: 0;
     padding: var(--space-4) 0;
 }
-.ecs-block + .ecs-block {
+.ecs-block + .ecs-block,
+.ecs-composer-core,
+.ecs-composer-core + .ecs-block {
     border-top: 1px solid color-mix(in srgb, var(--user-border) 70%, transparent);
+}
+.ecs-composer-core {
+    min-width: 0;
+}
+.ecs-shell.is-landing .ecs-composer-core {
+    display: contents;
+}
+.ecs-shell.is-landing .ecs-composer-core > .ecs-block {
+    display: contents;
+    border-top: 0;
+}
+.ecs-shell.is-landing .ecs-composer-core > .ecs-block > header {
+    display: none;
+}
+.ecs-shell.is-landing .ecs-composer-core > .ecs-block > .ecs-note {
+    order: 3;
+    flex-basis: 100%;
 }
 .ecs-block > header {
     display: flex;
@@ -200,10 +256,107 @@
     font-size: var(--fs-caption);
     font-weight: 400;
 }
-.ecs-field-row {
+.ecs-settings-row,
+.ecs-spec-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3);
+}
+.ecs-shell.is-landing .ecs-spec-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ecs-field > .ant-select {
+    width: 100%;
+}
+.ecs-disclosure {
+    min-width: 0;
+}
+.ecs-disclosure > summary,
+.ecs-request-history > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 34px;
+    list-style: none;
+    cursor: pointer;
+}
+.ecs-disclosure > summary::-webkit-details-marker,
+.ecs-request-history > summary::-webkit-details-marker {
+    display: none;
+}
+.ecs-disclosure > summary strong,
+.ecs-request-history > summary strong {
+    flex: none;
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+}
+.ecs-disclosure > summary span,
+.ecs-request-history > summary span {
+    flex: 1;
+    overflow: hidden;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ecs-disclosure > summary > svg,
+.ecs-request-history > summary > svg {
+    flex: none;
+    color: var(--user-ink-soft);
+    transition: transform var(--ecs-motion);
+}
+.ecs-disclosure[open] > summary,
+.ecs-request-history[open] > summary {
+    margin-bottom: var(--space-3);
+}
+.ecs-disclosure[open] > summary > svg,
+.ecs-request-history[open] > summary > svg {
+    transform: rotate(180deg);
+}
+.ecs-composer-options {
+    padding: var(--space-3) 0;
+    border-top: 1px solid color-mix(in srgb, var(--user-border) 70%, transparent);
+}
+.ecs-disclosure-body {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+}
+.ecs-scene-options {
+    border-top: 0;
+}
+.ecs-shell.is-landing .ecs-landing-option {
+    order: 1;
+    flex: 0 1 auto;
+    padding: 0;
+    border-top: 0;
+}
+.ecs-shell.is-landing .ecs-landing-option > summary {
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--user-surface-muted);
+}
+.ecs-shell.is-landing .ecs-landing-option > summary strong {
+    font-size: var(--fs-caption);
+    font-weight: 400;
+}
+.ecs-shell.is-landing .ecs-landing-option:not([open]) > summary span {
+    display: none;
+}
+.ecs-shell.is-landing .ecs-landing-option[open] {
+    order: 2;
+    flex-basis: 100%;
+    padding-top: var(--space-3);
+    border-top: 1px solid color-mix(in srgb, var(--user-border) 70%, transparent);
+}
+.ecs-shell.is-landing .ecs-landing-option[open] > summary {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
 }
 /* 文本框与选择器统一用 filled 变体：无描边、muted 底，聚焦时才出现描边。 */
 .ecs-composer .ant-input.ant-input-filled {
@@ -220,6 +373,9 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-2);
+}
+.ecs-shell.is-landing .ecs-scene-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .ecs-scene {
     display: grid;
@@ -368,6 +524,41 @@
     margin: var(--space-2) 0 0;
     font-size: var(--fs-caption);
 }
+.ecs-shell.is-landing .ecs-product-slot {
+    flex: 1 1 120px;
+    min-width: 0;
+}
+.ecs-shell.is-landing .ecs-product-slot .commerce-reference-list {
+    align-items: center;
+    min-height: 44px;
+}
+.ecs-shell.is-landing .ecs-product-slot .commerce-reference-add {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--user-surface-muted);
+    font-size: var(--fs-caption);
+}
+.ecs-shell.is-landing .ecs-product-slot .commerce-reference-add svg {
+    width: 15px;
+    height: 15px;
+}
+.ecs-shell.is-landing .ecs-product-slot .commerce-reference-item {
+    flex: none;
+    width: 44px;
+    height: 44px;
+}
+.ecs-shell.is-landing .ecs-product-slot .commerce-reference-item-actions {
+    top: 2px;
+    right: 2px;
+}
 
 /* 参考方式：去掉旧的外框与底色，与其它字段同一层 */
 .ecs-composer .ecommerce-reference-mode {
@@ -488,6 +679,23 @@
     margin-top: var(--space-2);
     color: var(--user-ink-soft);
     font-size: var(--fs-label);
+}
+.ecs-shell.is-landing .ecs-prompt {
+    order: -1;
+    flex: 1 1 100%;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.ecs-shell.is-landing .ecs-prompt textarea.ant-input {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.ecs-shell.is-landing .ecs-prompt.is-dropping {
+    box-shadow: inset 0 0 0 1px var(--control-selected-border);
+}
+.ecs-shell.is-landing .ecs-prompt-meta {
+    margin-top: var(--space-1);
 }
 .ecs-text-button {
     display: inline-flex;
@@ -618,12 +826,6 @@
 .ecs-composer .creation-model-picker.canvas-composer-model-picker:is(:hover, [aria-expanded="true"]) {
     background: var(--user-surface-hover);
 }
-.ecs-ratio-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-    gap: var(--space-2);
-}
-.ecs-choice,
 .ecs-segment button {
     display: inline-flex;
     align-items: center;
@@ -644,12 +846,10 @@
         background-color var(--ecs-motion),
         color var(--ecs-motion);
 }
-.ecs-choice:hover,
 .ecs-segment button:hover:not(:disabled) {
     background: var(--user-surface-hover);
     color: var(--user-ink);
 }
-.ecs-choice[aria-pressed="true"],
 .ecs-segment button[aria-pressed="true"] {
     background: var(--control-selected-bg);
     box-shadow: inset 0 0 0 1px var(--control-selected-border);
@@ -658,13 +858,6 @@
 .ecs-segment button:disabled {
     cursor: not-allowed;
     opacity: 0.45;
-}
-.ecs-ratio-icon {
-    display: block;
-    border: 1.5px solid currentColor;
-    border-radius: 3px;
-    opacity: 0.7;
-    transform: scale(0.7);
 }
 .ecs-segment {
     display: grid;
@@ -707,7 +900,7 @@
     text-align: center;
 }
 
-/* 文案与视觉：六个选择项两列平铺 */
+/* 文案与视觉：按需展开，两列排列 */
 .ecs-composer .ecommerce-creative-options {
     margin: 0;
     padding: 0;
@@ -747,6 +940,10 @@
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4) var(--space-4);
     border-top: 1px solid var(--user-border);
+}
+.ecs-shell.is-landing .ecs-footer {
+    margin-top: var(--space-2);
+    padding: var(--space-3) 0 0;
 }
 .ecs-estimate {
     display: grid;
@@ -868,9 +1065,9 @@
 }
 .ecs-stage .commerce-request-message {
     margin: 0;
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--r-2xl);
-    background: var(--user-surface);
+    padding: 0 0 var(--space-3);
+    border-radius: 0;
+    background: transparent;
 }
 .ecs-stage .commerce-direction-message {
     margin: 0;
@@ -977,26 +1174,62 @@
 
 /* ---------- 窄屏 ---------- */
 @media (max-width: 1180px) {
-    .ecs-shell {
-        grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
-        gap: var(--space-3);
+    .ecs-shell.is-workbench {
+        grid-template-columns: minmax(0, 1fr) minmax(380px, 440px);
+        gap: var(--space-4);
+    }
+    .ecs-page-head {
+        align-items: flex-start;
+    }
+    .ecs-head-actions {
+        max-width: 50%;
     }
 }
 @media (max-width: 760px) {
-    .ecs-shell {
+    .ecs-shell.is-landing,
+    .ecs-shell.is-workbench {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
         gap: var(--space-2);
         padding: var(--space-2);
     }
-    .ecs-mobile-tabs {
-        display: block;
+    .ecs-page-head {
+        flex-wrap: wrap;
     }
-    .ecs-shell[data-mobile-view="create"] .commerce-output-gallery,
-    .ecs-shell[data-mobile-view="works"] .ecs-composer {
+    .ecs-head-actions {
+        justify-content: flex-start;
+        max-width: none;
+    }
+    .ecs-shell.is-workbench .ecs-mobile-tabs {
+        display: block;
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .ecs-shell > .commerce-output-gallery,
+    .ecs-shell > .ecs-composer {
+        grid-column: 1;
+        grid-row: 3;
+    }
+    .ecs-shell.is-workbench[data-mobile-view="create"] .commerce-output-gallery,
+    .ecs-shell.is-workbench[data-mobile-view="works"] .ecs-composer {
         display: none;
     }
+    .ecs-shell.is-landing {
+        grid-template-rows: auto auto;
+        gap: var(--space-4);
+    }
+    .ecs-shell.is-landing .ecs-page-head {
+        min-height: 212px;
+        padding-top: var(--space-4);
+    }
+    .ecs-shell.is-landing > .ecs-composer {
+        grid-row: 2;
+    }
+    .ecs-shell.is-landing .ecs-scene-grid,
     .ecs-scene-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ecs-shell.is-landing .ecs-spec-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }

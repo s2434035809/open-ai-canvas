@@ -49,6 +49,7 @@ export const koKR: Messages = {
             switchUnavailable: "현재 창작이 완료된 후 대화를 전환하세요",
             home: "창작",
             projects: "숏드라마 제작",
+            art: "크리에이티브 보드",
             ecommerce: "이커머스 에이전트",
             canvas: "자유 캔버스",
             toolboxImage: "이미지 생성",
@@ -64,6 +65,7 @@ export const koKR: Messages = {
         collapsed: {
             home: "창작",
             projects: "드라마",
+            art: "보드",
             canvas: "캔버스",
             assets: "에셋",
             skills: "스킬",
@@ -74,6 +76,7 @@ export const koKR: Messages = {
         pageTitles: {
             home: "창작",
             projects: "숏드라마 제작",
+            art: "크리에이티브 보드",
             canvas: "자유 캔버스",
             tasks: "창작 기록",
             assets: "에셋",

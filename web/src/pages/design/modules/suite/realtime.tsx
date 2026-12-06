@@ -425,7 +425,7 @@ export function RealtimeStudio({ projectId }: { projectId?: string }) {
             await project.save();
             if (latest.current.sessionKey !== project.sessionKey) return;
             useDesignHandoffStore.getState().send(target, [{ ...output, url: suiteMediaUrl(output) }], "suite");
-            navigate(`/plugins/design/${target}`);
+            navigate(target === "art" ? "/art/canvas" : `/plugins/design/${target}`);
         } catch (cause) {
             if (latest.current.sessionKey === project.sessionKey) setError(suiteError(cause));
         }

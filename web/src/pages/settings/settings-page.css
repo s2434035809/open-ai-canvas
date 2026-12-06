@@ -1,14 +1,146 @@
-/* 设置导航分组：桌面端按「账户与通用 / 创作 / 渠道与存储 / 帮助与反馈」分组，窄屏仍是一行横向滚动。 */
+/* ==========================================================================
+   Miora-Style Account & Settings Page (/settings only — /admin untouched)
+   ========================================================================== */
+
+.settings-page.app-user-workspace {
+    background: var(--user-page-bg);
+    color: var(--user-ink);
+}
+
+.settings-page.app-user-workspace > .settings-library-frame {
+    max-width: 1280px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+/* Left Navigation Rail: clean Miora pill sidebar */
+.settings-page .settings-nav-panel {
+    /* Shared legacy workspace surfaces also mark their background important. */
+    background: var(--user-page-bg) !important;
+    border-right: 1px solid var(--user-border);
+    padding: 16px 10px;
+}
+
 @media (min-width: 768px) {
+    .settings-page .settings-nav-panel {
+        width: 236px !important;
+        padding: 20px 14px;
+    }
+
     .settings-nav-group + .settings-nav-group {
-        margin-top: var(--space-3);
+        margin-top: 18px;
     }
 }
 
 .settings-nav-group-label {
-    margin: var(--space-2) var(--space-4) var(--space-1);
-    color: var(--user-ink-soft, color-mix(in srgb, var(--foreground) 52%, transparent));
-    font-size: var(--fs-label);
-    font-weight: 500;
-    letter-spacing: var(--ls-caps, 0.04em);
+    margin: 4px 10px 6px;
+    color: var(--user-ink-soft);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.settings-page .settings-nav-item {
+    min-height: 36px;
+    border-radius: 10px !important;
+    padding: 8px 10px !important;
+    color: var(--user-ink-muted) !important;
+    align-items: center !important;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+.settings-page .settings-nav-item:hover {
+    background: var(--user-surface-muted) !important;
+    color: var(--user-ink) !important;
+}
+
+.settings-page .settings-nav-item.is-active {
+    background: var(--miora-nav-active, var(--user-surface-muted)) !important;
+    color: var(--user-ink) !important;
+    font-weight: 600;
+}
+
+.settings-page .settings-nav-item.is-active > span:first-child {
+    color: var(--miora-brand, #fa7014) !important;
+}
+
+/* Keep left rail crisp single-line like Miora Settings */
+@media (min-width: 768px) {
+    .settings-page .settings-nav-item > span:last-child > span:last-child {
+        display: none !important;
+    }
+}
+
+/* Right Content Stage: clean Miora rounded cards */
+.settings-page.app-user-workspace .settings-content {
+    background: var(--user-page-bg);
+}
+
+.settings-page .settings-content > .app-workspace-scroll {
+    padding: var(--space-4) var(--space-4) var(--space-16);
+}
+
+@media (min-width: 768px) {
+    .settings-page .settings-content > .app-workspace-scroll {
+        padding: 28px 40px var(--space-16);
+    }
+}
+
+.settings-page .settings-pane-root {
+    max-width: 920px;
+}
+
+.settings-page .settings-pane-header {
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--user-border);
+}
+
+.settings-page .settings-pane-header h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--user-ink);
+}
+
+.settings-page .settings-pane-header p {
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    color: var(--user-ink-muted);
+}
+
+.settings-page .profile-overview,
+.settings-page .profile-security-card,
+.settings-page .settings-section {
+    border-radius: 16px !important;
+    border: 1px solid var(--user-border) !important;
+    background: var(--user-surface) !important;
+}
+
+.settings-page .settings-section {
+    padding: 20px 22px;
+}
+
+.settings-page .profile-avatar-preview {
+    border-radius: 999px !important;
+}
+
+.settings-page .profile-card-icon {
+    border-radius: 10px !important;
+    background: color-mix(in srgb, var(--miora-brand, #fa7014) 14%, transparent) !important;
+    color: var(--miora-brand, #fa7014) !important;
+}
+
+.settings-page .ant-btn-primary {
+    background: var(--miora-brand, #fa7014) !important;
+    border-color: var(--miora-brand, #fa7014) !important;
+    border-radius: 999px !important;
+}
+
+.settings-page .ant-btn-primary:hover {
+    background: var(--miora-brand-hover, #ff822e) !important;
+    border-color: var(--miora-brand-hover, #ff822e) !important;
 }

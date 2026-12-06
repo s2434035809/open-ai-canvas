@@ -1,13 +1,162 @@
+.workspace-account-popover .ant-popover-inner,
+.workspace-account-popover .ant-popover-inner-content,
 .workspace-account-popover .workspace-topbar-account-menu {
     width: auto;
     min-width: 0;
     padding: 0;
+    overflow: visible !important;
 }
 
 .workspace-account-card {
-    width: min(304px, calc(100vw - var(--space-8)));
+    width: min(268px, calc(100vw - var(--space-8)));
     color: var(--user-ink);
     line-height: 1.4;
+    border-radius: 14px;
+    overflow: visible;
+}
+
+/* 1:1 Miora Always-Dark Hero Member Header */
+.workspace-account-card-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 14px 14px;
+    border-radius: 14px 14px 0 0;
+    background: #1b1b1f;
+    color: rgba(255, 255, 255, 0.94);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.workspace-account-card-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.workspace-account-card-hero .workspace-account-card-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    background: #fa7014;
+    color: #ffffff;
+}
+
+.workspace-account-card-hero-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.workspace-account-card-hero-identity strong {
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workspace-account-card-hero-identity span {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.56);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workspace-account-card-hero-credits {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.workspace-account-card-hero-credits-row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.92);
+    cursor: pointer;
+}
+
+.workspace-account-card-hero-balance {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+}
+
+.workspace-account-card-hero-balance strong {
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+}
+
+.workspace-account-card-hero-balance svg {
+    width: 13px;
+    height: 13px;
+    opacity: 0.7;
+}
+
+.workspace-account-card-hero-plan {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.workspace-account-card-hero-bar {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+
+.workspace-account-card-hero-bar > span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #fa7014 0%, #ffb067 100%);
+}
+
+.workspace-account-card-hero-cta {
+    display: flex;
+    width: 100%;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 2px;
+    border: 0;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #161616;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 140ms ease, transform 120ms ease;
+}
+
+.workspace-account-card-hero-cta:hover {
+    opacity: 0.92;
+}
+
+.workspace-account-card-hero-cta svg {
+    width: 14px;
+    height: 14px;
+}
+
+html.dark .workspace-account-submenu-item.is-active {
+    background: rgba(250, 112, 20, 0.44);
+    color: #ffffff;
 }
 
 .workspace-account-card-identity {
@@ -132,33 +281,133 @@
 
 .workspace-account-card-actions {
     display: grid;
-    padding: var(--space-2);
+    gap: 2px;
+    padding: 6px;
 }
 
-.workspace-account-card-actions > :is(a, button) {
+.workspace-account-card-actions > :is(a, button),
+.workspace-account-submenu-trigger > .workspace-account-card-row-btn {
     display: flex;
     width: 100%;
     height: auto;
-    min-height: var(--user-control-height);
+    min-height: 36px;
     align-items: center;
     justify-content: flex-start;
-    gap: var(--space-3);
-    padding: var(--space-1) var(--space-2);
+    gap: 10px;
+    padding: 0 10px;
     border: 0;
-    border-radius: var(--r-md);
+    border-radius: 10px;
+    background: transparent;
     color: var(--user-ink-muted);
-    font-size: var(--fs-ui);
+    font-size: 13.5px;
     font-weight: 500;
     text-align: start;
+    cursor: pointer;
     transition:
         background var(--user-motion),
         color var(--user-motion);
 }
 
 .workspace-account-card-actions > :is(a, button):hover,
-.workspace-account-card-actions > :is(a, button):focus-visible {
+.workspace-account-card-actions > :is(a, button):focus-visible,
+.workspace-account-submenu-trigger.is-open > .workspace-account-card-row-btn,
+.workspace-account-submenu-trigger > .workspace-account-card-row-btn:hover {
     background: var(--user-surface-muted);
     color: var(--user-ink);
+}
+
+/* Miora 1:1 Right-Opening Hover Submenu Portal (语言 / 外观) */
+.workspace-account-submenu-popover .ant-popover-inner,
+.workspace-account-submenu-popover .ant-popover-container {
+    padding: 4px !important;
+    border-radius: 12px !important;
+    border: 1px solid var(--user-border-strong) !important;
+    background: var(--user-surface-raised, var(--user-surface)) !important;
+    box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+}
+
+.workspace-account-submenu-popover .ant-popover-inner-content {
+    padding: 0 !important;
+}
+
+.workspace-account-submenu-portal {
+    width: 164px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.workspace-account-submenu-item {
+    display: flex;
+    width: 100%;
+    height: 36px;
+    align-items: center;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--user-ink);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+}
+
+.workspace-account-submenu-item:hover:not(.is-active) {
+    background: var(--user-surface-muted);
+}
+
+.workspace-account-submenu-item.is-active {
+    background: var(--miora-brand, #fa7014);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.workspace-account-card-row-val {
+    margin-inline-start: auto;
+    color: var(--user-ink-soft);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+
+.workspace-account-card-row-arrow {
+    width: 14px !important;
+    height: 14px !important;
+    color: var(--user-ink-soft);
+}
+
+.workspace-account-card-utility-row {
+    display: grid;
+    gap: 2px;
+    margin: 4px 0;
+    padding: 4px 0;
+    border-top: 1px solid var(--user-border);
+    border-bottom: 1px solid var(--user-border);
+}
+
+.workspace-account-card-utility-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--user-control-height);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--r-md);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    transition: background var(--user-motion), color var(--user-motion);
+}
+
+.workspace-account-card-utility-item:hover {
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+}
+
+.workspace-account-card-inline-trigger {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
 }
 
 .workspace-account-card-actions > button.ant-btn {

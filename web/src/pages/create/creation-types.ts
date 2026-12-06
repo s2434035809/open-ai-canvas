@@ -14,14 +14,43 @@ export type { CreationMode };
 export type CreationStatus = "streaming" | "pending" | "done" | "error" | "cancelled";
 export type CreationSettings = { ratio: string; seconds: string; quality: string; videoQuality: string; count: string; imageResolution?: string; imageParameters?: string; transparentBackground?: string };
 export type CreationRetryContext = GenerationRetryContext & { retryContextsByBatchIndex?: GenerationRetryContext[] };
+export type CreationAgentQuestionOption = {
+    id?: string;
+    label: string;
+    detail?: string;
+    recommended?: boolean;
+};
+export type CreationAgentQuestionFieldType = "single_select" | "multi_select" | "segmented" | "text" | "textarea" | "model_picker";
+export type CreationAgentQuestionField = {
+    id?: string;
+    title: string;
+    type?: CreationAgentQuestionFieldType;
+    required?: boolean;
+    options?: CreationAgentQuestionOption[];
+    defaultValue?: string | string[];
+    allowCustom?: boolean;
+    placeholder?: string;
+    section?: string;
+};
 export type CreationAgentQuestion = {
+    questionId?: string;
     question: string;
     kind: "choice" | "form";
-    options: Array<{ label: string; detail?: string }>;
-    fields?: Array<{ title: string; required?: boolean; options?: Array<{ label: string; detail?: string }>; placeholder?: string }>;
+    options: CreationAgentQuestionOption[];
+    fields?: CreationAgentQuestionField[];
     allowFreeform?: boolean;
     round?: number;
     maxRounds?: number;
+    recordDecision?: boolean;
+};
+
+export type CreationAgentToolStep = {
+    id: string;
+    toolName: string;
+    title: string;
+    text: string;
+    status: "running" | "completed" | "failed";
+    detail?: Record<string, unknown>;
 };
 
 export type CreationMessage = {
@@ -72,13 +101,14 @@ export type CreationMessage = {
     agentPlan?: SmartCreationAgentPlan;
     agentRunId?: string;
     /** 补充说明复用原 run；pending 表示回执不明，不能据此另建收费轮次。 */
-    agentInterjection?: "pending" | "queued" | "delivered" | "undelivered";
+    agentInterjection?: "pending" | "sending" | "queued" | "delivered" | "undelivered" | "withdrawn" | "requeued";
     /** 原 run 中插话后的续答正文；计划和媒体仍由该 run 的主消息呈现。 */
     agentContinuation?: boolean;
     /** 正文增量是否仍在输出；媒体任务运行不代表文字仍在流式输出。 */
     agentTextStreaming?: boolean;
     /** 由已发生的工具事件投影的简短反馈，不包含内部推理或原始工具结果。 */
     agentActivity?: string;
+    agentToolSteps?: CreationAgentToolStep[];
     commerceItemId?: string;
     agentQuestion?: CreationAgentQuestion;
     agentPlanItems?: CreationAgentPlanItem[];

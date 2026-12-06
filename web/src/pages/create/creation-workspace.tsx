@@ -6,7 +6,7 @@ import { imageResolutionUsesQuality, imageSizePresets } from "@/lib/image-size-p
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { Button, Dropdown, Popover } from "antd";
+import { Button, Dropdown, message, Popover } from "antd";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -290,6 +290,26 @@ export function CreationComposer(props: ComposerProps) {
     const [previewUrl, setPreviewUrl] = useState("");
     const [previewType, setPreviewType] = useState<"image" | "video">("image");
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
+    const [optimizingPrompt, setOptimizingPrompt] = useState(false);
+    const [optimizerPopoverOpen, setOptimizerPopoverOpen] = useState(false);
+    const [optimizerMode, setOptimizerMode] = useState<"expand" | "refine" | "model-adapt">("expand");
+    const [selectedOptimizerModel, setSelectedOptimizerModel] = useState<string>(() => {
+        try {
+            return window.localStorage.getItem("aklio.promptOptimizerModel") || "";
+        } catch {
+            return "";
+        }
+    });
+    const effectiveOptimizerModel = selectedOptimizerModel || props.config.textModel || "";
+    const handleOptimizerModelChange = useCallback((nextModel: string) => {
+        setSelectedOptimizerModel(nextModel);
+        try {
+            if (nextModel) window.localStorage.setItem("aklio.promptOptimizerModel", nextModel);
+            else window.localStorage.removeItem("aklio.promptOptimizerModel");
+        } catch {
+            // ignore storage errors
+        }
+    }, []);
     const [promptHeight, setPromptHeight] = useState(CREATION_PROMPT_MIN_HEIGHT);
     const [referenceFilter, setReferenceFilter] = useState<CreationReferenceFilter>("all");
     const [canDragReferences, setCanDragReferences] = useState(false);
@@ -340,6 +360,39 @@ export function CreationComposer(props: ComposerProps) {
     const canOptimizePrompt = Boolean(props.promptOptimizerProvider) && (props.mode === "image" || props.mode === "video");
     // 图片套图使用专业规划；视频仍使用普通 Composer 和提示词优化。
     const optimizerReferences = props.references.filter((reference) => reference.active && reference.kind !== "skill");
+    const handleInlineOptimizePrompt = useCallback(async () => {
+        if (!props.promptOptimizerProvider || optimizingPrompt) return;
+        const sourcePrompt = props.prompt.trim();
+        if (!sourcePrompt) {
+            message.info("请先输入一段画面想法，再点击优化");
+            props.composerFocusRef.current?.focus();
+            return;
+        }
+        setOptimizingPrompt(true);
+        try {
+            const targetProtocol = priceChannel.modelCosts?.find((item) => item.model === modelOptionName(props.model))?.protocol || priceChannel.interfaceType;
+            const result = await props.promptOptimizerProvider.optimize({
+                prompt: sourcePrompt,
+                mode: optimizerMode,
+                generationMode: props.mode === "video" ? "video" : "image",
+                targetModel: modelOptionName(props.model) || props.model,
+                targetProtocol,
+                optimizerModel: effectiveOptimizerModel || undefined,
+            });
+            const nextPrompt = result?.optimizedPrompt?.trim();
+            if (nextPrompt) {
+                props.setPrompt(nextPrompt);
+                message.success(`已用 ${modelOptionName(effectiveOptimizerModel) || "默认文本模型"} 优化提示词`);
+            } else {
+                message.warning("未返回优化后的提示词，请重试");
+            }
+        } catch (err) {
+            const detail = err instanceof Error ? err.message : "提示词优化失败，请重试";
+            message.error(detail);
+        } finally {
+            setOptimizingPrompt(false);
+        }
+    }, [effectiveOptimizerModel, optimizerMode, optimizingPrompt, priceChannel.interfaceType, priceChannel.modelCosts, props]);
     const credits = requestCreditCost({
         channelMode: priceChannel.scope === "system" ? "remote" : "local",
         modelCosts: priceChannel.modelCosts,
@@ -707,20 +760,105 @@ export function CreationComposer(props: ComposerProps) {
                 <div className="creation-chat-controls">
                     {!workspaceTeamId ? <ModePicker mode={props.mode} variant={props.variant} onModeChange={props.onModeChange} /> : null}
                     {canOptimizePrompt ? (
-                        <Tooltip title="用 AI 优化提示词">
-                            <button
-                                type="button"
-                                className="creation-chat-control"
-                                onClick={() => setPromptOptimizerOpen(true)}
-                                aria-label="优化提示词"
-                                aria-expanded={promptOptimizerOpen}
-                                aria-haspopup="dialog"
-                                disabled={props.smartCreationActive || interactionBusy}
+                        <div className="creation-chat-control" style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+                            <Tooltip title={`直接优化提示词（当前模型：${modelOptionName(effectiveOptimizerModel) || "默认文本模型"}）`}>
+                                <button
+                                    type="button"
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 5,
+                                        height: "100%",
+                                        padding: "0 8px 0 10px",
+                                        border: 0,
+                                        background: "transparent",
+                                        color: "inherit",
+                                        font: "inherit",
+                                        cursor: "pointer",
+                                    }}
+                                    onClick={() => void handleInlineOptimizePrompt()}
+                                    aria-label="优化提示词"
+                                    aria-busy={optimizingPrompt}
+                                    disabled={props.smartCreationActive || interactionBusy || optimizingPrompt}
+                                >
+                                    {optimizingPrompt ? <LoaderCircle className="animate-spin" /> : <WandSparkles />}
+                                    <span>{optimizingPrompt ? "优化中" : "优化"}</span>
+                                </button>
+                            </Tooltip>
+                            <span style={{ width: 1, height: 14, background: "var(--user-border-strong)", opacity: 0.7 }} aria-hidden="true" />
+                            <Popover
+                                open={optimizerPopoverOpen}
+                                onOpenChange={setOptimizerPopoverOpen}
+                                trigger="click"
+                                placement="topLeft"
+                                content={
+                                    <div style={{ width: 268, display: "flex", flexDirection: "column", gap: 10, padding: "2px 0" }}>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                                            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--user-ink)" }}>优化提示词模型</span>
+                                            <ModelPicker
+                                                config={props.config}
+                                                value={effectiveOptimizerModel}
+                                                onChange={handleOptimizerModelChange}
+                                                capability="text"
+                                                placeholder="选择优化用文本模型"
+                                                showSelectedPrice={false}
+                                                showOptionPrices={false}
+                                                variant="creation"
+                                            />
+                                        </div>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                                            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--user-ink)" }}>优化方式</span>
+                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+                                                {(
+                                                    [
+                                                        { key: "expand", label: "扩展想法" },
+                                                        { key: "refine", label: "精炼细节" },
+                                                        { key: "model-adapt", label: "适配模型" },
+                                                    ] as const
+                                                ).map((item) => (
+                                                    <button
+                                                        key={item.key}
+                                                        type="button"
+                                                        onClick={() => setOptimizerMode(item.key)}
+                                                        style={{
+                                                            height: 28,
+                                                            borderRadius: 8,
+                                                            border: optimizerMode === item.key ? "1px solid var(--miora-brand, #fa7014)" : "1px solid var(--user-border-strong)",
+                                                            background: optimizerMode === item.key ? "color-mix(in srgb, var(--miora-brand, #fa7014) 14%, transparent)" : "var(--user-surface-muted)",
+                                                            color: optimizerMode === item.key ? "var(--miora-brand, #fa7014)" : "var(--user-ink-muted)",
+                                                            fontSize: 12,
+                                                            fontWeight: optimizerMode === item.key ? 600 : 500,
+                                                            cursor: "pointer",
+                                                        }}
+                                                    >
+                                                        {item.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
                             >
-                                <WandSparkles />
-                                <span>优化</span>
-                            </button>
-                        </Tooltip>
+                                <button
+                                    type="button"
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        height: "100%",
+                                        padding: "0 8px 0 6px",
+                                        border: 0,
+                                        background: "transparent",
+                                        color: "inherit",
+                                        cursor: "pointer",
+                                    }}
+                                    aria-label="设置提示词优化模型与方式"
+                                    disabled={props.smartCreationActive || interactionBusy || optimizingPrompt}
+                                >
+                                    <ChevronDown style={{ width: 13, height: 13 }} />
+                                </button>
+                            </Popover>
+                        </div>
                     ) : null}
                     <ModelPicker
                         config={props.config}

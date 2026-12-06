@@ -12,12 +12,13 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-height: 44px;
     padding: var(--space-1) var(--space-1) var(--space-3);
 }
 .commerce-output-title {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
     min-width: 0;
@@ -41,7 +42,9 @@
 }
 .commerce-output-filters {
     display: inline-flex;
+    align-self: flex-start;
     gap: 2px;
+    margin-bottom: var(--space-3);
     padding: 3px;
     border-radius: var(--r-lg);
     background: var(--user-surface-muted);
@@ -124,24 +127,48 @@
 .commerce-output-batch {
     display: grid;
     gap: var(--space-3);
-    padding: var(--space-4);
-    border-radius: var(--r-2xl);
-    background: var(--user-surface);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--user-border);
 }
-.commerce-output-batch > header {
+.commerce-output-history {
+    display: block;
+}
+.commerce-output-batch > header,
+.commerce-output-history > summary {
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
 }
-.commerce-output-batch > header strong {
+.commerce-output-batch > header strong,
+.commerce-output-history > summary strong {
     font-size: var(--fs-ui);
     font-weight: 600;
 }
 .commerce-output-batch > header span,
+.commerce-output-history > summary span,
 .commerce-output-filter-empty {
     margin: 0;
     color: var(--user-ink-soft);
     font-size: var(--fs-caption);
+}
+.commerce-output-history > summary {
+    min-height: 34px;
+    list-style: none;
+    cursor: pointer;
+}
+.commerce-output-history > summary::-webkit-details-marker {
+    display: none;
+}
+.commerce-output-history > summary svg {
+    margin-left: auto;
+    color: var(--user-ink-soft);
+    transition: transform var(--ecs-motion);
+}
+.commerce-output-history[open] > summary {
+    margin-bottom: var(--space-3);
+}
+.commerce-output-history[open] > summary svg {
+    transform: rotate(180deg);
 }
 .commerce-output-grid {
     display: grid;
@@ -327,9 +354,8 @@
     display: grid;
     gap: var(--space-2);
     margin: 0 var(--space-1) var(--space-3);
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--r-2xl);
-    background: var(--user-surface);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--user-border);
 }
 .commerce-flow ol {
     display: flex;

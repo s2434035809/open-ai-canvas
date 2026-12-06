@@ -19,6 +19,7 @@ import {
     ClipboardPaste,
     Cloud,
     Copy,
+    Download,
     Eye,
     EyeOff,
     FileCode2,
@@ -40,13 +41,14 @@ import {
     LockOpen,
     MessageSquare,
     Mic,
+    MoreHorizontal,
     Paintbrush,
     Palette,
     Pencil,
     Plus,
     Presentation,
+    RefreshCw,
     Scan,
-    Scissors,
     Search,
     Share2,
     Shapes,
@@ -70,6 +72,10 @@ import { clipWebpage, fetchPinterestBoard, searchPinterestPins, type ClippedWebp
 import type { ImageAsset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import { designModelOptionLabel } from "@/pages/design/shared/capabilities";
+import { useArtXiaoyingStore } from "@/pages/art/art-xiaoying-memory-store";
+import { ArtClipperInstallModal } from "@/pages/art/art-clipper-modal";
+import { useClipperExtensionStatus } from "@/pages/art/use-clipper-extension-status";
+import { CLIPPER_PROMO_URL, LOVART_SHOWCASE_ITEMS } from "@/pages/art/art-lovart-visuals";
 import {
     ART_WORKFLOW_ITEMS,
     ARTBOARD_QUICK_PRESETS,
@@ -112,6 +118,10 @@ export type ArtDrawerProps = {
     onInsertReferenceToCanvas: (item: ArtReferenceItem) => void;
     onClipUrl: (url: string, label?: string) => void;
     onClipImage: (url: string, name: string, insert: boolean, width?: number, height?: number) => void;
+    onAttachToComposer?: (url: string, name?: string) => void;
+    onInjectAssetContext?: (summaryText: string, images: Array<{ url: string; name: string }>) => void;
+    initialClipUrl?: string;
+    onClearInitialClipUrl?: () => void;
     onClipClipboard: () => void;
     assets: ImageAsset[];
     assetSearch: string;
@@ -186,6 +196,22 @@ function extractDrawerStorageKey(src?: string): string | undefined {
 
 export function DesignArtDrawer(props: ArtDrawerProps) {
     const { tab, onClose } = props;
+    const artMemStore = useArtXiaoyingStore();
+    const [assetSubTab, setAssetSubTab] = useState<"brand" | "character" | "product" | "custom">("brand");
+    const [editingBrandKitId, setEditingBrandKitId] = useState<string | null>(null);
+    const [editingCatAssetId, setEditingCatAssetId] = useState<string | null>(null);
+    const [kitMenuOpen, setKitMenuOpen] = useState(false);
+    const [fontPickerOpen, setFontPickerOpen] = useState(false);
+    const kitLogoInputRef = useRef<HTMLInputElement>(null);
+    const kitPhotoInputRef = useRef<HTMLInputElement>(null);
+    const catAssetImgInputRef = useRef<HTMLInputElement>(null);
+    const [pinterestSubTab, setPinterestSubTab] = useState<"pins" | "boards">("pins");
+    const [pinterestToolsOpen, setPinterestToolsOpen] = useState(false);
+    const [clipperSubTab, setClipperSubTab] = useState<"all" | "uncategorized">("all");
+    const [clipperAddOpen, setClipperAddOpen] = useState(true);
+    const [clipperPluginModalOpen, setClipperPluginModalOpen] = useState(false);
+    const clipperExtStatus = useClipperExtensionStatus();
+    const [selectedClipUrls, setSelectedClipUrls] = useState<string[]>([]);
     const [refFilter, setRefFilter] = useState<ArtReferenceFilter>("all");
     const [refFilterOpen, setRefFilterOpen] = useState(false);
     const [clipUrlInput, setClipUrlInput] = useState("");
@@ -240,8 +266,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
     const headerTitle: Record<ArtDrawerTab, string> = {
         references: "参考",
         assets: "我的素材",
-        pinterest: "灵感采集",
-        clipper: "网页剪藏",
+        pinterest: "Pinterest",
+        clipper: "小影剪藏",
         files: "文件",
         tasks: "任务",
         layers: "图层",
@@ -323,6 +349,16 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
     }, [tab, pinterestPins.length, pinterestLoading, pinterestError, searchPinterest]);
 
     useEffect(() => {
+        if (props.initialClipUrl?.trim()) {
+            const targetUrl = props.initialClipUrl.trim();
+            setClipUrlInput(targetUrl);
+            setClipperAddOpen(true);
+            props.onClearInitialClipUrl?.();
+            void fetchClip(targetUrl);
+        }
+    }, [props.initialClipUrl]);
+
+    useEffect(() => {
         try {
             localStorage.setItem("yingce:design:pinterest-connections", JSON.stringify(pinterestConnections));
         } catch {
@@ -368,7 +404,32 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                 </div>
                             ) : null}
                         </div>
-                    ) : (
+                    ) : tab === "pinterest" ? (
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <button type="button" className="art-drawer-icon-btn" aria-label="刷新灵感" title="刷新灵感" onClick={() => void searchPinterest(inspoQuery || "极简海报")}>
+                                <RefreshCw size={14} className={pinterestLoading ? "is-spin" : ""} />
+                            </button>
+                            <button type="button" className={`art-drawer-icon-btn ${pinterestToolsOpen ? "is-active" : ""}`} aria-label="连接与搜索" title="连接 Pinterest 账号或搜索" onClick={() => setPinterestToolsOpen((v) => !v)}>
+                                <MoreHorizontal size={15} />
+                            </button>
+                        </div>
+                    ) : tab === "clipper" ? (
+                        <button
+                            type="button"
+                            className="art-tiny-btn"
+                            title={clipperExtStatus.installed ? "点击查看插件用法或更新扩展包" : "下载安装 Chrome/Edge 网页采集插件"}
+                            onClick={() => setClipperPluginModalOpen(true)}
+                            style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 4,
+                                ...(clipperExtStatus.installed ? { borderColor: "rgba(34,197,94,0.35)", background: "rgba(34,197,94,0.14)", color: "#86efac" } : {}),
+                            }}
+                        >
+                            {clipperExtStatus.installed ? <Check size={12} /> : <Download size={12} />}
+                            <span>{clipperExtStatus.installed ? "插件已就绪" : "插件"}</span>
+                        </button>
+                    ) : tab === "assets" ? null : (
                         <button type="button" className="art-drawer-icon-btn" aria-label="关闭面板" onClick={onClose}>
                             <X size={15} />
                         </button>
@@ -546,153 +607,825 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                     )
                 ) : null}
 
-                {/* 2. 我的素材 */}
+                {/* 2. 我的素材 (1:1 Original Lovart 2.0 Creation & Detail UI — Image 3 `media_1795684491159_7678e0f9.png`) */}
                 {tab === "assets" ? (
-                    <div className="art-drawer-stack">
-                        <div className="art-search-box">
-                            <Search size={14} />
-                            <input value={props.assetSearch} onChange={(e) => props.onAssetSearchChange(e.target.value)} placeholder="搜索影策素材库..." />
-                        </div>
-                        <button type="button" className="art-pill-btn" onClick={props.onOpenAssetPicker}>
-                            <FolderOpen size={14} />
-                            打开完整资产库
-                        </button>
-                        {props.assetLoading ? <p className="art-muted-copy">正在读取素材...</p> : null}
-                        {props.assets.length ? (
-                            <div className="art-asset-grid">
-                                {props.assets.map((asset) => {
-                                    const assetStorageKey = asset.data.storageKey || extractDrawerStorageKey(asset.coverUrl || asset.data.dataUrl);
-                                    const assetFallbackSrc = resolveResourceUrl(asset.data.storageKey, asset.coverUrl || asset.data.dataUrl || "");
-                                    return (
-                                        <button key={asset.id} type="button" className="art-asset-tile" title={asset.title} onClick={() => props.onInsertAsset(asset)}>
-                                            <div className="art-asset-thumb">
-                                                <CachedResourceImage
-                                                    storageKey={assetStorageKey}
-                                                    src={assetFallbackSrc}
-                                                    variant="thumbnail"
-                                                    alt={asset.title}
-                                                    fallback={
-                                                        <div className="art-ref-doc-icon">
-                                                            <ImageIcon size={20} />
-                                                        </div>
-                                                    }
-                                                />
-                                            </div>
-                                            <span>{asset.title}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <p className="art-muted-copy">暂无匹配素材，可点击上方按钮上传或从完整资产库选择。</p>
-                        )}
-                    </div>
-                ) : null}
-
-                {/* 3. Pinterest / 灵感采集 */}
-                {tab === "pinterest" ? (
-                    <div className="art-drawer-stack">
-                        <p className="art-muted-copy">搜索 Pinterest 灵感，或连接公开账号、画板与 Pin 链接。</p>
-                        <div className="art-field">
-                            <span>连接 Pinterest 账号 / 画板</span>
-                            <input
-                                value={pinterestInput}
-                                onChange={(event) => setPinterestInput(event.target.value)}
-                                placeholder="用户名、pinterest.com/... 或 pin.it/..."
-                                onKeyDown={(event) => {
-                                    if (event.key === "Enter") void connectPinterest();
-                                }}
-                            />
-                        </div>
-                        <div className="art-row-btns">
-                            <button type="button" className="art-mini-btn art-select-grow" disabled={!pinterestInput.trim() || pinterestLoading} onClick={() => void connectPinterest()}>
-                                <Link2 size={13} />
-                                {pinterestLoading ? "正在连接…" : "连接并拉取"}
-                            </button>
-                        </div>
-                        {pinterestConnections.length ? (
-                            <div className="art-tag-wrap" aria-label="已连接的 Pinterest 画板">
-                                {pinterestConnections.map((connection) => (
-                                    <button key={connection.input} type="button" className="art-tiny-btn" title={`刷新 ${connection.title}`} disabled={pinterestLoading} onClick={() => void connectPinterest(connection.input)}>
-                                        {connection.title} · {connection.count}
-                                    </button>
-                                ))}
-                            </div>
-                        ) : null}
-                        <form
-                            className="art-search-box"
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                void searchPinterest();
+                    <div className="art-drawer-stack" style={{ minHeight: "100%", display: "flex", flexDirection: "column" }}>
+                        <input
+                            ref={kitLogoInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                                const files = Array.from(e.target.files || []);
+                                e.target.value = "";
+                                const kit = artMemStore.brandKits.find((k) => k.id === editingBrandKitId);
+                                if (!kit || !files.length) return;
+                                files.forEach((f) => {
+                                    const reader = new FileReader();
+                                    reader.onload = () => {
+                                        if (typeof reader.result === "string") {
+                                            const latest = useArtXiaoyingStore.getState().brandKits.find((k) => k.id === kit.id);
+                                            const logos = [...(latest?.logos || []), reader.result];
+                                            artMemStore.updateBrandKit(kit.id, { logos, logoUrl: logos[0] });
+                                        }
+                                    };
+                                    reader.readAsDataURL(f);
+                                });
                             }}
-                        >
-                            <Search size={14} />
-                            <input ref={pinterestSearchRef} value={inspoQuery} onChange={(event) => setInspoQuery(event.target.value)} placeholder="搜索 Pinterest 灵感…" />
-                            <button type="submit" aria-label="搜索 Pinterest" disabled={!inspoQuery.trim() || pinterestLoading}>
-                                <Search size={14} />
-                            </button>
-                        </form>
-                        <div className="art-tag-wrap" aria-label="热门设计灵感">
-                            {["极简海报", "包装设计", "时尚人像", "建筑空间", "UI 界面", "字体排版", "3D 材质"].map((query) => (
+                        />
+                        <input
+                            ref={kitPhotoInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                                const files = Array.from(e.target.files || []);
+                                e.target.value = "";
+                                const kit = artMemStore.brandKits.find((k) => k.id === editingBrandKitId);
+                                if (!kit || !files.length) return;
+                                files.forEach((f) => {
+                                    const reader = new FileReader();
+                                    reader.onload = () => {
+                                        if (typeof reader.result === "string") {
+                                            const latest = useArtXiaoyingStore.getState().brandKits.find((k) => k.id === kit.id);
+                                            const photos = [...(latest?.photos || []), reader.result];
+                                            artMemStore.updateBrandKit(kit.id, { photos });
+                                        }
+                                    };
+                                    reader.readAsDataURL(f);
+                                });
+                            }}
+                        />
+                        <input
+                            ref={catAssetImgInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                                const files = Array.from(e.target.files || []);
+                                e.target.value = "";
+                                const target = artMemStore.categorizedAssets.find((a) => a.id === editingCatAssetId);
+                                if (!target || !files.length) return;
+                                files.forEach((f) => {
+                                    const reader = new FileReader();
+                                    reader.onload = () => {
+                                        if (typeof reader.result === "string") {
+                                            const latest = useArtXiaoyingStore.getState().categorizedAssets.find((a) => a.id === target.id);
+                                            const imgs = [...(latest?.images || (latest?.url ? [latest.url] : [])), reader.result];
+                                            artMemStore.updateCategorizedAsset(target.id, { url: imgs[0] || reader.result, images: imgs });
+                                        }
+                                    };
+                                    reader.readAsDataURL(f);
+                                });
+                            }}
+                        />
+
+                        <div className="lovart-drawer-text-tabs">
+                            {(
+                                [
+                                    ["brand", "品牌套件"],
+                                    ["character", "角色"],
+                                    ["product", "产品"],
+                                    ["custom", "自定义"],
+                                ] as const
+                            ).map(([id, label]) => (
                                 <button
-                                    key={query}
+                                    key={id}
                                     type="button"
-                                    className="art-tiny-btn"
+                                    className={assetSubTab === id ? "is-active" : ""}
                                     onClick={() => {
-                                        setInspoQuery(query);
-                                        void searchPinterest(query);
+                                        setAssetSubTab(id);
+                                        setEditingBrandKitId(null);
+                                        setEditingCatAssetId(null);
                                     }}
                                 >
-                                    {query}
+                                    {label}
                                 </button>
                             ))}
                         </div>
-                        {pinterestError ? (
+
+                        {assetSubTab === "brand"
+                            ? (() => {
+                                  const editingKit = editingBrandKitId ? artMemStore.brandKits.find((k) => k.id === editingBrandKitId) || null : null;
+                                  if (editingKit) {
+                                      const kitLogos = editingKit.logos || (editingKit.logoUrl ? [editingKit.logoUrl] : []);
+                                      const kitFonts = editingKit.fonts || (editingKit.headingFont ? [editingKit.headingFont] : []);
+                                      const kitPhotos = editingKit.photos || [];
+                                      return (
+                                          <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 420 }}>
+                                              {/* `< 未命名` + `...` row */}
+                                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0 12px" }}>
+                                                  <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
+                                                      <button
+                                                          type="button"
+                                                          className="art-drawer-icon-btn"
+                                                          aria-label="返回品牌套件列表"
+                                                          onClick={() => {
+                                                              setEditingBrandKitId(null);
+                                                              setKitMenuOpen(false);
+                                                          }}
+                                                      >
+                                                          <ChevronRight size={15} style={{ transform: "rotate(180deg)" }} />
+                                                      </button>
+                                                      <input
+                                                          value={editingKit.name}
+                                                          onChange={(e) => artMemStore.updateBrandKit(editingKit.id, { name: e.target.value })}
+                                                          placeholder="未命名"
+                                                          style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 13.5, fontWeight: 600 }}
+                                                      />
+                                                  </div>
+                                                  <div style={{ position: "relative" }}>
+                                                      <button type="button" className="art-drawer-icon-btn" aria-label="更多操作" onClick={() => setKitMenuOpen((v) => !v)}>
+                                                          <MoreHorizontal size={15} />
+                                                      </button>
+                                                      {kitMenuOpen ? (
+                                                          <div className="art-popover-menu art-popover-right" style={{ top: 28, right: 0, width: 132 }}>
+                                                              <button
+                                                                  type="button"
+                                                                  className="art-popover-item"
+                                                                  onClick={() => {
+                                                                      setKitMenuOpen(false);
+                                                                      artMemStore.removeBrandKit(editingKit.id);
+                                                                      setEditingBrandKitId(null);
+                                                                  }}
+                                                                  style={{ color: "#f87171" }}
+                                                              >
+                                                                  <Trash2 size={13} />
+                                                                  <span>删除套件</span>
+                                                              </button>
+                                                          </div>
+                                                      ) : null}
+                                                  </div>
+                                              </div>
+
+                                              {/* 描述 */}
+                                              <div style={{ paddingBottom: 14, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5", marginBottom: 8 }}>描述</div>
+                                                  <input
+                                                      value={editingKit.tagline}
+                                                      onChange={(e) => artMemStore.updateBrandKit(editingKit.id, { tagline: e.target.value })}
+                                                      placeholder="添加描述..."
+                                                      style={{
+                                                          width: "100%",
+                                                          height: 36,
+                                                          borderRadius: 9,
+                                                          border: "1px solid rgba(255,255,255,0.06)",
+                                                          background: "rgba(255,255,255,0.05)",
+                                                          color: "#f4f4f5",
+                                                          padding: "0 11px",
+                                                          fontSize: 12.5,
+                                                          outline: "none",
+                                                      }}
+                                                  />
+                                              </div>
+
+                                              {/* Logo */}
+                                              <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>Logo</span>
+                                                      <button
+                                                          type="button"
+                                                          onClick={() => kitLogoInputRef.current?.click()}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                      >
+                                                          <Plus size={13} />
+                                                          <span>添加</span>
+                                                      </button>
+                                                  </div>
+                                                  {kitLogos.length > 0 ? (
+                                                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                                                          {kitLogos.map((logo, idx) => (
+                                                              <div key={idx} style={{ position: "relative", width: 52, height: 52, borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)", background: "#141417" }}>
+                                                                  <img src={logo} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={() => {
+                                                                          const nextLogos = kitLogos.filter((_, i) => i !== idx);
+                                                                          artMemStore.updateBrandKit(editingKit.id, { logos: nextLogos, logoUrl: nextLogos[0] });
+                                                                      }}
+                                                                      style={{
+                                                                          position: "absolute",
+                                                                          top: 2,
+                                                                          right: 2,
+                                                                          width: 16,
+                                                                          height: 16,
+                                                                          borderRadius: 999,
+                                                                          border: 0,
+                                                                          background: "rgba(0,0,0,0.7)",
+                                                                          color: "#fff",
+                                                                          display: "grid",
+                                                                          placeItems: "center",
+                                                                          cursor: "pointer",
+                                                                      }}
+                                                                  >
+                                                                      <X size={10} />
+                                                                  </button>
+                                                              </div>
+                                                          ))}
+                                                      </div>
+                                                  ) : null}
+                                              </div>
+
+                                              {/* 颜色 */}
+                                              <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>颜色</span>
+                                                      <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                              const paletteDefaults = ["#18181b", "#3b82f6", "#f59e0b", "#10b981", "#f4f4f5"];
+                                                              const nextCol = paletteDefaults[editingKit.colors.length % paletteDefaults.length] || "#6366f1";
+                                                              artMemStore.updateBrandKit(editingKit.id, { colors: [...editingKit.colors, nextCol] });
+                                                          }}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                      >
+                                                          <Plus size={13} />
+                                                          <span>添加</span>
+                                                      </button>
+                                                  </div>
+                                                  {editingKit.colors.length > 0 ? (
+                                                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                                                          {editingKit.colors.map((col, idx) => (
+                                                              <label
+                                                                  key={idx}
+                                                                  style={{
+                                                                      display: "inline-flex",
+                                                                      alignItems: "center",
+                                                                      gap: 6,
+                                                                      padding: "4px 8px 4px 5px",
+                                                                      borderRadius: 8,
+                                                                      background: "rgba(255,255,255,0.05)",
+                                                                      border: "1px solid rgba(255,255,255,0.1)",
+                                                                      fontSize: 11.5,
+                                                                      cursor: "pointer",
+                                                                  }}
+                                                              >
+                                                                  <input
+                                                                      type="color"
+                                                                      value={col}
+                                                                      onChange={(e) => {
+                                                                          const next = [...editingKit.colors];
+                                                                          next[idx] = e.target.value;
+                                                                          artMemStore.updateBrandKit(editingKit.id, { colors: next });
+                                                                      }}
+                                                                      style={{ width: 18, height: 18, border: 0, padding: 0, background: "transparent", cursor: "pointer" }}
+                                                                  />
+                                                                  <span style={{ color: "rgba(255,255,255,0.82)", fontFamily: "monospace" }}>{col.toUpperCase()}</span>
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={(e) => {
+                                                                          e.preventDefault();
+                                                                          artMemStore.updateBrandKit(editingKit.id, { colors: editingKit.colors.filter((_, i) => i !== idx) });
+                                                                      }}
+                                                                      style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.45)", padding: 0, cursor: "pointer" }}
+                                                                  >
+                                                                      <X size={11} />
+                                                                  </button>
+                                                              </label>
+                                                          ))}
+                                                      </div>
+                                                  ) : null}
+                                              </div>
+
+                                              {/* 字体 */}
+                                              <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.07)", position: "relative" }}>
+                                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>字体</span>
+                                                      <button
+                                                          type="button"
+                                                          onClick={() => setFontPickerOpen((v) => !v)}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                      >
+                                                          <Plus size={13} />
+                                                          <span>添加</span>
+                                                      </button>
+                                                  </div>
+                                                  {fontPickerOpen ? (
+                                                      <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 6, padding: 8, borderRadius: 10, background: "#161619", border: "1px solid rgba(255,255,255,0.1)" }}>
+                                                          {["PingFang SC", "Songti SC", "Helvetica Neue", "Georgia", "Playfair Display", "Inter"].map((fn) => (
+                                                              <button
+                                                                  key={fn}
+                                                                  type="button"
+                                                                  onClick={() => {
+                                                                      const nextFonts = Array.from(new Set([...kitFonts, fn]));
+                                                                      artMemStore.updateBrandKit(editingKit.id, { fonts: nextFonts, headingFont: nextFonts[0] || fn });
+                                                                      setFontPickerOpen(false);
+                                                                  }}
+                                                                  className="art-tiny-btn"
+                                                              >
+                                                                  {fn}
+                                                              </button>
+                                                          ))}
+                                                      </div>
+                                                  ) : null}
+                                                  {kitFonts.length > 0 ? (
+                                                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+                                                          {kitFonts.map((fn) => (
+                                                              <span
+                                                                  key={fn}
+                                                                  style={{
+                                                                      display: "inline-flex",
+                                                                      alignItems: "center",
+                                                                      gap: 6,
+                                                                      padding: "4px 9px",
+                                                                      borderRadius: 7,
+                                                                      background: "rgba(255,255,255,0.05)",
+                                                                      border: "1px solid rgba(255,255,255,0.09)",
+                                                                      fontSize: 12,
+                                                                  }}
+                                                              >
+                                                                  <span>{fn}</span>
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={() => {
+                                                                          const nextFonts = kitFonts.filter((item) => item !== fn);
+                                                                          artMemStore.updateBrandKit(editingKit.id, { fonts: nextFonts, headingFont: nextFonts[0] || "" });
+                                                                      }}
+                                                                      style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.45)", padding: 0, cursor: "pointer" }}
+                                                                  >
+                                                                      <X size={11} />
+                                                                  </button>
+                                                              </span>
+                                                          ))}
+                                                      </div>
+                                                  ) : null}
+                                              </div>
+
+                                              {/* 照片 */}
+                                              <div style={{ padding: "14px 0", flex: 1 }}>
+                                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>照片</span>
+                                                      <button
+                                                          type="button"
+                                                          onClick={() => kitPhotoInputRef.current?.click()}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                      >
+                                                          <Plus size={13} />
+                                                          <span>添加</span>
+                                                      </button>
+                                                  </div>
+                                                  {kitPhotos.length > 0 ? (
+                                                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginTop: 10 }}>
+                                                          {kitPhotos.map((ph, idx) => (
+                                                              <div key={idx} style={{ position: "relative", aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.1)" }}>
+                                                                  <img src={ph} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={() => artMemStore.updateBrandKit(editingKit.id, { photos: kitPhotos.filter((_, i) => i !== idx) })}
+                                                                      style={{
+                                                                          position: "absolute",
+                                                                          top: 3,
+                                                                          right: 3,
+                                                                          width: 16,
+                                                                          height: 16,
+                                                                          borderRadius: 999,
+                                                                          border: 0,
+                                                                          background: "rgba(0,0,0,0.7)",
+                                                                          color: "#fff",
+                                                                          display: "grid",
+                                                                          placeItems: "center",
+                                                                          cursor: "pointer",
+                                                                      }}
+                                                                  >
+                                                                      <X size={10} />
+                                                                  </button>
+                                                              </div>
+                                                          ))}
+                                                      </div>
+                                                  ) : null}
+                                              </div>
+
+                                              {/* Sticky Bottom White CTA: `添加到对话` (1:1 Image 3) */}
+                                              <div style={{ paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: "auto" }}>
+                                                  <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                          const summary = `请遵循品牌套件「${editingKit.name || "未命名"}」：${editingKit.tagline ? `${editingKit.tagline}；` : ""}${editingKit.colors.length ? `品牌色 ${editingKit.colors.join(" / ")}；` : ""}${kitFonts.length ? `标准字体 ${kitFonts.join("、")}。` : ""}`;
+                                                          const imgs = [
+                                                              ...kitLogos.map((url, i) => ({ url, name: `${editingKit.name || "品牌"}-Logo${i + 1}` })),
+                                                              ...kitPhotos.slice(0, 3).map((url, i) => ({ url, name: `${editingKit.name || "品牌"}-参考${i + 1}` })),
+                                                          ];
+                                                          props.onInjectAssetContext?.(summary, imgs);
+                                                      }}
+                                                      style={{
+                                                          width: "100%",
+                                                          height: 36,
+                                                          borderRadius: 10,
+                                                          border: 0,
+                                                          background: "#ffffff",
+                                                          color: "#111113",
+                                                          fontSize: 13,
+                                                          fontWeight: 600,
+                                                          cursor: "pointer",
+                                                      }}
+                                                  >
+                                                      添加到对话
+                                                  </button>
+                                              </div>
+                                          </div>
+                                      );
+                                  }
+
+                                  return (
+                                      <div className="art-drawer-stack">
+                                          <button
+                                              type="button"
+                                              className="lovart-dashed-create-btn"
+                                              onClick={() => {
+                                                  const created = artMemStore.addBrandKit({
+                                                      name: "未命名",
+                                                      tagline: "",
+                                                      colors: [],
+                                                      headingFont: "",
+                                                      bodyFont: "",
+                                                      logos: [],
+                                                      fonts: [],
+                                                      photos: [],
+                                                  });
+                                                  setEditingBrandKitId(created.id);
+                                              }}
+                                          >
+                                              <Plus size={14} />
+                                              <span>创建品牌套件</span>
+                                          </button>
+
+                                          {artMemStore.brandKits.map((kit) => (
+                                              <div key={kit.id} onClick={() => setEditingBrandKitId(kit.id)} style={{ padding: 12, borderRadius: 12, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", cursor: "pointer" }}>
+                                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                                                      <strong style={{ fontSize: 13 }}>{kit.name || "未命名"}</strong>
+                                                      <ChevronRight size={14} style={{ opacity: 0.5 }} />
+                                                  </div>
+                                                  {kit.tagline ? <p style={{ fontSize: 11.5, color: "rgba(255,255,255,0.5)", margin: "0 0 8px" }}>{kit.tagline}</p> : null}
+                                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                                      <div style={{ display: "flex", gap: 5 }}>
+                                                          {kit.colors.map((c, idx) => (
+                                                              <span key={idx} style={{ width: 18, height: 18, borderRadius: 5, background: c, border: "1px solid rgba(255,255,255,0.2)" }} />
+                                                          ))}
+                                                      </div>
+                                                      <button
+                                                          type="button"
+                                                          className="art-tiny-btn"
+                                                          onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              const summary = `请遵循品牌套件「${kit.name || "未命名"}」${kit.colors.length ? `（品牌色 ${kit.colors.join(" / ")}）` : ""}进行创作：`;
+                                                              const imgs = [...(kit.logos || []).map((url) => ({ url, name: `${kit.name}-Logo` })), ...(kit.photos || []).slice(0, 2).map((url) => ({ url, name: `${kit.name}-视觉` }))];
+                                                              props.onInjectAssetContext?.(summary, imgs);
+                                                          }}
+                                                      >
+                                                          添加到对话
+                                                      </button>
+                                                  </div>
+                                              </div>
+                                          ))}
+                                      </div>
+                                  );
+                              })()
+                            : (() => {
+                                  const catLabel = assetSubTab === "character" ? "角色" : assetSubTab === "product" ? "产品" : "自定义素材";
+                                  const editingAsset = editingCatAssetId ? artMemStore.categorizedAssets.find((a) => a.id === editingCatAssetId) || null : null;
+                                  if (editingAsset) {
+                                      const imgs = editingAsset.images || (editingAsset.url ? [editingAsset.url] : []);
+                                      return (
+                                          <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 400 }}>
+                                              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0 12px" }}>
+                                                  <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1 }}>
+                                                      <button type="button" className="art-drawer-icon-btn" onClick={() => setEditingCatAssetId(null)}>
+                                                          <ChevronRight size={15} style={{ transform: "rotate(180deg)" }} />
+                                                      </button>
+                                                      <input
+                                                          value={editingAsset.name}
+                                                          onChange={(e) => artMemStore.updateCategorizedAsset(editingAsset.id, { name: e.target.value })}
+                                                          placeholder="未命名"
+                                                          style={{ flex: 1, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 13.5, fontWeight: 600 }}
+                                                      />
+                                                  </div>
+                                                  <button
+                                                      type="button"
+                                                      className="art-drawer-icon-btn"
+                                                      title="删除素材"
+                                                      onClick={() => {
+                                                          artMemStore.removeCategorizedAsset(editingAsset.id);
+                                                          setEditingCatAssetId(null);
+                                                      }}
+                                                  >
+                                                      <Trash2 size={13} />
+                                                  </button>
+                                              </div>
+
+                                              <div style={{ paddingBottom: 14, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5", marginBottom: 8 }}>描述</div>
+                                                  <input
+                                                      value={editingAsset.note || ""}
+                                                      onChange={(e) => artMemStore.updateCategorizedAsset(editingAsset.id, { note: e.target.value })}
+                                                      placeholder={`添加${catLabel}特征或外观说明...`}
+                                                      style={{
+                                                          width: "100%",
+                                                          height: 36,
+                                                          borderRadius: 9,
+                                                          border: "1px solid rgba(255,255,255,0.06)",
+                                                          background: "rgba(255,255,255,0.05)",
+                                                          color: "#f4f4f5",
+                                                          padding: "0 11px",
+                                                          fontSize: 12.5,
+                                                          outline: "none",
+                                                      }}
+                                                  />
+                                              </div>
+
+                                              <div style={{ padding: "14px 0", flex: 1 }}>
+                                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>参考照片</span>
+                                                      <button
+                                                          type="button"
+                                                          onClick={() => catAssetImgInputRef.current?.click()}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                      >
+                                                          <Plus size={13} />
+                                                          <span>添加</span>
+                                                      </button>
+                                                  </div>
+                                                  {imgs.length > 0 ? (
+                                                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginTop: 10 }}>
+                                                          {imgs.map((imgUrl, idx) => (
+                                                              <div key={idx} style={{ position: "relative", aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)" }}>
+                                                                  <img src={imgUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                                                                  <button
+                                                                      type="button"
+                                                                      onClick={() => {
+                                                                          const nextImgs = imgs.filter((_, i) => i !== idx);
+                                                                          artMemStore.updateCategorizedAsset(editingAsset.id, { images: nextImgs, url: nextImgs[0] || "" });
+                                                                      }}
+                                                                      style={{
+                                                                          position: "absolute",
+                                                                          top: 3,
+                                                                          right: 3,
+                                                                          width: 16,
+                                                                          height: 16,
+                                                                          borderRadius: 999,
+                                                                          border: 0,
+                                                                          background: "rgba(0,0,0,0.7)",
+                                                                          color: "#fff",
+                                                                          display: "grid",
+                                                                          placeItems: "center",
+                                                                          cursor: "pointer",
+                                                                      }}
+                                                                  >
+                                                                      <X size={10} />
+                                                                  </button>
+                                                              </div>
+                                                          ))}
+                                                      </div>
+                                                  ) : (
+                                                      <p style={{ fontSize: 12, color: "rgba(255,255,255,0.42)", marginTop: 12 }}>点击右上角「+ 添加」上传多角度参考图，保持生成一致性。</p>
+                                                  )}
+                                              </div>
+
+                                              <div style={{ paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: "auto" }}>
+                                                  <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                          const summary = `请严格保持${catLabel}「${editingAsset.name || "未命名"}」外观特征一致${editingAsset.note ? `（${editingAsset.note}）` : ""}：`;
+                                                          props.onInjectAssetContext?.(
+                                                              summary,
+                                                              imgs.slice(0, 4).map((url, i) => ({ url, name: `${editingAsset.name || catLabel}-${i + 1}` })),
+                                                          );
+                                                      }}
+                                                      style={{ width: "100%", height: 36, borderRadius: 10, border: 0, background: "#ffffff", color: "#111113", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                                                  >
+                                                      添加到对话
+                                                  </button>
+                                              </div>
+                                          </div>
+                                      );
+                                  }
+
+                                  const items = artMemStore.categorizedAssets.filter((a) => a.category === assetSubTab);
+                                  return (
+                                      <div className="art-drawer-stack">
+                                          <button
+                                              type="button"
+                                              className="lovart-dashed-create-btn"
+                                              onClick={() => {
+                                                  const created = artMemStore.addCategorizedAsset({
+                                                      category: assetSubTab,
+                                                      name: "未命名",
+                                                      url: "",
+                                                      images: [],
+                                                      note: "",
+                                                  });
+                                                  setEditingCatAssetId(created.id);
+                                              }}
+                                          >
+                                              <Plus size={14} />
+                                              <span>创建{catLabel}</span>
+                                          </button>
+
+                                          {items.length > 0 ? (
+                                              <div className="art-asset-grid">
+                                                  {items.map((item) => (
+                                                      <div key={item.id} className="art-asset-tile" onClick={() => setEditingCatAssetId(item.id)} style={{ cursor: "pointer", textAlign: "left" }}>
+                                                          <div className="art-asset-thumb">{item.url ? <img src={item.url} alt={item.name} /> : <ImageIcon size={20} style={{ opacity: 0.45 }} />}</div>
+                                                          <span>{item.name || "未命名"}</span>
+                                                      </div>
+                                                  ))}
+                                              </div>
+                                          ) : null}
+
+                                          {assetSubTab === "custom" ? (
+                                              <>
+                                                  <div className="art-search-box" style={{ marginTop: 4 }}>
+                                                      <Search size={14} />
+                                                      <input value={props.assetSearch} onChange={(e) => props.onAssetSearchChange(e.target.value)} placeholder="搜索影策云端资产库..." />
+                                                  </div>
+                                                  <button type="button" className="art-pill-btn" onClick={props.onOpenAssetPicker}>
+                                                      <FolderOpen size={14} />
+                                                      打开完整资产库
+                                                  </button>
+                                                  {props.assets.length ? (
+                                                      <div className="art-asset-grid">
+                                                          {props.assets.slice(0, 12).map((asset) => {
+                                                              const assetStorageKey = asset.data.storageKey || extractDrawerStorageKey(asset.coverUrl || asset.data.dataUrl);
+                                                              const assetFallbackSrc = resolveResourceUrl(asset.data.storageKey, asset.coverUrl || asset.data.dataUrl || "");
+                                                              return (
+                                                                  <button key={asset.id} type="button" className="art-asset-tile" title={asset.title} onClick={() => props.onInsertAsset(asset)}>
+                                                                      <div className="art-asset-thumb">
+                                                                          <CachedResourceImage
+                                                                              storageKey={assetStorageKey}
+                                                                              src={assetFallbackSrc}
+                                                                              variant="thumbnail"
+                                                                              alt={asset.title}
+                                                                              fallback={
+                                                                                  <div className="art-ref-doc-icon">
+                                                                                      <ImageIcon size={20} />
+                                                                                  </div>
+                                                                              }
+                                                                          />
+                                                                      </div>
+                                                                      <span>{asset.title}</span>
+                                                                  </button>
+                                                              );
+                                                          })}
+                                                      </div>
+                                                  ) : null}
+                                              </>
+                                          ) : null}
+                                      </div>
+                                  );
+                              })()}
+                    </div>
+                ) : null}
+
+                {/* 3. Pinterest (`14_top_3_pinterest.png`) */}
+                {tab === "pinterest" ? (
+                    <div className="art-drawer-stack">
+                        <div className="lovart-drawer-text-tabs">
+                            <button type="button" className={pinterestSubTab === "pins" ? "is-active" : ""} onClick={() => setPinterestSubTab("pins")}>
+                                Pins
+                            </button>
+                            <button type="button" className={pinterestSubTab === "boards" ? "is-active" : ""} onClick={() => setPinterestSubTab("boards")}>
+                                Boards
+                            </button>
+                        </div>
+
+                        {pinterestToolsOpen || pinterestSubTab === "boards" ? (
+                            <div className="art-drawer-stack" style={{ paddingBottom: 6, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                <div className="art-field">
+                                    <span>连接 Pinterest 账号 / 画板</span>
+                                    <input
+                                        value={pinterestInput}
+                                        onChange={(event) => setPinterestInput(event.target.value)}
+                                        placeholder="用户名、pinterest.com/... 或 pin.it/..."
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter") void connectPinterest();
+                                        }}
+                                    />
+                                </div>
+                                <div className="art-row-btns">
+                                    <button type="button" className="art-mini-btn art-select-grow" disabled={!pinterestInput.trim() || pinterestLoading} onClick={() => void connectPinterest()}>
+                                        <Link2 size={13} />
+                                        {pinterestLoading ? "正在连接…" : "连接并拉取"}
+                                    </button>
+                                </div>
+                                {pinterestConnections.length ? (
+                                    <div className="art-tag-wrap" aria-label="已连接的 Pinterest 画板">
+                                        {pinterestConnections.map((connection) => (
+                                            <button key={connection.input} type="button" className="art-tiny-btn" title={`刷新 ${connection.title}`} disabled={pinterestLoading} onClick={() => void connectPinterest(connection.input)}>
+                                                {connection.title} · {connection.count}
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : null}
+                                <form
+                                    className="art-search-box"
+                                    onSubmit={(event) => {
+                                        event.preventDefault();
+                                        void searchPinterest();
+                                    }}
+                                >
+                                    <Search size={14} />
+                                    <input ref={pinterestSearchRef} value={inspoQuery} onChange={(event) => setInspoQuery(event.target.value)} placeholder="搜索 Pinterest 灵感…" />
+                                    <button type="submit" aria-label="搜索 Pinterest" disabled={!inspoQuery.trim() || pinterestLoading}>
+                                        <Search size={14} />
+                                    </button>
+                                </form>
+                                <div className="art-tag-wrap" aria-label="热门设计灵感">
+                                    {["极简海报", "包装设计", "时尚人像", "建筑空间", "UI 界面", "字体排版", "3D 材质"].map((query) => (
+                                        <button
+                                            key={query}
+                                            type="button"
+                                            className="art-tiny-btn"
+                                            onClick={() => {
+                                                setInspoQuery(query);
+                                                void searchPinterest(query);
+                                            }}
+                                        >
+                                            {query}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        <p className="art-muted-copy" style={{ margin: "-2px 0 4px", fontSize: 11.5 }}>
+                            来自你的 Pinterest 收藏 · 版权归原作者所有
+                        </p>
+
+                        {pinterestError && pinterestToolsOpen ? (
                             <p className="art-err-text" role="alert">
                                 {pinterestError}
                             </p>
                         ) : null}
-                        {pinterestLoading && !pinterestPins.length ? (
-                            <p className="art-muted-copy" role="status">
-                                正在获取 Pinterest 灵感…
-                            </p>
-                        ) : null}
-                        <div className="art-inspo-list art-pinterest-grid">
-                            {pinterestPins.map((pin, index) => (
-                                <article key={pin.id} className="art-inspo-card art-pinterest-pin-card">
-                                    <div className="art-pinterest-thumb">
+
+                        {pinterestPins.length > 0 ? (
+                            <div className="lovart-masonry-2col">
+                                {pinterestPins.map((pin, index) => (
+                                    <article key={pin.id} className="lovart-masonry-pin" onClick={() => props.onClipImage(pin.proxyImageUrl || pin.proxyThumbUrl, pin.title || "Pinterest 灵感", true, pin.width, pin.height)}>
                                         <img
                                             src={pin.proxyThumbUrl || pin.proxyImageUrl}
                                             alt={pin.title || "Pinterest 灵感"}
                                             loading={index < 8 ? "eager" : "lazy"}
                                             decoding="async"
                                             onError={(event) => {
-                                                const image = event.currentTarget;
-                                                if (pin.proxyImageUrl && image.getAttribute("src") !== pin.proxyImageUrl) {
-                                                    image.src = pin.proxyImageUrl;
-                                                } else {
-                                                    const card = image.closest<HTMLElement>(".art-pinterest-pin-card");
-                                                    if (card) card.style.display = "none";
-                                                }
+                                                const card = event.currentTarget.closest<HTMLElement>(".lovart-masonry-pin");
+                                                if (card) card.style.display = "none";
                                             }}
                                         />
-                                    </div>
-                                    <div className="art-inspo-body">
-                                        <div className="art-row-between">
-                                            <strong title={pin.title || pin.description}>{pin.title || pin.description || "Pinterest 灵感"}</strong>
-                                        </div>
-                                        <div className="art-row-btns">
-                                            <button type="button" className="art-tiny-btn" onClick={() => props.onClipImage(pin.proxyThumbUrl || pin.proxyImageUrl, pin.title || "Pinterest 灵感", false, pin.width, pin.height)}>
-                                                参考
+                                        <div className="lovart-masonry-pin-hover">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    props.onClipImage(pin.proxyThumbUrl || pin.proxyImageUrl, pin.title || "Pinterest 灵感", false, pin.width, pin.height);
+                                                }}
+                                            >
+                                                引用
                                             </button>
-                                            <button type="button" className="art-tiny-btn" onClick={() => props.onClipImage(pin.proxyImageUrl || pin.proxyThumbUrl, pin.title || "Pinterest 灵感", true, pin.width, pin.height)}>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    props.onClipImage(pin.proxyImageUrl || pin.proxyThumbUrl, pin.title || "Pinterest 灵感", true, pin.width, pin.height);
+                                                }}
+                                            >
                                                 入画布
                                             </button>
                                         </div>
-                                    </div>
-                                </article>
-                            ))}
-                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="lovart-masonry-2col">
+                                {LOVART_SHOWCASE_ITEMS.slice(0, 12).map((item) => (
+                                    <article key={item.id} className="lovart-masonry-pin" onClick={() => props.onClipImage(item.coverUrl, item.title, true)}>
+                                        <img src={item.coverUrl} alt={item.title} loading="lazy" decoding="async" />
+                                        <div className="lovart-masonry-pin-hover">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    props.onClipImage(item.coverUrl, item.title, false);
+                                                }}
+                                            >
+                                                引用
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    props.onClipImage(item.coverUrl, item.title, true);
+                                                }}
+                                            >
+                                                入画布
+                                            </button>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        )}
+
                         {pinterestBookmark ? (
                             <button type="button" className="art-pill-btn" disabled={pinterestLoading} onClick={() => void searchPinterest(inspoQuery, pinterestBookmark)}>
                                 {pinterestLoading ? "正在加载…" : "加载更多"}
@@ -701,92 +1434,271 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                     </div>
                 ) : null}
 
-                {/* 4. 网页剪藏 / Clipper */}
+                {/* 4. 网页图片抓取插件 / 小影剪藏 (`media_1795684470630_1237f9c2.png`) */}
                 {tab === "clipper" ? (
-                    <div className="art-drawer-stack">
-                        <p className="art-muted-copy">抓取公开网页标题、摘要、封面与页面图片，再选入参考或画布。</p>
-                        <div className="art-field">
-                            <span>网页或图片链接</span>
-                            <input
-                                value={clipUrlInput}
-                                onChange={(e) => setClipUrlInput(e.target.value)}
-                                placeholder="https://..."
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && clipUrlInput.trim()) {
-                                        e.preventDefault();
-                                        void fetchClip();
-                                    }
-                                }}
-                            />
+                    <div
+                        className="art-drawer-stack"
+                        onPaste={(e) => {
+                            const text = e.clipboardData.getData("text/plain").trim();
+                            if (/^https?:\/\//i.test(text) && document.activeElement?.tagName !== "INPUT") {
+                                setClipUrlInput(text);
+                                void fetchClip(text);
+                            }
+                        }}
+                    >
+                        {/* Always-visible Web Image Scraper Bar -> Extract Webpage HTML OR Direct Image URLs into Reference Assets */}
+                        <div className="art-drawer-stack" style={{ padding: 10, borderRadius: 12, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                <strong style={{ fontSize: 12.5, color: "#f4f4f5" }}>抓取网页图片工具</strong>
+                                <button type="button" className="art-tiny-btn" onClick={props.onClipClipboard} title="读取剪贴板图片或网址">
+                                    <ClipboardPaste size={11} /> 剪贴板
+                                </button>
+                            </div>
+                            <div style={{ display: "flex", gap: 6 }}>
+                                <input
+                                    value={clipUrlInput}
+                                    onChange={(e) => setClipUrlInput(e.target.value)}
+                                    placeholder="粘贴网页链接或图片直链抓取..."
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" && clipUrlInput.trim()) {
+                                            e.preventDefault();
+                                            void fetchClip();
+                                        }
+                                    }}
+                                    style={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        height: 32,
+                                        borderRadius: 8,
+                                        border: "1px solid rgba(255,255,255,0.12)",
+                                        background: "#131316",
+                                        color: "#fff",
+                                        padding: "0 10px",
+                                        fontSize: 12,
+                                        outline: "none",
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    disabled={!clipUrlInput.trim() || clipLoading}
+                                    onClick={() => void fetchClip()}
+                                    style={{
+                                        height: 32,
+                                        padding: "0 12px",
+                                        borderRadius: 8,
+                                        border: 0,
+                                        background: "#ffffff",
+                                        color: "#111113",
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        cursor: "pointer",
+                                        opacity: !clipUrlInput.trim() || clipLoading ? 0.5 : 1,
+                                        flexShrink: 0,
+                                    }}
+                                >
+                                    {clipLoading ? "抓取中…" : "抓取"}
+                                </button>
+                            </div>
+                            <span style={{ fontSize: 11, color: "rgba(255,255,255,0.46)", lineHeight: 1.4 }}>支持任意网页 URL 批量提图、单张图片直链或 ⌘V 直接贴图</span>
+                            {clipError ? (
+                                <p className="art-err-text" role="alert">
+                                    {clipError}
+                                </p>
+                            ) : null}
                         </div>
-                        <button type="button" className="art-pill-btn" disabled={!clipUrlInput.trim() || clipLoading} onClick={() => void fetchClip()}>
-                            <Scissors size={14} />
-                            {clipLoading ? "正在抓取…" : "抓取剪藏"}
-                        </button>
-                        {clipError ? (
-                            <p className="art-err-text" role="alert">
-                                {clipError}
-                            </p>
-                        ) : null}
+
                         {clippedPage ? (
                             <article className="art-clip-result">
-                                {clippedPage.proxyCoverUrl ? <img src={clippedPage.proxyCoverUrl} alt="网页封面" loading="lazy" /> : null}
                                 <div className="art-inspo-body">
-                                    <strong>{clippedPage.title || clippedPage.siteName || clippedPage.url}</strong>
-                                    <p>{clippedPage.description}</p>
-                                    <small>
-                                        {clippedPage.siteName} · {clippedPage.url}
-                                    </small>
-                                    <div className="art-row-btns">
-                                        <button type="button" className="art-tiny-btn" onClick={() => props.onClipUrl(clippedPage.url, clippedPage.title || clippedPage.siteName)}>
-                                            加入网页参考
-                                        </button>
-                                        {clippedPage.favicon ? <img className="art-clip-favicon" src={clippedPage.favicon} alt="" /> : null}
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                                        <strong style={{ fontSize: 12.5 }}>{clippedPage.title || clippedPage.siteName || clippedPage.url}</strong>
+                                        <span style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", flexShrink: 0 }}>共 {clippedPage.images.length} 张</span>
                                     </div>
+                                    {clippedPage.images.length > 0 ? (
+                                        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                                            <button
+                                                type="button"
+                                                className="art-tiny-btn is-active"
+                                                style={{ flex: 1, justifyContent: "center" }}
+                                                onClick={() => {
+                                                    const targets = selectedClipUrls.length ? clippedPage.images.filter((img) => selectedClipUrls.includes(img.proxyUrl || img.url)) : clippedPage.images.slice(0, 12);
+                                                    targets.forEach((img, idx) => {
+                                                        const u = img.proxyUrl || img.url;
+                                                        if (!u) return;
+                                                        artMemStore.addClippedImage({ url: u, title: img.alt || `${clippedPage.title || "网页图片"} ${idx + 1}`, sourceUrl: clippedPage.url });
+                                                        props.onClipImage(u, img.alt || clippedPage.title || `网页图片 ${idx + 1}`, false);
+                                                    });
+                                                    setSelectedClipUrls([]);
+                                                }}
+                                            >
+                                                传入参考素材（{selectedClipUrls.length || Math.min(12, clippedPage.images.length)} 张）
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="art-tiny-btn"
+                                                onClick={() => {
+                                                    if (selectedClipUrls.length === clippedPage.images.length) setSelectedClipUrls([]);
+                                                    else setSelectedClipUrls(clippedPage.images.map((i) => i.proxyUrl || i.url).filter(Boolean));
+                                                }}
+                                            >
+                                                {selectedClipUrls.length === clippedPage.images.length ? "取消全选" : "全选"}
+                                            </button>
+                                        </div>
+                                    ) : null}
                                 </div>
                                 {clippedPage.images.length ? (
                                     <div className="art-clip-image-grid">
-                                        {clippedPage.images.map((image, index) => (
-                                            <article key={`${image.url}-${index}`} className="art-clip-thumb-card">
-                                                <img src={image.proxyUrl} alt={image.alt || `网页图片 ${index + 1}`} loading="lazy" />
-                                                <span title={image.alt || `图片 ${index + 1}`}>{image.alt || `图片 ${index + 1}`}</span>
-                                                <div className="art-row-btns">
-                                                    <button type="button" className="art-tiny-btn" onClick={() => props.onClipImage(image.proxyUrl, image.alt || clippedPage.title, false)}>
-                                                        参考
-                                                    </button>
-                                                    <button type="button" className="art-tiny-btn" onClick={() => props.onClipImage(image.proxyUrl, image.alt || clippedPage.title, true)}>
-                                                        入画布
-                                                    </button>
-                                                </div>
-                                            </article>
-                                        ))}
+                                        {clippedPage.images.map((image, index) => {
+                                            const imgUrl = image.proxyUrl || image.url;
+                                            const checked = selectedClipUrls.includes(imgUrl);
+                                            return (
+                                                <article key={`${image.url}-${index}`} className="art-clip-thumb-card lovart-masonry-pin" style={{ borderColor: checked ? "#ffffff" : undefined, position: "relative" }}>
+                                                    <div style={{ position: "relative", cursor: "pointer" }} onClick={() => setSelectedClipUrls((prev) => (prev.includes(imgUrl) ? prev.filter((u) => u !== imgUrl) : [...prev, imgUrl]))}>
+                                                        <img src={imgUrl} alt={image.alt || `网页图片 ${index + 1}`} loading="lazy" />
+                                                        <div className="lovart-masonry-pin-hover" style={{ pointerEvents: "none" }}>
+                                                            <span style={{ padding: "3px 10px", borderRadius: 999, background: "rgba(17,17,20,0.88)", color: "#fff", fontSize: 11, fontWeight: 600 }}>{checked ? "已选中 ✓" : "点击框选"}</span>
+                                                        </div>
+                                                        <span
+                                                            style={{
+                                                                position: "absolute",
+                                                                top: 5,
+                                                                left: 5,
+                                                                width: 16,
+                                                                height: 16,
+                                                                borderRadius: 4,
+                                                                background: checked ? "#fff" : "rgba(0,0,0,0.55)",
+                                                                color: "#111",
+                                                                border: "1px solid rgba(255,255,255,0.45)",
+                                                                display: "grid",
+                                                                placeItems: "center",
+                                                            }}
+                                                        >
+                                                            {checked ? <Check size={11} /> : null}
+                                                        </span>
+                                                    </div>
+                                                    <div className="art-row-btns">
+                                                        <button
+                                                            type="button"
+                                                            className="art-tiny-btn"
+                                                            title="传入参考素材并加入当前对话"
+                                                            onClick={() => {
+                                                                artMemStore.addClippedImage({ url: imgUrl, title: image.alt || clippedPage.title || "网页图片", sourceUrl: clippedPage.url });
+                                                                props.onClipImage(imgUrl, image.alt || clippedPage.title || "网页图片", false);
+                                                            }}
+                                                        >
+                                                            传入参考
+                                                        </button>
+                                                        <button type="button" className="art-tiny-btn" onClick={() => props.onClipImage(imgUrl, image.alt || clippedPage.title || "网页图片", true)}>
+                                                            入画布
+                                                        </button>
+                                                    </div>
+                                                </article>
+                                            );
+                                        })}
                                     </div>
                                 ) : (
-                                    <p className="art-muted-copy">此页面未提取到可用图片。</p>
+                                    <p className="art-muted-copy">该页面未检测到可直接提取的图片元素。</p>
                                 )}
                             </article>
                         ) : null}
-                        {clipHistory.length ? (
-                            <section className="art-clip-history">
-                                <strong>最近剪藏</strong>
-                                {clipHistory.map((item) => (
+
+                        {/* 1:1 Lovart Clipper Plugin Promo Card (`media_1795684470630_1237f9c2.png`) */}
+                        {!clippedPage && artMemStore.clippedImages.length === 0 ? (
+                            <div
+                                style={{
+                                    borderRadius: 14,
+                                    background: "#1c1c20",
+                                    border: "1px solid rgba(255,255,255,0.07)",
+                                    padding: "14px 12px 16px",
+                                    textAlign: "center",
+                                }}
+                            >
+                                <div style={{ borderRadius: 10, overflow: "hidden", marginBottom: 14 }}>
+                                    <img src={CLIPPER_PROMO_URL} alt="随处收藏灵感" style={{ width: "100%", height: "auto", display: "block" }} />
+                                </div>
+                                <strong style={{ display: "block", fontSize: 14, color: "#ffffff", marginBottom: 6 }}>{clipperExtStatus.installed ? "采集插件已就绪 · 随处悬停收藏" : "随处收藏灵感"}</strong>
+                                <p style={{ fontSize: 12, color: "rgba(255,255,255,0.56)", lineHeight: 1.5, margin: "0 0 14px" }}>
+                                    {clipperExtStatus.installed ? "悬停网页图片点左下角「Save to 影策」按钮，或右键图片「存进影策画板」（不遮挡点击查看大图）" : "一键把网页图片收藏进创意画板，随时在参考素材与画布中使用"}
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setClipperPluginModalOpen(true)}
+                                    style={{
+                                        height: 32,
+                                        padding: "0 16px",
+                                        borderRadius: 999,
+                                        border: clipperExtStatus.installed ? "1px solid rgba(34,197,94,0.4)" : 0,
+                                        background: clipperExtStatus.installed ? "rgba(34,197,94,0.16)" : "#ffffff",
+                                        color: clipperExtStatus.installed ? "#86efac" : "#111113",
+                                        fontSize: 12.5,
+                                        fontWeight: 600,
+                                        cursor: "pointer",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 6,
+                                    }}
+                                >
+                                    {clipperExtStatus.installed ? (
+                                        <>
+                                            <Check size={13} />
+                                            <span>{clipperExtStatus.autoDetected ? `扩展运行中 (v${clipperExtStatus.version}) · 用法/更新` : "采集插件已就绪 · 用法/更新"}</span>
+                                        </>
+                                    ) : (
+                                        "安装网页采集插件"
+                                    )}
+                                </button>
+                            </div>
+                        ) : null}
+
+                        <ArtClipperInstallModal open={clipperPluginModalOpen} onClose={() => setClipperPluginModalOpen(false)} onPasteClipboard={props.onClipClipboard} />
+
+                        {artMemStore.clippedImages.length > 0 ? (
+                            <>
+                                <div className="lovart-clipper-subhead" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                    <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>已采集参考图片（{artMemStore.clippedImages.length}）</span>
                                     <button
-                                        key={item.url}
                                         type="button"
+                                        className="art-tiny-btn is-active"
                                         onClick={() => {
-                                            setClipUrlInput(item.url);
-                                            void fetchClip(item.url);
+                                            artMemStore.clippedImages.slice(0, 4).forEach((item) => {
+                                                props.onClipImage(item.url, item.title || "网页采集参考", false);
+                                            });
                                         }}
                                     >
-                                        {item.title || item.siteName || item.url}
+                                        全部传入参考
                                     </button>
-                                ))}
-                            </section>
+                                </div>
+                                <div className="lovart-masonry-2col">
+                                    {artMemStore.clippedImages.map((item) => (
+                                        <article key={item.id} className="lovart-masonry-pin" onClick={() => props.onClipImage(item.url, item.title, true)}>
+                                            <img src={item.url} alt={item.title} loading="lazy" decoding="async" />
+                                            <div className="lovart-masonry-pin-hover">
+                                                <button
+                                                    type="button"
+                                                    title="加入本轮参考素材"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        props.onClipImage(item.url, item.title, false);
+                                                    }}
+                                                >
+                                                    加参考
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    title="直接插入画布"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        props.onClipImage(item.url, item.title, true);
+                                                    }}
+                                                >
+                                                    入画布
+                                                </button>
+                                            </div>
+                                        </article>
+                                    ))}
+                                </div>
+                            </>
                         ) : null}
-                        <button type="button" className="art-pill-btn" onClick={props.onClipClipboard}>
-                            <ClipboardPaste size={14} />
-                            从剪贴板导入图片
-                        </button>
                     </div>
                 ) : null}
 
@@ -1579,7 +2491,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                         </button>
                         <button type="button" className="art-outline-block-btn" onClick={() => props.onExportAction("psd")}>
                             <Layers size={14} />
-                            生成分层图层包 (PSD/ZIP)
+                            导出可编辑 PSD 分层文件 (.psd)
                         </button>
                         <button type="button" className="art-outline-block-btn" onClick={props.onNavigateSuiteCraft}>
                             <FileText size={14} />在 Craft 办公套件中编辑

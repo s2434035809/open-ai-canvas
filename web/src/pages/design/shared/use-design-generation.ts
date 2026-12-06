@@ -27,7 +27,7 @@ export type DesignGenerationInput = Omit<BackendGenerationInput, "config" | "met
 
 export type DesignGenerationStatus = "idle" | "running" | "submitting" | "completed" | "error" | "cancelled";
 
-export type UseDesignGenerationOptions = { projectId?: string; toolId?: string; maxConcurrent?: number };
+export type UseDesignGenerationOptions = { projectId?: string; toolId?: string; maxConcurrent?: number; standalone?: boolean };
 
 type DesignTaskCancellation = {
     cancel: () => void;
@@ -88,15 +88,20 @@ type ActiveDesignGeneration = {
     submitOnly: boolean;
 };
 
-export function designGenerationMetadata(subModule: DesignSubModule, options: { metadata?: Record<string, unknown>; toolId?: string; projectId?: string } = {}) {
-    const { metadata, toolId, projectId } = options;
-    return {
+export function designGenerationMetadata(subModule: DesignSubModule, options: { metadata?: Record<string, unknown>; toolId?: string; projectId?: string; standalone?: boolean } = {}) {
+    const { metadata, toolId, projectId, standalone } = options;
+    const next: Record<string, unknown> = {
         ...metadata,
-        pluginId: DESIGN_STUDIO_PLUGIN_ID,
         subModule,
         ...(toolId ? { toolId } : {}),
         ...(projectId ? { projectId } : {}),
     };
+    if (standalone) {
+        delete next.pluginId;
+    } else {
+        next.pluginId = DESIGN_STUDIO_PLUGIN_ID;
+    }
+    return next;
 }
 
 const modelConfigKeys: Record<BackendGenerationMode, keyof Pick<AiConfig, "textModel" | "imageModel" | "videoModel" | "audioModel">> = {
@@ -237,9 +242,10 @@ export function useDesignGeneration(subModule: DesignSubModule, defaults: UseDes
                     requestConfig = designGenerationConfig(config, subModule, selectedModel, input.mode, configOverrides);
                 }
 
+                const resolvedProjectId = defaults.standalone ? undefined : projectId || defaults.projectId || input.projectId;
                 const request = {
                     ...taskInput,
-                    projectId: projectId || defaults.projectId || input.projectId,
+                    ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
                     config: requestConfig,
                     signal: controller.signal,
                     onTaskUpdate: (task: GenerationTask) => {
@@ -250,6 +256,7 @@ export function useDesignGeneration(subModule: DesignSubModule, defaults: UseDes
                         metadata,
                         toolId: toolId || defaults.toolId,
                         projectId: projectId || defaults.projectId,
+                        standalone: defaults.standalone,
                     }),
                 };
                 const result = submitOnly ? await submitBackendGenerationTask(request) : await runBackendGenerationTask(request);
@@ -282,7 +289,7 @@ export function useDesignGeneration(subModule: DesignSubModule, defaults: UseDes
                 }
             }
         },
-        [config, defaults.projectId, defaults.toolId, maxConcurrent, models, subModule, verifyAdmission],
+        [config, defaults.projectId, defaults.standalone, defaults.toolId, maxConcurrent, models, subModule, verifyAdmission],
     );
 
     const run = useCallback((input: DesignGenerationInput) => execute(input, false) as Promise<BackendGenerationResult>, [execute]);

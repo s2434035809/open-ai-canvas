@@ -4,7 +4,7 @@ import type { GenerationTask } from "@/services/api/task-center";
 import { resolveResourceUrl } from "@/services/api/resources";
 import { ApiError, retryApiRead as retryCreationHistoryRead } from "@/services/api/request";
 export { retryApiRead as retryCreationHistoryRead } from "@/services/api/request";
-import type { CreationAgentPlanItem, CreationAgentQuestion, CreationCommercePlan, CreationConversation, CreationMessage } from "./creation-types";
+import type { CreationAgentPlanItem, CreationAgentQuestion, CreationAgentQuestionFieldType, CreationAgentToolStep, CreationCommercePlan, CreationConversation, CreationMessage } from "./creation-types";
 import { creationImageDownloadBaseName } from "./creation-media-download";
 
 type SessionPage = { session: AgentSession; runs: AgentRun[]; nextRunCursor?: string };
@@ -23,6 +23,7 @@ export const creationAgentRecoveryClient: CreationAgentRecoveryClient = {
 };
 
 const terminal = new Set(["completed", "failed", "cancelled", "rejected"]);
+const QUESTION_FIELD_TYPES = new Set<CreationAgentQuestionFieldType>(["single_select", "multi_select", "segmented", "text", "textarea", "model_picker"]);
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const questionOptions = (value: unknown): CreationAgentQuestion["options"] =>
     Array.isArray(value)
@@ -30,29 +31,62 @@ const questionOptions = (value: unknown): CreationAgentQuestion["options"] =>
               if (!item || typeof item !== "object") return [];
               const option = item as Record<string, unknown>;
               const label = text(option.label).trim();
-              return label ? [{ label, ...(text(option.detail).trim() ? { detail: text(option.detail).trim() } : {}) }] : [];
+              if (!label) return [];
+              const id = text(option.id).trim();
+              const detail = text(option.detail).trim();
+              return [
+                  {
+                      ...(id ? { id } : {}),
+                      label,
+                      ...(detail ? { detail } : {}),
+                      ...(option.recommended === true ? { recommended: true } : {}),
+                  },
+              ];
           })
         : [];
 
-function creationAgentQuestion(payload: Record<string, unknown>): CreationAgentQuestion | undefined {
+function creationAgentQuestion(payload: Record<string, unknown>, fallbackQuestionId?: string): CreationAgentQuestion | undefined {
     const question = text(payload.question).trim();
     if (!question) return undefined;
     const fields = Array.isArray(payload.fields)
-        ? payload.fields.flatMap((item) => {
+        ? payload.fields.flatMap((item, index) => {
               if (!item || typeof item !== "object") return [];
               const field = item as Record<string, unknown>;
               const title = text(field.title || field.label).trim();
-              return title ? [{ title, required: field.required === true, options: questionOptions(field.options), placeholder: text(field.placeholder).trim() }] : [];
+              if (!title) return [];
+              const options = questionOptions(field.options);
+              const rawType = text(field.type).trim() as CreationAgentQuestionFieldType;
+              const fieldType: CreationAgentQuestionFieldType = QUESTION_FIELD_TYPES.has(rawType) ? rawType : options.length ? "single_select" : "text";
+              const id = text(field.id).trim() || `field_${index + 1}`;
+              const defaultValue = Array.isArray(field.defaultValue) ? field.defaultValue.map((entry) => String(entry ?? "")).filter(Boolean) : typeof field.defaultValue === "string" ? field.defaultValue : undefined;
+              const section = text(field.section).trim();
+              return [
+                  {
+                      id,
+                      title,
+                      type: fieldType,
+                      required: field.required === true,
+                      options,
+                      ...(defaultValue !== undefined ? { defaultValue } : {}),
+                      ...(field.allowCustom === true ? { allowCustom: true } : {}),
+                      placeholder: text(field.placeholder).trim(),
+                      ...(section ? { section } : {}),
+                  },
+              ];
           })
         : [];
+    const isForm = payload.kind === "form" || fields.length > 0;
+    const questionId = text(payload.questionId).trim() || fallbackQuestionId;
     return {
+        ...(questionId ? { questionId } : {}),
         question,
-        kind: payload.kind === "form" || fields.length ? "form" : "choice",
+        kind: isForm ? "form" : "choice",
         options: questionOptions(payload.options),
         ...(fields.length ? { fields } : {}),
         allowFreeform: payload.allowFreeform !== false,
         ...(typeof payload.round === "number" ? { round: payload.round } : {}),
         ...(typeof payload.maxRounds === "number" ? { maxRounds: payload.maxRounds } : {}),
+        ...(isForm && payload.recordDecision === true ? { recordDecision: true } : {}),
     };
 }
 
@@ -111,6 +145,8 @@ export function projectCreationAgentConversation(session: AgentSession, unsorted
         };
         let agentQuestion: CreationAgentQuestion | undefined;
         let agentActivity: string | undefined;
+        let reasoningText = "";
+        const toolSteps = new Map<string, CreationAgentToolStep>();
         const events = [...(run.events || [])].filter((event) => event.runId === run.id && event.seq > 0).sort((a, b) => a.seq - b.seq);
         const seen = new Set<number>();
         for (const event of events) {
@@ -124,6 +160,9 @@ export function projectCreationAgentConversation(session: AgentSession, unsorted
                 const content = text(payload.text || payload.summary || payload.message);
                 setPart(id, event.type === "assistant_delta" ? `${parts.get(id)?.content || ""}${content}` : content, event.type === "assistant_message", event.createdAt);
                 agentActivity = undefined;
+            } else if (event.type === "reasoning_delta" || event.type === "reasoning_message" || event.type === "reasoning_snapshot") {
+                const chunk = text(payload.text || payload.summary || payload.message);
+                if (chunk) reasoningText = event.type === "reasoning_delta" ? `${reasoningText}${chunk}` : chunk;
             } else if (["user_interjection", "user_interjection_delivered", "user_interjection_dropped"].includes(event.type)) {
                 const id = text(payload.messageId);
                 if (!id) continue;
@@ -183,12 +222,48 @@ export function projectCreationAgentConversation(session: AgentSession, unsorted
             } else if (event.type === "approval_decided") {
                 if (agentApproval?.approvalId === payload.approvalId) agentApproval = undefined;
             } else if (event.type === "user_question") {
-                agentQuestion = creationAgentQuestion(payload);
+                agentQuestion = creationAgentQuestion(payload, `question-${run.id}:${event.seq}`);
+            } else if (event.type === "tool_started") {
+                const toolName = text(payload.toolName) || "tool";
+                const stepKey = text(payload.callId) || `seq-${event.seq}`;
+                const labels: Record<string, string> = { creation_media_read: "正在读取创作素材", skill_read_file: "正在读取创作技能", model_list: "正在查询可用模型" };
+                const summary = text(payload.summary || payload.title) || labels[toolName] || `执行 ${toolName}`;
+                agentActivity = summary;
+                toolSteps.set(stepKey, {
+                    id: `${run.id}:tool:${stepKey}`,
+                    toolName,
+                    title: toolName,
+                    text: summary,
+                    status: "running",
+                    detail: { ...payload, toolName, status: "running", runId: run.id },
+                });
             } else if (event.type === "tool_completed") {
+                const toolName = text(payload.toolName);
+                const stepKey = text(payload.callId) || `seq-${event.seq}`;
                 const labels: Record<string, string> = { creation_media_read: "已查询创作素材", skill_read_file: "已读取创作技能", model_list: "已查询可用模型" };
-                agentActivity = labels[text(payload.toolName)];
+                agentActivity = labels[toolName];
+                const summary = text(payload.summary || payload.message) || labels[toolName] || (toolName ? `已完成 ${toolName}` : "工具执行完成");
+                toolSteps.set(stepKey, {
+                    id: `${run.id}:tool:${stepKey}`,
+                    toolName: toolName || "tool",
+                    title: toolName || "工具执行",
+                    text: summary,
+                    status: "completed",
+                    detail: { ...payload, toolName, status: "completed", runId: run.id },
+                });
             } else if (event.type === "tool_failed") {
+                const toolName = text(payload.toolName) || "tool";
+                const stepKey = text(payload.callId) || `seq-${event.seq}`;
+                const errText = text(payload.error || payload.message || payload.summary) || `${toolName} 执行未通过`;
                 agentActivity = undefined;
+                toolSteps.set(stepKey, {
+                    id: `${run.id}:tool:${stepKey}`,
+                    toolName,
+                    title: toolName,
+                    text: errText,
+                    status: "failed",
+                    detail: { ...payload, toolName, status: "failed", runId: run.id },
+                });
             }
             agentContextUsage = reduceAgentContextUsage(agentContextUsage, event);
         }
@@ -221,6 +296,7 @@ export function projectCreationAgentConversation(session: AgentSession, unsorted
                 role: "assistant",
                 mode: "agent",
                 content,
+                ...(reasoningText.trim() ? { reasoning: reasoningText.trim() } : {}),
                 createdAt: run.createdAt,
                 model: run.model,
                 agentRunId: run.id,
@@ -229,6 +305,7 @@ export function projectCreationAgentConversation(session: AgentSession, unsorted
                 agentQuestion,
                 agentTextStreaming,
                 agentActivity,
+                ...(toolSteps.size ? { agentToolSteps: [...toolSteps.values()] } : {}),
                 ...(imageBatches.size ? { batchTotal: [...imageBatches.values()].reduce((total, count) => total + count, 0) } : {}),
                 status: run.status === "failed" ? "error" : run.status === "cancelled" || run.status === "rejected" ? "cancelled" : terminal.has(run.status) ? "done" : "streaming",
                 ...(run.failureMessage ? { error: run.failureMessage } : {}),

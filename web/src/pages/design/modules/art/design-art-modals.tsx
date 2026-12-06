@@ -3,7 +3,9 @@ import { Box, Check, Copy, ExternalLink, FileCode2, Globe, HelpCircle, Layers, M
 
 import type { DesignPage } from "@/lib/design/contracts";
 import type { DesignDocumentSummary } from "@/services/api/design";
+import { resolveResourceUrl } from "@/services/api/resources";
 import type { AddedSkillReference } from "@/services/api/skills";
+import { BUILTIN_MOCKUP_PRESETS, loadArtImageElement, renderBuiltInMockupCarrierDataUrl, renderRealMockupComposite } from "./art-image-tools-engine";
 import type { ArtComment } from "./design-art-persistence";
 import { clipWebpage, type ClippedWebpageResult } from "@/services/api/design-integrations";
 import { ARTBOARD_QUICK_PRESETS, type ArtCustomFont, type ArtModalKind, type ArtObjectVersion, type ArtWebLayoutConfig } from "./design-art-types";
@@ -58,6 +60,7 @@ export type ArtModalsProps = {
     onToggleSkill: (skillId: string) => void;
     toolbarVisibility: Record<string, boolean>;
     onToggleToolbarItem: (key: string) => void;
+    onRunAiMockup?: (baseDataUrl: string, designDataUrl: string, surfaceWarp?: "flat" | "cylinder" | "fabric") => Promise<void> | void;
 };
 
 export function DesignArtModals(props: ArtModalsProps) {
@@ -89,11 +92,13 @@ export function DesignArtModals(props: ArtModalsProps) {
                 <MockupModal
                     onClose={onClose}
                     pages={props.allPages}
+                    activePage={props.activePage}
                     activeTitle={props.activeTitle}
                     onCreate={(dataUrl, w, h) => {
                         props.onInsertImageDataUrl(dataUrl, w, h, "样机合成");
                         onClose();
                     }}
+                    onRunAiMockup={props.onRunAiMockup}
                 />
             )}
             {modal === "web-layout" && (
@@ -452,99 +457,186 @@ function ObjectVersionsModal({
     );
 }
 
-function MockupModal({ onClose, pages, activeTitle, onCreate }: { onClose: () => void; pages: DesignPage[]; activeTitle: string; onCreate: (dataUrl: string, width: number, height: number) => void }) {
-    const [baseIdx, setBaseIdx] = useState(0);
-    const [designIdx, setDesignIdx] = useState(0);
-    const [maskMode, setMaskMode] = useState("none");
+function MockupModal({
+    onClose,
+    pages,
+    activePage,
+    activeTitle,
+    onCreate,
+    onRunAiMockup,
+}: {
+    onClose: () => void;
+    pages: DesignPage[];
+    activePage: DesignPage | null;
+    activeTitle: string;
+    onCreate: (dataUrl: string, width: number, height: number) => void;
+    onRunAiMockup?: (baseDataUrl: string, designDataUrl: string, surfaceWarp?: "flat" | "cylinder" | "fabric") => Promise<void> | void;
+}) {
+    const canvasImages = (activePage?.elements || []).filter((e): e is Extract<DesignPage["elements"][number], { kind: "image" }> => e.kind === "image");
+    const [baseSourceKey, setBaseSourceKey] = useState<string>(canvasImages.length >= 2 ? `el:${canvasImages[0]!.id}` : "preset:preset-tote");
+    const [designSourceKey, setDesignSourceKey] = useState<string>(canvasImages[1]?.id ? `el:${canvasImages[1]!.id}` : canvasImages[0]?.id ? `el:${canvasImages[0]!.id}` : "upload");
+    const [blendMode, setBlendMode] = useState<"multiply" | "normal" | "overlay" | "soft-light">("multiply");
+    const [opacity, setOpacity] = useState(0.92);
+    const [borderRadiusPct, setBorderRadiusPct] = useState(2);
+    const [surfaceWarp, setSurfaceWarp] = useState<"flat" | "cylinder" | "fabric">("fabric");
     const [customBaseUrl, setCustomBaseUrl] = useState("");
-    const [planeRect, setPlaneRect] = useState({ x: 0.24, y: 0.22, w: 0.52, h: 0.56 });
-    const [previewReady, setPreviewReady] = useState(false);
-    const fileRef = useRef<HTMLInputElement>(null);
+    const [customDesignUrl, setCustomDesignUrl] = useState("");
+    const [planeRect, setPlaneRect] = useState({ x: 0.32, y: 0.37, w: 0.36, h: 0.34 });
+    const [busyAi, setBusyAi] = useState(false);
+    const [modalError, setModalError] = useState("");
+    const previewWrapRef = useRef<HTMLDivElement>(null);
+    const dragPlaneRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+    const baseFileRef = useRef<HTMLInputElement>(null);
+    const designFileRef = useRef<HTMLInputElement>(null);
 
-    const buildMockupDataUrl = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 1024;
-        canvas.height = 1024;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return "";
-        const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
-        grad.addColorStop(0, "#1c1d22");
-        grad.addColorStop(1, "#0f1014");
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 1024, 1024);
-        const rx = Math.round(planeRect.x * 1024);
-        const ry = Math.round(planeRect.y * 1024);
-        const rw = Math.round(planeRect.w * 1024);
-        const rh = Math.round(planeRect.h * 1024);
-        ctx.save();
-        ctx.shadowColor = "rgba(0,0,0,0.45)";
-        ctx.shadowBlur = 42;
-        ctx.shadowOffsetY = 20;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.restore();
-        ctx.fillStyle = "#111827";
-        ctx.font = "600 34px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(pages[designIdx]?.name || activeTitle, rx + rw / 2, ry + rh / 2);
-        return canvas.toDataURL("image/png");
+    // Sync automatically if an uploaded image arrives from homepage handoff after modal mounts
+    useEffect(() => {
+        if (canvasImages.length > 0 && designSourceKey === "upload" && !customDesignUrl) {
+            setDesignSourceKey(`el:${canvasImages[0]!.id}`);
+        }
+    }, [canvasImages, customDesignUrl, designSourceKey]);
+
+    const applyCarrierSelection = (key: string) => {
+        setBaseSourceKey(key);
+        const preset = BUILTIN_MOCKUP_PRESETS.find((p) => `preset:${p.id}` === key);
+        if (preset) {
+            setPlaneRect({ ...preset.planeRect });
+            setBorderRadiusPct(preset.borderRadiusPct);
+            setSurfaceWarp(preset.surfaceWarp);
+        }
+    };
+
+    const resolveSelectedMedia = (key: string, uploadedUrl: string): { src: string; assetId?: string } | null => {
+        if (key === "upload") return uploadedUrl ? { src: uploadedUrl } : null;
+        if (key.startsWith("preset:")) {
+            const presetId = key.slice("preset:".length);
+            const dataUrl = renderBuiltInMockupCarrierDataUrl(presetId, 1024);
+            return dataUrl ? { src: dataUrl } : null;
+        }
+        if (key.startsWith("el:")) {
+            const el = canvasImages.find((c) => `el:${c.id}` === key);
+            return el ? { src: resolveResourceUrl(el.src, el.src), assetId: el.assetId } : null;
+        }
+        return null;
+    };
+
+    const resolvedBase = resolveSelectedMedia(baseSourceKey, customBaseUrl);
+    const resolvedDesign = resolveSelectedMedia(designSourceKey, customDesignUrl);
+
+    const buildRealComposite = async () => {
+        const [baseImg, designImg] = await Promise.all([
+            resolvedBase ? loadArtImageElement(resolvedBase.src, resolvedBase.assetId).catch(() => null) : Promise.resolve(null),
+            resolvedDesign ? loadArtImageElement(resolvedDesign.src, resolvedDesign.assetId).catch(() => null) : Promise.resolve(null),
+        ]);
+        return renderRealMockupComposite({
+            baseImg,
+            designImg,
+            title: pages[0]?.name || activeTitle,
+            rect: planeRect,
+            blendMode: blendMode === "normal" ? "source-over" : blendMode,
+            opacity,
+            borderRadiusPct,
+            surfaceWarp,
+            outSize: 1024,
+        });
     };
 
     return (
-        <div className="art-modal art-modal-md" role="dialog" aria-modal="true" aria-label="样机">
+        <div className="art-modal art-modal-md" role="dialog" aria-modal="true" aria-label="实物效果样机合成">
             <div className="art-modal-header">
-                <h3>样机</h3>
+                <h3>实物效果 / 样机合成</h3>
                 <HelpCircle size={14} className="art-help-icon" />
             </div>
             <div className="art-modal-body">
                 <div className="art-modal-grid-2">
                     <label className="art-field">
-                        <span>底图</span>
-                        <select value={baseIdx} onChange={(e) => setBaseIdx(Number(e.target.value))}>
-                            {pages.map((p, i) => (
-                                <option key={p.id} value={i}>
-                                    {p.name || activeTitle}
+                        <span>载体底图（内置样机 / 画布图片）</span>
+                        <select value={baseSourceKey} onChange={(e) => applyCarrierSelection(e.target.value)}>
+                            {BUILTIN_MOCKUP_PRESETS.map((p) => (
+                                <option key={p.id} value={`preset:${p.id}`}>
+                                    内置载体：{p.label}
                                 </option>
                             ))}
+                            {canvasImages.map((img, i) => (
+                                <option key={img.id} value={`el:${img.id}`}>
+                                    画布图片 {i + 1}：{img.name || `${Math.round(img.width)}×${Math.round(img.height)}`}
+                                </option>
+                            ))}
+                            <option value="upload">上传自定义载体底图</option>
                         </select>
                     </label>
                     <label className="art-field">
-                        <span>设计图</span>
-                        <select value={designIdx} onChange={(e) => setDesignIdx(Number(e.target.value))}>
-                            {pages.map((p, i) => (
-                                <option key={p.id} value={i}>
-                                    {p.name || activeTitle}
+                        <span>贴图设计稿（Logo / 海报 / 图案）</span>
+                        <select value={designSourceKey} onChange={(e) => setDesignSourceKey(e.target.value)}>
+                            {canvasImages.map((img, i) => (
+                                <option key={img.id} value={`el:${img.id}`}>
+                                    画布图片 {i + 1}：{img.name || `${Math.round(img.width)}×${Math.round(img.height)}`}
                                 </option>
                             ))}
+                            <option value="upload">上传新设计图</option>
                         </select>
                     </label>
                 </div>
-                <label className="art-field" style={{ maxWidth: "50%" }}>
-                    <span>遮挡图</span>
-                    <select value={maskMode} onChange={(e) => setMaskMode(e.target.value)}>
-                        <option value="none">不使用</option>
-                        <option value="auto">自动前景遮罩</option>
-                    </select>
-                </label>
+
+                <div className="art-modal-grid-2" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
+                    <label className="art-field">
+                        <span>光影混合模式</span>
+                        <select value={blendMode} onChange={(e) => setBlendMode(e.target.value as typeof blendMode)}>
+                            <option value="multiply">正片叠底（保留明暗）</option>
+                            <option value="normal">正常不透明贴合</option>
+                            <option value="overlay">叠加融合</option>
+                            <option value="soft-light">柔光质感</option>
+                        </select>
+                    </label>
+                    <label className="art-field">
+                        <span>透明度 ({Math.round(opacity * 100)}%)</span>
+                        <input type="range" min={20} max={100} value={Math.round(opacity * 100)} onChange={(e) => setOpacity(Number(e.target.value) / 100)} />
+                    </label>
+                    <label className="art-field">
+                        <span>贴图缩放 ({Math.round(planeRect.w * 100)}%)</span>
+                        <input
+                            type="range"
+                            min={18}
+                            max={90}
+                            value={Math.round(planeRect.w * 100)}
+                            onChange={(e) => {
+                                const w = Number(e.target.value) / 100;
+                                setPlaneRect((r) => ({ ...r, w, h: w, x: Math.max(0.05, (1 - w) / 2), y: Math.max(0.05, (1 - w) / 2) }));
+                            }}
+                        />
+                    </label>
+                </div>
+
                 <div className="art-row-btns">
-                    <button type="button" className="art-btn-secondary" onClick={() => fileRef.current?.click()}>
-                        导入图片
+                    <button type="button" className="art-btn-secondary" onClick={() => baseFileRef.current?.click()}>
+                        导入载体底图
                     </button>
-                    <button type="button" className="art-btn-secondary" onClick={() => setPreviewReady(true)}>
-                        准备预览
+                    <button type="button" className="art-btn-secondary" onClick={() => designFileRef.current?.click()}>
+                        导入设计贴图
                     </button>
                     <button
                         type="button"
                         className="art-btn-secondary"
-                        onClick={() => {
-                            setPlaneRect({ x: 0.2, y: 0.18, w: 0.6, h: 0.62 });
-                            setPreviewReady(true);
-                        }}
+                        onClick={() => setPlaneRect({ x: 0.28, y: 0.26, w: 0.44, h: 0.44 })}
                     >
-                        查找平面
+                        居中贴合
                     </button>
+                        <button
+                            type="button"
+                            className="art-btn-secondary"
+                            onClick={() => setSurfaceWarp((w) => (w === "flat" ? "fabric" : w === "fabric" ? "cylinder" : "flat"))}
+                        >
+                            曲面形变：{surfaceWarp === "cylinder" ? "圆柱弧面" : surfaceWarp === "fabric" ? "织物褶皱" : "平面"}
+                        </button>
+                        <button
+                            type="button"
+                            className="art-btn-secondary"
+                            onClick={() => setBorderRadiusPct((v) => (v === 0 ? 4 : v === 4 ? 16 : 0))}
+                        >
+                            圆角：{borderRadiusPct}%
+                        </button>
                     <input
-                        ref={fileRef}
+                        ref={baseFileRef}
                         type="file"
                         accept="image/*"
                         hidden
@@ -554,7 +646,25 @@ function MockupModal({ onClose, pages, activeTitle, onCreate }: { onClose: () =>
                                 const reader = new FileReader();
                                 reader.onload = () => {
                                     setCustomBaseUrl(String(reader.result || ""));
-                                    setPreviewReady(true);
+                                    setBaseSourceKey("upload");
+                                };
+                                reader.readAsDataURL(file);
+                            }
+                            e.target.value = "";
+                        }}
+                    />
+                    <input
+                        ref={designFileRef}
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                    setCustomDesignUrl(String(reader.result || ""));
+                                    setDesignSourceKey("upload");
                                 };
                                 reader.readAsDataURL(file);
                             }
@@ -562,36 +672,92 @@ function MockupModal({ onClose, pages, activeTitle, onCreate }: { onClose: () =>
                         }}
                     />
                 </div>
-                {previewReady ? (
-                    <div className="art-mockup-preview">
-                        {customBaseUrl ? <img src={customBaseUrl} alt="" /> : null}
-                        <div
-                            className="art-mockup-plane"
-                            style={{
-                                left: `${planeRect.x * 100}%`,
-                                top: `${planeRect.y * 100}%`,
-                                width: `${planeRect.w * 100}%`,
-                                height: `${planeRect.h * 100}%`,
-                            }}
-                        >
-                            <span>贴图平面 · {pages[designIdx]?.name || activeTitle}</span>
-                        </div>
+
+                <div
+                    ref={previewWrapRef}
+                    className="art-mockup-preview"
+                    style={{ position: "relative", minHeight: 240, background: "#141418", borderRadius: 12, overflow: "hidden" }}
+                    onPointerMove={(e) => {
+                        const drag = dragPlaneRef.current;
+                        const box = previewWrapRef.current?.getBoundingClientRect();
+                        if (!drag || !box || box.width <= 0 || box.height <= 0) return;
+                        const dx = (e.clientX - drag.startX) / box.width;
+                        const dy = (e.clientY - drag.startY) / box.height;
+                        setPlaneRect((r) => ({
+                            ...r,
+                            x: Math.max(0, Math.min(1 - r.w, drag.origX + dx)),
+                            y: Math.max(0, Math.min(1 - r.h, drag.origY + dy)),
+                        }));
+                    }}
+                    onPointerUp={() => {
+                        dragPlaneRef.current = null;
+                    }}
+                >
+                    {resolvedBase?.src ? <img src={resolvedBase.src} alt="样机底图" style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} draggable={false} /> : null}
+                    <div
+                        className="art-mockup-plane"
+                        title="按住拖拽调整贴图位置"
+                        style={{
+                            left: `${planeRect.x * 100}%`,
+                            top: `${planeRect.y * 100}%`,
+                            width: `${planeRect.w * 100}%`,
+                            height: `${planeRect.h * 100}%`,
+                            borderRadius: `${borderRadiusPct}%`,
+                            overflow: "hidden",
+                            mixBlendMode: blendMode,
+                            opacity,
+                            cursor: "move",
+                        }}
+                        onPointerDown={(e) => {
+                            e.stopPropagation();
+                            previewWrapRef.current?.setPointerCapture?.(e.pointerId);
+                            dragPlaneRef.current = { startX: e.clientX, startY: e.clientY, origX: planeRect.x, origY: planeRect.y };
+                        }}
+                    >
+                        {resolvedDesign?.src ? (
+                            <img src={resolvedDesign.src} alt="贴图设计稿" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} draggable={false} />
+                        ) : (
+                            <span>贴图区 · 请选择或导入设计图</span>
+                        )}
                     </div>
-                ) : null}
+                </div>
+                {modalError ? <p style={{ margin: "8px 0 0", fontSize: 12, color: "#f87171" }}>{modalError}</p> : null}
             </div>
             <div className="art-modal-footer">
                 <button type="button" className="art-btn-ghost" onClick={onClose}>
                     取消
                 </button>
+                {onRunAiMockup && resolvedBase?.src && resolvedDesign?.src ? (
+                    <button
+                        type="button"
+                        className="art-btn-secondary"
+                        disabled={busyAi}
+                        onClick={async () => {
+                            setBusyAi(true);
+                            setModalError("");
+                            try {
+                                await onRunAiMockup(resolvedBase.src, resolvedDesign.src, surfaceWarp);
+                                onClose();
+                            } catch (cause) {
+                                setModalError(cause instanceof Error ? cause.message : "AI 曲面贴合未成功");
+                            } finally {
+                                setBusyAi(false);
+                            }
+                        }}
+                    >
+                        <Sparkles size={13} />
+                        <span>{busyAi ? "AI 曲面融光中..." : "AI 曲面光影贴合"}</span>
+                    </button>
+                ) : null}
                 <button
                     type="button"
                     className="art-btn-primary"
-                    onClick={() => {
-                        const url = buildMockupDataUrl();
-                        if (url) onCreate(url, 1024, 1024);
+                    onClick={async () => {
+                        const out = await buildRealComposite();
+                        if (out.dataUrl) onCreate(out.dataUrl, out.width, out.height);
                     }}
                 >
-                    创建样机
+                    生成合成样机
                 </button>
             </div>
         </div>
@@ -1382,7 +1548,15 @@ export function LocalProjectsSlideOver({
                                         onClose();
                                     }}
                                 >
-                                    <Layers size={15} />
+                                    {project.coverUrl ? (
+                                        <img
+                                            src={project.coverUrl}
+                                            alt=""
+                                            style={{ width: 38, height: 38, borderRadius: 8, objectFit: "cover", flexShrink: 0, background: "rgba(255,255,255,0.06)" }}
+                                        />
+                                    ) : (
+                                        <Layers size={15} />
+                                    )}
                                     <div>
                                         <strong>{project.title || "未命名工程"}</strong>
                                         <small>{project.pageCount} 个画板</small>

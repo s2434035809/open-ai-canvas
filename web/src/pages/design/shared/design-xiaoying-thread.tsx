@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Input } from "antd";
-import { Layers, Pencil, Plus, Palette, Sparkles, WandSparkles } from "lucide-react";
+import { ArrowDown, Layers, Pencil, Plus, Palette, Sparkles, WandSparkles } from "lucide-react";
 import { useApplicationPluginAdmission } from "@/components/plugins/require-application-plugin";
 import { buildCreationAgentRunInput, creationManagedModelSelection } from "@/pages/create/creation-agent-request";
 import {
@@ -16,25 +16,34 @@ import {
 import {
     AgentActivityFeed,
     AgentChatMessage,
-    AgentPendingToolCard,
     AgentPlanBar,
     AgentQuestionBar,
     AgentWorkingMessage,
+    parseCloudAgentFormAnswer,
     type CloudAgentChatMessage,
     type CloudAgentPlanItem,
     type CloudAgentUserQuestion,
 } from "@/components/canvas/canvas-cloud-agent-chat-ui";
+import { ApprovalCard } from "@/components/canvas/canvas-cloud-agent-panel-parts";
 import "@/components/canvas/canvas-cloud-agent.css";
-import { canvasThemes } from "@/lib/canvas-theme";
+import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
+import { extractAgentReplyOptions } from "@/lib/canvas/agent-reply-options";
+import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
+import { CreationAgentReview } from "@/pages/create/creation-agent-review";
+import { useEffectiveCanvasAppearance } from "@/stores/use-appearance-preferences-store";
 import type { CreationConversation, CreationMessage } from "@/pages/create/creation-types";
 import {
     cancelAgentRun,
     createAgentRun,
     createAgentSession,
     decideAgentApproval,
+    getAgentSession,
+    sendAgentInterjection,
     sendAgentMessage,
     subscribeAgentEvents,
+    withdrawAgentInterjection,
     type AgentCreationAttachment,
+    type AgentMediaSettings,
     type AgentOutputPreference,
     type AgentPermissionMode,
     type AgentReasoningMode,
@@ -160,6 +169,7 @@ export function extractCreationConversationMedia(conversation: CreationConversat
 
 export type SendDesignCreationMessageInput = {
     prompt: string;
+    systemContextPrefix?: string;
     selectedTextModel?: string;
     selectedImageModel?: string;
     selectedVideoModel?: string;
@@ -167,7 +177,34 @@ export type SendDesignCreationMessageInput = {
     pinnedSkillIds?: string[];
     allowMediaTasks?: boolean;
     sessionIdOverride?: string;
+    retry?: CreateAgentRunInput["retry"];
 };
+
+export function extractActiveCreationAgentPlanItems(conversation: CreationConversation | null): CloudAgentPlanItem[] {
+    return (conversation?.agentPlanItems || []).map((entry, i) => ({
+        id: entry.id || `plan-${i}`,
+        title: entry.title || "执行步骤",
+        status: entry.status === "done" || entry.status === "doing" ? entry.status : "pending",
+    }));
+}
+
+export function extractActiveCreationAgentQuestion(conversation: CreationConversation | null): CloudAgentUserQuestion | null {
+    const messages = conversation?.messages || [];
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const msg = messages[i]!;
+        if (messageRole(msg) === "user") return null;
+        if (msg.agentQuestion) return msg.agentQuestion as CloudAgentUserQuestion;
+    }
+    return null;
+}
+
+export function stripInjectedMemoryPrefix(raw: string): string {
+    // Strip injected memory/skill/kit/plus headers from displayed user bubble text & retries
+    return raw
+        .replace(/^(?:【已调用设计 Skill：[^】]*】\n?(?:执行准则与工作流：[\s\S]*?)?\n*)+/u, "")
+        .replace(/^(?:【(?:Agent Plus 增强模式|画布默认视觉风格|用户个人审美与避雷偏好|已学习代表作风格|当前品牌视觉套件|个人高频偏好记忆|小影已记住的设计习惯|默认品牌套件[^】]*|主动设计调研已开启)】[^\n]*\n*)+/gu, "")
+        .trim();
+}
 
 export type UseDesignCreationAgentOptions = {
     defaultPermissionMode?: AgentPermissionMode;
@@ -194,6 +231,8 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
     const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>(options?.defaultPermissionMode ?? "auto");
     const [outputPreference, setOutputPreference] = useState<AgentOutputPreference>(options?.defaultOutputPreference ?? "concise");
     const [approvalSubmitting, setApprovalSubmitting] = useState(false);
+    const [approvalReason, setApprovalReason] = useState("");
+    const [withdrawingInterjectionId, setWithdrawingInterjectionId] = useState<string | null>(null);
 
     const conversationRef = useRef<CreationConversation | null>(null);
     const sessionRef = useRef<AgentSession | null>(null);
@@ -318,10 +357,14 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
                 }));
                 const mediaAllowed = input.allowMediaTasks !== false;
 
+                const isFormAnswer = Boolean(parseCloudAgentFormAnswer(prompt));
+                const effectivePrompt = !isFormAnswer && input.systemContextPrefix ? `${input.systemContextPrefix}${input.prompt}` : input.prompt;
+
                 const request: CreateAgentRunInput = {
                     ...buildCreationAgentRunInput({
                         conversation: conversationRef.current || undefined,
-                        prompt: input.prompt,
+                        retry: input.retry,
+                        prompt: effectivePrompt,
                         idempotencyKey: crypto.randomUUID(),
                         sessionId: activeSessionId,
                         permissionMode,
@@ -341,9 +384,43 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
                     reasoningMode,
                 };
 
-                const existingRuns = (conversationRef.current?.agentRuns || []).filter((run) => run.sessionId === activeSessionId);
-                const parentRunId = [...existingRuns].reverse().find((run) => run.status === "completed")?.id;
-                const resp = parentRunId ? await sendAgentMessage(parentRunId, request) : await createAgentRun(request);
+                let existingRuns = (conversationRef.current?.agentRuns || []).filter((run) => run.sessionId === activeSessionId);
+                if (activeSessionId && (input.sessionIdOverride || sessionId === activeSessionId || existingRuns.length > 0)) {
+                    try {
+                        const snap = await getAgentSession(activeSessionId);
+                        sessionRef.current = snap.session;
+                        existingRuns = snap.runs || [];
+                    } catch {
+                        /* fall back to locally cached runs if transient snapshot read fails */
+                    }
+                }
+                const latestRun = existingRuns[existingRuns.length - 1];
+                if (latestRun && (latestRun.cleanupPending || ["queued", "running", "waiting_approval"].includes(latestRun.status))) {
+                    throw new Error(latestRun.status === "waiting_approval" ? "请先处理当前待审批计划" : "当前会话仍有 Agent 正在执行，请等待本轮结束后再发送");
+                }
+                let parentRunId = latestRun?.id;
+                let resp: { run: AgentRun };
+                try {
+                    resp = parentRunId ? await sendAgentMessage(parentRunId, request) : await createAgentRun(request);
+                } catch (submitErr) {
+                    const errStatus = (submitErr as { status?: number })?.status;
+                    const errReason = (submitErr as { reason?: string })?.reason;
+                    const errMsg = submitErr instanceof Error ? submitErr.message : "";
+                    const isStale = errStatus === 409 && (errReason === "agent_session_stale_parent" || errMsg.includes("会话已有更新"));
+                    if (!isStale || !activeSessionId) throw submitErr;
+                    const synced = await restoreCreationAgentConversation(activeSessionId, creationAgentRecoveryClient);
+                    const currentSynced = conversationRef.current;
+                    commitConversation(currentSynced ? mergeCreationAgentConversation(currentSynced, synced) : synced);
+                    const syncedRuns = synced.agentRuns || [];
+                    const syncedLatest = syncedRuns[syncedRuns.length - 1];
+                    if (syncedLatest && (syncedLatest.cleanupPending || ["queued", "running", "waiting_approval"].includes(syncedLatest.status))) {
+                        throw submitErr;
+                    }
+                    parentRunId = syncedLatest?.id;
+                    existingRuns = syncedRuns;
+                    const retryRequest = { ...request, idempotencyKey: crypto.randomUUID() };
+                    resp = parentRunId ? await sendAgentMessage(parentRunId, retryRequest) : await createAgentRun(retryRequest);
+                }
 
                 const sessionObj: AgentSession =
                     sessionRef.current?.id === activeSessionId
@@ -351,9 +428,9 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
                         : ({
                               id: activeSessionId,
                               surface: "creation",
-                              title: creationAgentConversationTitle(input.prompt, input.attachments || []),
+                              title: creationAgentConversationTitle(isFormAnswer ? "需求确认" : input.prompt, input.attachments || []),
                           } as AgentSession);
-                const projected = projectCreationAgentConversation(sessionObj, [...existingRuns, { ...resp.run, userPrompt: resp.run.userPrompt ?? request.prompt, sessionId: activeSessionId }]);
+                const projected = projectCreationAgentConversation(sessionObj, [...existingRuns, { ...resp.run, userPrompt: input.prompt, sessionId: activeSessionId }]);
                 const current = conversationRef.current;
                 commitConversation(current ? mergeCreationAgentConversation(current, projected) : projected);
 
@@ -377,13 +454,14 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
     );
 
     const decideApproval = useCallback(
-        async (decision: "approve" | "reject") => {
+        async (decision: "approve" | "reject", mediaSettings?: AgentMediaSettings) => {
             const approvalId = conversation?.agentApproval?.approvalId;
             if (!activeRunId || !approvalId) return;
             setApprovalSubmitting(true);
             setError("");
             try {
-                await decideAgentApproval(activeRunId, approvalId, decision);
+                await decideAgentApproval(activeRunId, approvalId, decision, approvalReason.trim() || undefined, undefined, mediaSettings);
+                setApprovalReason("");
                 if (sessionId) await restoreSession(sessionId);
             } catch (approvalError) {
                 setError(errorMessage(approvalError, "提交审批失败"));
@@ -391,7 +469,86 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
                 setApprovalSubmitting(false);
             }
         },
-        [activeRunId, conversation?.agentApproval?.approvalId, restoreSession, sessionId],
+        [activeRunId, approvalReason, conversation?.agentApproval?.approvalId, restoreSession, sessionId],
+    );
+
+    const interjectMessage = useCallback(
+        async (rawText: string) => {
+            const textValue = rawText.trim();
+            if (!textValue || !activeRunId) return false;
+            const messageId = `interject-${crypto.randomUUID()}`;
+            const now = new Date().toISOString();
+            setError("");
+            setConversation((prev) => {
+                if (!prev) return prev;
+                const nextMsg: CreationMessage = {
+                    id: messageId,
+                    role: "user",
+                    mode: "agent",
+                    agentRunId: activeRunId,
+                    content: textValue,
+                    createdAt: now,
+                    agentInterjection: "sending",
+                };
+                const next = { ...prev, messages: [...prev.messages, nextMsg] };
+                conversationRef.current = next;
+                return next;
+            });
+            try {
+                const res = await sendAgentInterjection(activeRunId, { text: textValue, messageId });
+                setConversation((prev) => {
+                    if (!prev) return prev;
+                    const next = {
+                        ...prev,
+                        messages: prev.messages.map((m) =>
+                            m.id === messageId ? { ...m, agentInterjection: res.accepted ? ("queued" as const) : ("undelivered" as const), error: res.accepted ? undefined : "本轮已接近完成，插话未送达，可转为下一轮发送" } : m,
+                        ),
+                    };
+                    conversationRef.current = next;
+                    return next;
+                });
+                return res.accepted;
+            } catch (interjectError) {
+                const msg = errorMessage(interjectError, "插话未送达，可转为下一轮发送");
+                setConversation((prev) => {
+                    if (!prev) return prev;
+                    const next = {
+                        ...prev,
+                        messages: prev.messages.map((m) => (m.id === messageId ? { ...m, agentInterjection: "undelivered" as const, error: msg } : m)),
+                    };
+                    conversationRef.current = next;
+                    return next;
+                });
+                return false;
+            }
+        },
+        [activeRunId],
+    );
+
+    const withdrawInterjection = useCallback(
+        async (messageId: string) => {
+            if (!activeRunId || !messageId) return;
+            setWithdrawingInterjectionId(messageId);
+            try {
+                const res = await withdrawAgentInterjection(activeRunId, messageId);
+                if (res.withdrawn) {
+                    setConversation((prev) => {
+                        if (!prev) return prev;
+                        const next = {
+                            ...prev,
+                            messages: prev.messages.map((m) => (m.id === messageId ? { ...m, agentInterjection: "withdrawn" as const } : m)),
+                        };
+                        conversationRef.current = next;
+                        return next;
+                    });
+                }
+            } catch (withdrawError) {
+                setError(errorMessage(withdrawError, "撤回插话失败"));
+            } finally {
+                setWithdrawingInterjectionId(null);
+            }
+        },
+        [activeRunId],
     );
 
     const mediaItems = useMemo(() => extractCreationConversationMedia(conversation), [conversation]);
@@ -401,6 +558,7 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
         setConversation,
         sessionId,
         setSessionId,
+        activeRunId,
         running,
         submitting,
         error,
@@ -412,7 +570,12 @@ export function useDesignCreationAgent(options?: UseDesignCreationAgentOptions) 
         outputPreference,
         setOutputPreference,
         approvalSubmitting,
+        approvalReason,
+        setApprovalReason,
+        withdrawingInterjectionId,
         sendMessage,
+        interjectMessage,
+        withdrawInterjection,
         restoreSession,
         reset,
         stop,
@@ -503,12 +666,22 @@ function DesignXiaoyingMediaActions(props: { media: DesignXiaoyingMediaItem[]; o
 
 export type DesignXiaoyingThreadProps = {
     conversation: CreationConversation | null;
+    theme?: CanvasTheme;
+    references?: CanvasResourceReference[];
     outputPreference?: AgentOutputPreference;
     compact?: boolean;
+    hideDockedBars?: boolean;
     submitting?: boolean;
     approvalSubmitting?: boolean;
-    onApprove?: () => void;
+    approvalReason?: string;
+    onApprovalReasonChange?: (reason: string) => void;
+    onApprove?: (settings?: AgentMediaSettings) => void;
     onReject?: () => void;
+    onFocusNode?: (nodeId: string) => void;
+    onWithdrawInterjection?: (messageId: string) => void;
+    withdrawingInterjectionId?: string | null;
+    onRequeueInterjection?: (messageId: string, mode: "send" | "edit", text: string) => void;
+    onRetryFailedPrompt?: (prompt: string, meta?: { attachments?: Array<{ url: string; name: string }>; failedRunId?: string }) => void;
     onAnswerQuestion?: (answer: string) => void;
     onInsertMedia?: (item: DesignXiaoyingMediaItem) => void;
     onHandoffMedia?: (target: DesignXiaoyingHandoffTarget, item: DesignXiaoyingMediaItem) => void;
@@ -522,7 +695,30 @@ function isTaskMessage(message: CreationMessage): boolean {
 
 export function DesignXiaoyingThread(props: DesignXiaoyingThreadProps) {
     const { conversation } = props;
+    const appearance = useEffectiveCanvasAppearance();
     const outputPreference = props.outputPreference ?? "concise";
+    const threadRootRef = useRef<HTMLDivElement>(null);
+    const [awayFromBottom, setAwayFromBottom] = useState(false);
+
+    useEffect(() => {
+        const root = threadRootRef.current;
+        const scroller = root?.closest<HTMLElement>(".agent-conversation");
+        if (!scroller) return;
+        const onScroll = () => {
+            const following = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 56;
+            setAwayFromBottom(!following);
+        };
+        scroller.addEventListener("scroll", onScroll, { passive: true });
+        return () => scroller.removeEventListener("scroll", onScroll);
+    }, [conversation?.messages.length]);
+
+    const scrollToLatest = () => {
+        const scroller = threadRootRef.current?.closest<HTMLElement>(".agent-conversation");
+        if (scroller) {
+            scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+            setAwayFromBottom(false);
+        }
+    };
 
     const layout = useMemo(() => {
         const primary: CreationMessage[] = [];
@@ -550,20 +746,18 @@ export function DesignXiaoyingThread(props: DesignXiaoyingThreadProps) {
 
     if (!conversation?.messages.length) return <>{props.emptySlot ?? null}</>;
 
-    const theme = canvasThemes.dark;
+    const theme = props.theme ?? canvasThemes.dark;
     const showMediaActions = Boolean(props.onInsertMedia || props.onHandoffMedia);
-    const planItems: CloudAgentPlanItem[] = (conversation.agentPlanItems || []).map((entry, i) => ({
-        id: entry.id || `plan-${i}`,
-        title: entry.title || "执行步骤",
-        status: entry.status === "done" || entry.status === "doing" ? entry.status : "pending",
-    }));
+    const planItems = extractActiveCreationAgentPlanItems(conversation);
+    const activeQuestion = extractActiveCreationAgentQuestion(conversation);
 
     return (
-        <div className={`design-xiaoying-thread agent-conversation-messages${props.compact ? " is-compact" : ""}`}>
-            {layout.primary.map((item) => {
+        <div ref={threadRootRef} className={`design-xiaoying-thread agent-conversation-messages${props.compact ? " is-compact" : ""}`}>
+            {layout.primary.map((item, idx) => {
                 const isUser = messageRole(item) === "user";
                 const tasksForItem = item.agentRunId ? (layout.tasksByRunId.get(item.agentRunId) || []).filter((message) => message.id !== item.id && (message.mode === "image" || message.mode === "video")) : [];
                 const isLastAssistant = item.id === layout.lastAssistantId;
+                const isAbsoluteLast = idx === layout.primary.length - 1;
                 const streaming = !isUser && (item.status === "pending" || item.status === "streaming");
                 const media = dedupeMedia([...extractCreationMessageMedia(item), ...tasksForItem.flatMap(extractCreationMessageMedia)]);
                 const userAttachments =
@@ -584,21 +778,102 @@ export function DesignXiaoyingThread(props: DesignXiaoyingThreadProps) {
                               })
                               .filter((x): x is NonNullable<typeof x> => Boolean(x))
                         : undefined;
+                const rawText = (item.content || item.error || "").trim();
+                const formAnswer = isUser ? parseCloudAgentFormAnswer(rawText) : undefined;
+                const cleanedText = isUser && !formAnswer ? stripInjectedMemoryPrefix(rawText) : rawText;
+                const interjectionState = isUser && item.agentInterjection ? (item.agentInterjection === "pending" || item.agentInterjection === "queued" ? "sending" : item.agentInterjection) : undefined;
                 const chatMsg: CloudAgentChatMessage = {
                     id: item.id,
                     role: isUser ? "user" : item.status === "error" && !item.content?.trim() ? "error" : "assistant",
-                    text: (item.content || item.error || "").trim(),
+                    text: formAnswer ? "已确认创作方向" : cleanedText,
+                    ...(formAnswer ? { formAnswer } : {}),
+                    ...(interjectionState ? { interjection: interjectionState } : {}),
                     streaming,
                     attachments: userAttachments,
                 };
                 const reasoningText = !isUser ? (item.reasoning || "").trim() : "";
-                const activityLabel = !isUser && streaming && !chatMsg.text ? item.agentActivity || "小影正在思考…" : "";
+                const activityFeedItems: CloudAgentChatMessage[] = [
+                    ...(reasoningText ? [{ id: `${item.id}-reason`, role: "assistant" as const, reasoning: true, text: reasoningText, streaming }] : []),
+                    ...(item.agentToolSteps || []).map((step) => ({
+                        id: step.id,
+                        role: "tool" as const,
+                        title: step.title,
+                        text: step.text,
+                        detail: step.detail,
+                    })),
+                ];
+                const activityLabel = !isUser && streaming && !chatMsg.text && !item.agentQuestion ? item.agentActivity || "小影正在思考…" : "";
                 const question = item.agentQuestion as CloudAgentUserQuestion | undefined;
+                const replyOptions = !isUser && isAbsoluteLast && !streaming && !props.submitting && !activeQuestion && !conversation.agentApproval && props.onAnswerQuestion ? extractAgentReplyOptions(chatMsg.text) : null;
+                const precedingUserMsg = !isUser && item.status === "error" ? [...layout.primary.slice(0, idx)].reverse().find((m) => messageRole(m) === "user") : undefined;
+                const precedingUserPrompt = precedingUserMsg ? stripInjectedMemoryPrefix((precedingUserMsg.content || "").trim()) : undefined;
+                const precedingUserAttachments =
+                    precedingUserMsg && Array.isArray(precedingUserMsg.attachments)
+                        ? precedingUserMsg.attachments
+                              .map((att) => {
+                                  const rawUrl = att.storageKey || ("url" in att ? att.url : undefined) || ("dataUrl" in att ? att.dataUrl : undefined) || "";
+                                  return rawUrl ? { url: rawUrl, name: att.name || "参考图" } : null;
+                              })
+                              .filter((x): x is { url: string; name: string } => Boolean(x))
+                        : undefined;
+
+                const retryHandler =
+                    (precedingUserPrompt || (precedingUserAttachments && precedingUserAttachments.length > 0)) && !props.submitting && props.onRetryFailedPrompt
+                        ? () =>
+                              props.onRetryFailedPrompt!(precedingUserPrompt || "请结合上传的参考图进行设计创作", {
+                                  attachments: precedingUserAttachments,
+                                  failedRunId: item.agentRunId,
+                              })
+                        : undefined;
+                const partialTurnFailureMsg: CloudAgentChatMessage | null =
+                    !isUser && item.status === "error" && Boolean(item.content?.trim())
+                        ? {
+                              id: `${item.id}-err`,
+                              role: "error",
+                              text: (item.error || "本轮执行未完成").trim(),
+                          }
+                        : null;
 
                 return (
                     <div key={item.id} className="design-xiaoying-thread__message">
-                        {reasoningText ? <AgentActivityFeed items={[{ id: `${item.id}-reason`, role: "assistant", reasoning: true, text: reasoningText, streaming }]} theme={theme} live={streaming} /> : null}
-                        {chatMsg.text || (isUser && userAttachments?.length) ? <AgentChatMessage item={chatMsg} theme={theme} isStreaming={streaming} /> : null}
+                        {activityFeedItems.length ? <AgentActivityFeed items={activityFeedItems} theme={theme} references={props.references} onFocusNode={props.onFocusNode} live={streaming} /> : null}
+                        {chatMsg.text || chatMsg.formAnswer || (isUser && userAttachments?.length) ? (
+                            <AgentChatMessage
+                                item={chatMsg}
+                                assistantName={appearance.agentName}
+                                theme={theme}
+                                references={props.references}
+                                onFocusNode={props.onFocusNode}
+                                isStreaming={streaming}
+                                onWithdrawInterjection={item.agentInterjection === "queued" || interjectionState === "sending" ? props.onWithdrawInterjection : undefined}
+                                withdrawing={props.withdrawingInterjectionId === item.id}
+                                onRequeueInterjection={interjectionState === "undelivered" && props.onRequeueInterjection ? (msgId, mode) => props.onRequeueInterjection!(msgId, mode, cleanedText) : undefined}
+                                onRetry={chatMsg.role === "error" ? retryHandler : undefined}
+                                replyOptions={replyOptions}
+                                onReplyOption={replyOptions && props.onAnswerQuestion ? props.onAnswerQuestion : undefined}
+                                replyOptionsDisabled={props.submitting}
+                            />
+                        ) : null}
+                        {partialTurnFailureMsg ? (
+                            <AgentChatMessage
+                                item={partialTurnFailureMsg}
+                                assistantName={appearance.agentName}
+                                theme={theme}
+                                references={props.references}
+                                onFocusNode={props.onFocusNode}
+                                onRetry={retryHandler}
+                            />
+                        ) : null}
+                        {!isUser && item.commercePlan && !item.agentContinuation ? (
+                            <CreationAgentReview
+                                outputPreference={outputPreference}
+                                plan={item.commercePlan}
+                                approval={isLastAssistant ? conversation.agentApproval : undefined}
+                                submitting={Boolean(props.approvalSubmitting)}
+                                onApprove={() => props.onApprove?.()}
+                                onReject={() => props.onReject?.()}
+                            />
+                        ) : null}
                         {activityLabel ? <AgentWorkingMessage theme={theme} label={activityLabel} /> : null}
                         {media.length ? (
                             <div className="design-xiaoying-media-grid">
@@ -610,16 +885,25 @@ export function DesignXiaoyingThread(props: DesignXiaoyingThreadProps) {
                             </div>
                         ) : null}
                         {media.length && showMediaActions ? <DesignXiaoyingMediaActions media={media} onInsertMedia={props.onInsertMedia} onHandoffMedia={props.onHandoffMedia} /> : null}
-                        {isLastAssistant && planItems.length ? <AgentPlanBar items={planItems} theme={theme} minimized={planMin} onToggle={() => setPlanMin((v) => !v)} terminal={!props.submitting} /> : null}
-                        {isLastAssistant && conversation.agentApproval ? (
-                            <AgentPendingToolCard
-                                summary={conversation.agentApproval.reason || conversation.agentApproval.preview?.description || "小影请求确认执行"}
+                        {!props.hideDockedBars && isLastAssistant && planItems.length ? (
+                            <AgentPlanBar items={planItems} theme={theme} minimized={planMin} onToggle={() => setPlanMin((v) => !v)} terminal={!props.submitting} waitingUser={Boolean(activeQuestion)} />
+                        ) : null}
+                        {isLastAssistant && conversation.agentApproval && !item.commercePlan ? (
+                            <ApprovalCard
+                                approval={{
+                                    approvalId: conversation.agentApproval.approvalId,
+                                    detail: conversation.agentApproval,
+                                    reason: props.approvalReason || "",
+                                }}
                                 theme={theme}
-                                onApprove={props.approvalSubmitting ? undefined : () => props.onApprove?.()}
-                                onReject={props.approvalSubmitting ? undefined : () => props.onReject?.()}
+                                submitting={Boolean(props.approvalSubmitting)}
+                                onFocusNode={props.onFocusNode}
+                                onReasonChange={(r) => props.onApprovalReasonChange?.(r)}
+                                onApprove={(settings) => props.onApprove?.(settings)}
+                                onReject={() => props.onReject?.()}
                             />
                         ) : null}
-                        {question && props.onAnswerQuestion ? (
+                        {!props.hideDockedBars && isAbsoluteLast && question && props.onAnswerQuestion ? (
                             question.options?.length || question.fields?.length ? (
                                 <AgentQuestionBar question={question} theme={theme} disabled={props.submitting} onAnswer={props.onAnswerQuestion} />
                             ) : (
@@ -629,6 +913,12 @@ export function DesignXiaoyingThread(props: DesignXiaoyingThreadProps) {
                     </div>
                 );
             })}
+            {awayFromBottom ? (
+                <button type="button" className="agent-scroll-latest" onClick={scrollToLatest} aria-label="回到底部">
+                    <ArrowDown className="size-3.5" aria-hidden="true" />
+                    <span>回到底部</span>
+                </button>
+            ) : null}
         </div>
     );
 }

@@ -7,6 +7,17 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Never allow the web-clipper browser extension overlay to render inside the 影策 app itself (e.g. localhost:13000) */
+#__yingce_clipper_btn__,
+#__yingce_clipper_box__,
+#__yingce_clipper_toast__,
+#__yingce_clipper_banner__ {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
 /* =========================================================================
    Design Token System — 三层架构 (Primitive → Semantic → Component)
    详见 Wayfinder #96: https://github.com/ddcat-ai/open-ai-canvas/issues/96

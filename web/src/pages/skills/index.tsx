@@ -5,7 +5,9 @@ import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { Tooltip } from "@/components/ui/base/tooltip";
 
 import {
+    ArrowUpRight,
     Boxes,
+    Brain,
     Check,
     ChevronDown,
     ChevronRight,
@@ -21,6 +23,7 @@ import {
     MoreHorizontal,
     Palette,
     Pencil,
+    Plug,
     Plus,
     Puzzle,
     ShoppingBag,
@@ -34,7 +37,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
+import "./skills-miora.css";
 
 import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState, WorkspaceState } from "@/components/layout/workspace-state";
@@ -70,7 +74,7 @@ import { useSkillCuration, curationQuery, curationIcon, effectiveCurationRoot } 
 import { SkillRecommendationsModal } from "@/components/skills/skill-recommendations-modal";
 
 const scopeOptions: { label: string; value: SkillScope; icon: LucideIcon }[] = [
-    { label: "技能广场", value: "public", icon: Store },
+    { label: "探索技能", value: "public", icon: Store },
     { label: "我的技能", value: "mine", icon: Library },
     { label: "我创建的", value: "created", icon: UserRound },
     { label: "我的收藏", value: "favorites", icon: Heart },
@@ -119,6 +123,9 @@ export default function SkillsPage() {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [skills, setSkills] = useState<Skill[]>([]);
+    const [mySkills, setMySkills] = useState<Skill[]>([]);
+    const [mySkillsTotal, setMySkillsTotal] = useState(0);
+    const [mySkillsFilter, setMySkillsFilter] = useState<"all" | "added" | "created">("all");
     const [categories, setCategories] = useState<SkillCategory[]>(fallbackSkillCategories);
     const [total, setTotal] = useState(0);
     const [scopeCounts, setScopeCounts] = useState<Partial<Record<SkillScope, number>>>({});
@@ -192,16 +199,25 @@ export default function SkillsPage() {
         };
     }, [debouncedSearch, isLibraryScope, libraryCategoryId, page, pageSize, reloadKey, scope, sort, tag, curation, platformCategory]);
 
-    /* 范围计数：每个范围只取 1 条记录读 totalCount，与当前搜索/分类无关，写操作后刷新。 */
+    /* 范围计数 + 「我的技能」独立置顶板块（默认展示前 3 条，写操作后自动刷新）。 */
     useEffect(() => {
         let cancelled = false;
-        void Promise.allSettled(scopeOptions.map((option) => listSkills({ scope: option.value, page: 1, pageSize: 1 }))).then((results) => {
+        void Promise.allSettled([
+            ...scopeOptions.map((option) => listSkills({ scope: option.value, page: 1, pageSize: 1 })),
+            listSkills({ scope: "mine", page: 1, pageSize: 12, sort: "updated" }),
+        ]).then((results) => {
             if (cancelled) return;
             const next: Partial<Record<SkillScope, number>> = {};
-            results.forEach((result, index) => {
-                if (result.status === "fulfilled") next[scopeOptions[index].value] = result.value.totalCount;
+            scopeOptions.forEach((option, index) => {
+                const res = results[index];
+                if (res && res.status === "fulfilled") next[option.value] = res.value.totalCount;
             });
             setScopeCounts(next);
+            const mineRes = results[scopeOptions.length];
+            if (mineRes && mineRes.status === "fulfilled") {
+                setMySkills(mineRes.value.skills);
+                setMySkillsTotal(mineRes.value.totalCount);
+            }
         });
         return () => {
             cancelled = true;
@@ -460,7 +476,7 @@ export default function SkillsPage() {
         ) : loadError ? (
             <WorkspaceErrorState compact description={loadError} onRetry={reload} />
         ) : skills.length ? (
-            <div className={cn("skill-tile-grid", loading && "is-refreshing")} aria-busy={loading}>
+            <div className={cn("miora-skills-grid", loading && "is-refreshing")} aria-busy={loading}>
                 {skills.map(renderSkillCard)}
             </div>
         ) : (
@@ -506,172 +522,234 @@ export default function SkillsPage() {
 
     return (
         <>
-            <WorkspacePage className="library-page skills-library-page" grid>
-                <PageHeader title="技能库" description="把提示词、角色设定和创作方法，变成随时可用的能力。" />
+            <div className="miora-skills-page creation-scrollbar">
+                {/* Original full-scene artwork, with separate light and dark sources. */}
+                <div className="miora-skills-hero-art" aria-hidden="true">
+                    <img src="/studio/aklio-skills-flow-light-2k.jpg" alt="" draggable={false} className="miora-skills-hero-img is-aklio-owl is-light" />
+                    <img src="/studio/aklio-skills-flow-dark-2k.jpg" alt="" draggable={false} className="miora-skills-hero-img is-aklio-owl is-dark" />
+                </div>
+                <div className="miora-skills-shell">
+                    {/* Top Sub-Navigation: 技能 | 连接器 | 记忆 ↗ */}
+                    <nav className="miora-connectors-subnav" aria-label="技能、连接器与记忆导航">
+                        <Link to="/skills" className="miora-connectors-subnav-link is-active" aria-current="page">
+                            <Puzzle className="size-4" strokeWidth={2} />
+                            <span>技能</span>
+                        </Link>
+                        <Link to="/connectors" className="miora-connectors-subnav-link">
+                            <Plug className="size-4" strokeWidth={1.9} />
+                            <span>连接器</span>
+                        </Link>
+                        <Link to="/settings?section=agent-memory" className="miora-connectors-subnav-link">
+                            <Brain className="size-4" strokeWidth={1.9} />
+                            <span>记忆</span>
+                            <ArrowUpRight className="size-3.5 opacity-60" />
+                        </Link>
+                    </nav>
 
-                <div className="skills-browser">
-                    <aside className="skills-rail" aria-label="技能导航">
-                        <nav className="skills-rail-group" aria-label="技能范围">
-                            {scopeOptions.map((option) => railItem({ key: option.value, label: option.label, icon: option.icon, count: scopeCounts[option.value], active: scope === option.value, onClick: () => selectScope(option.value) }))}
-                        </nav>
-
-                        {!isLibraryScope ? (
-                            <section className="skills-rail-section" aria-labelledby="skills-rail-categories">
-                                <div className="skills-rail-heading">
-                                    <span id="skills-rail-categories" className="collection-filter-label">
-                                        分类
-                                    </span>
-                                </div>
-                                {curationError ? (
-                                    <div className="skills-rail-error" role="alert">
-                                        {curationError}
-                                        <Button type="link" size="small" onClick={retryCuration}>
-                                            重试
-                                        </Button>
-                                    </div>
+                    {/* Hero Section + Dual-Theme Flashlight Rainbow Art */}
+                    <header className="miora-skills-hero">
+                        <div className="miora-skills-hero-copy">
+                            <h1>探索和管理技能</h1>
+                            <p>将成熟的工作流程、创作方法形成技能，即可反复调用，更可分享至社区。</p>
+                            <div className="miora-skills-hero-actions">
+                                <button
+                                    type="button"
+                                    className="miora-skills-action-btn"
+                                    onClick={() => navigate("/", { state: { creationHome: true, initialPrompt: "帮我创建一个可复用的创作技能，先聊聊这个技能的适用场景与输出规范：" } })}
+                                >
+                                    <Sparkles className="size-3.5" />
+                                    <span>通过对话创建技能</span>
+                                </button>
+                                <button type="button" className="miora-skills-action-btn" onClick={() => setRecommendationsOpen(true)}>
+                                    <LayoutGrid className="size-3.5" />
+                                    <span>按行业推荐</span>
+                                </button>
+                                {isAdmin ? (
+                                    <button type="button" className="miora-skills-action-btn is-primary" onClick={() => setInstallOpen(true)}>
+                                        <Plus className="size-3.5" strokeWidth={2.2} />
+                                        <span>发布 / 安装 Skill</span>
+                                    </button>
                                 ) : null}
-                                <div className="skills-rail-group">
-                                    {railItem({ key: "all", label: "全部", icon: LayoutGrid, active: marketplaceAllActive, onClick: () => selectMarketplaceCategory("all") })}
-                                    {browseCategories.map((category) => {
-                                        const Icon = curation?.enabled ? curationIcon(category.iconKey) : categoryIconOf(category.value);
-                                        if (!curation?.enabled) return railItem({ key: category.value, label: category.label, icon: Icon, count: category.count, active: tag === category.value, onClick: () => selectMarketplaceCategory(category.value) });
-                                        const children = activeCurationRootId === category.value ? curation.categories.filter((item) => item.rootTag === category.value && item.enabled !== false) : [];
-                                        return [
-                                            railItem({ key: category.value, label: category.label, icon: Icon, active: platformCategory === `root:${category.value}`, onClick: () => selectMarketplaceCategory("all", `root:${category.value}`) }),
-                                            ...children.map((child) => railItem({ key: child.id, label: child.name, nested: true, active: platformCategory === child.id, onClick: () => selectMarketplaceCategory("all", child.id) })),
-                                        ];
-                                    })}
-                                    {curation?.enabled
-                                        ? railItem({ key: "__uncategorized__", label: "未细分", icon: FolderInput, active: platformCategory === "__uncategorized__", onClick: () => selectMarketplaceCategory("all", "__uncategorized__") })
-                                        : null}
-                                </div>
-                            </section>
-                        ) : (
-                            <section className="skills-rail-section" aria-labelledby="skills-rail-library">
-                                <div className="skills-rail-heading">
-                                    <span id="skills-rail-library" className="collection-filter-label">
-                                        我的分类
-                                    </span>
-                                    <Tooltip title="新建分类">
-                                        <button type="button" className="product-icon-button skills-rail-add" aria-label="新建技能库分类" onClick={openCategoryEditor}>
-                                            <FolderPlus />
-                                        </button>
-                                    </Tooltip>
-                                </div>
-                                {libraryCategoryError ? (
-                                    <div className="skills-rail-error" role="alert">
-                                        {libraryCategoryError}
-                                        <Button type="link" size="small" onClick={reload}>
-                                            重试
-                                        </Button>
-                                    </div>
-                                ) : null}
-                                <div className="skills-rail-group">
-                                    {railItem({ key: "all", label: "全部", icon: Library, count: libraryCategoryList?.totalCount, active: libraryCategoryId === "all", onClick: () => selectLibraryCategory("all") })}
-                                    {railItem({
-                                        key: "__uncategorized__",
-                                        label: "未分类",
-                                        icon: FolderInput,
-                                        count: libraryCategoryList?.uncategorizedCount,
-                                        active: libraryCategoryId === "__uncategorized__",
-                                        onClick: () => selectLibraryCategory("__uncategorized__"),
-                                    })}
-                                    {libraryCategories.map((category) => (
-                                        <div key={category.id} className="skills-rail-row">
-                                            {railItem({
-                                                key: category.id,
-                                                label: category.name,
-                                                icon: category.scope === "platform" ? Globe2 : FolderInput,
-                                                count: category.count,
-                                                active: libraryCategoryId === category.id,
-                                                onClick: () => selectLibraryCategory(category.id),
-                                            })}
-                                            {category.scope === "personal" || isAdmin ? (
-                                                <button type="button" className="product-icon-button skills-rail-delete" aria-label={`删除分类${category.name}`} title="删除分类" onClick={() => confirmDeleteLibraryCategory(category)}>
-                                                    <Trash2 aria-hidden="true" />
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                    ))}
-                                    {!libraryCategories.length && libraryCategoryList ? (
-                                        <button type="button" className="skills-rail-item is-hint" onClick={openCategoryEditor}>
-                                            <Plus aria-hidden="true" />
-                                            <span className="skills-rail-item-label">新建分类整理技能</span>
-                                        </button>
-                                    ) : null}
-                                </div>
-                            </section>
-                        )}
-                    </aside>
-
-                    <section className="skills-results" aria-labelledby="skills-results-title">
-                        <div className="skills-results-header">
-                            <div className="skills-results-title">
-                                {viewLabel !== scopeLabel ? (
-                                    <>
-                                        <button type="button" className="skills-results-scope" onClick={() => selectScope(scope)}>
-                                            {scopeLabel}
-                                        </button>
-                                        <ChevronRight className="skills-results-separator" aria-hidden="true" />
-                                    </>
-                                ) : null}
-                                <h2 id="skills-results-title">{viewLabel}</h2>
-                                <span className="app-projects-header-meta">{loading && !skills.length ? "—" : `${total} 个`}</span>
                             </div>
-                            <CollectionToolbar
-                                label="搜索与排序技能"
-                                active={filtersActive}
-                                onReset={resetFilters}
-                                trailing={
-                                    <>
-                                        <Button icon={<Sparkles className="size-4" />} onClick={() => setRecommendationsOpen(true)}>
-                                            按行业推荐
-                                        </Button>
-                                        {isAdmin ? (
-                                            <Button type="primary" icon={<Plus className="size-4" />} onClick={() => setInstallOpen(true)}>
-                                                安装技能
-                                            </Button>
-                                        ) : null}
-                                    </>
-                                }
-                            >
-                                <ListSearchInput
-                                    className="min-w-0 sm:!w-56"
-                                    value={search}
-                                    placeholder="搜索技能或作者"
-                                    aria-label="搜索技能或作者"
-                                    onValueChange={(value) => {
-                                        setSearch(value);
-                                        setPage(1);
-                                    }}
-                                />
-                                <Select
-                                    aria-label="技能排序"
-                                    className="w-28"
-                                    value={sort}
-                                    options={sortOptions}
-                                    onChange={(value) => {
-                                        setSort(value);
-                                        setPage(1);
-                                    }}
-                                />
-                            </CollectionToolbar>
                         </div>
-                        {skillContent}
+                    </header>
+
+                    {/* Dedicated "我的技能 (N)" Shelf Section (1:1 miora.design/skills, distinguishing 已加入 vs 我创建的) */}
+                    {scope === "public" && (mySkills.length > 0 || (scopeCounts.mine ?? 0) > 0) ? (() => {
+                        const mineTotalCount = scopeCounts.mine ?? mySkillsTotal;
+                        const createdTotalCount = scopeCounts.created ?? mySkills.filter((item) => item.isOwner).length;
+                        const addedTotalCount = Math.max(0, mineTotalCount - createdTotalCount);
+                        const filteredMySkills = mySkills
+                            .filter((item) => (mySkillsFilter === "added" ? !item.isOwner : mySkillsFilter === "created" ? item.isOwner : true))
+                            .slice(0, 3);
+                        return (
+                            <section className="miora-my-skills-section" aria-label="我的技能">
+                                <div className="miora-my-skills-head">
+                                    <div className="miora-my-skills-head-left">
+                                        <h2 className="miora-skills-block-title">
+                                            <span>我的技能</span>
+                                            <span className="miora-skills-block-count">({formatSkillCount(mineTotalCount)})</span>
+                                        </h2>
+                                        <div className="miora-my-skills-subtabs" role="tablist" aria-label="我的技能来源筛选">
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={mySkillsFilter === "all"}
+                                                className={cn("miora-my-skills-subtab", mySkillsFilter === "all" && "is-active")}
+                                                onClick={() => setMySkillsFilter("all")}
+                                            >
+                                                <span>全部</span>
+                                                <span>{formatSkillCount(mineTotalCount)}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={mySkillsFilter === "added"}
+                                                className={cn("miora-my-skills-subtab", mySkillsFilter === "added" && "is-active")}
+                                                onClick={() => setMySkillsFilter("added")}
+                                            >
+                                                <span>已加入</span>
+                                                <span>{formatSkillCount(addedTotalCount)}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={mySkillsFilter === "created"}
+                                                className={cn("miora-my-skills-subtab", mySkillsFilter === "created" && "is-active")}
+                                                onClick={() => setMySkillsFilter("created")}
+                                            >
+                                                <span>我创建的</span>
+                                                <span>{formatSkillCount(createdTotalCount)}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="miora-my-skills-more"
+                                        onClick={() => selectScope(mySkillsFilter === "created" ? "created" : "mine")}
+                                    >
+                                        <span>查看全部</span>
+                                        <ChevronRight className="size-3.5" aria-hidden="true" />
+                                    </button>
+                                </div>
+                                {filteredMySkills.length > 0 ? (
+                                    <div className="miora-skills-grid is-my-skills">{filteredMySkills.map(renderSkillCard)}</div>
+                                ) : (
+                                    <div className="miora-my-skills-empty">
+                                        {mySkillsFilter === "added"
+                                            ? "还没有从技能广场开启技能，点击下方卡片右上角的开关即可加入。"
+                                            : "还没有自己创建的技能。"}
+                                    </div>
+                                )}
+                            </section>
+                        );
+                    })() : null}
+
+                    {/* Scope Tabs (探索技能 | 我的技能 | 我创建的 | 我的收藏) */}
+                    <div className="miora-skills-section-head">
+                        <div className="miora-skills-scope-tabs" role="tablist" aria-label="技能范围">
+                            {scopeOptions.map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={scope === option.value}
+                                    className={cn("miora-skills-scope-tab", scope === option.value && "is-active")}
+                                    onClick={() => selectScope(option.value)}
+                                >
+                                    <span>{option.label}</span>
+                                    {typeof scopeCounts[option.value] === "number" ? (
+                                        <span className="miora-skills-scope-count">({formatSkillCount(scopeCounts[option.value] ?? 0)})</span>
+                                    ) : null}
+                                </button>
+                            ))}
+                        </div>
+                        {isLibraryScope ? (
+                            <Button size="small" icon={<FolderPlus className="size-3.5" />} onClick={openCategoryEditor}>
+                                新建分类
+                            </Button>
+                        ) : null}
+                    </div>
+
+                    {/* Controls Bar: Category Filter Pills (Left) + Sort & Search (Right) */}
+                    <div className="miora-skills-controls">
+                        <div className="miora-skills-cat-pills" role="tablist" aria-label="技能分类">
+                            {!isLibraryScope ? (
+                                <>
+                                    <button type="button" className={cn("miora-skills-cat-pill", marketplaceAllActive && "is-active")} onClick={() => selectMarketplaceCategory("all")}>
+                                        全部
+                                    </button>
+                                    {browseCategories.map((category) => {
+                                        const isActive = curation?.enabled ? platformCategory === `root:${category.value}` : tag === category.value;
+                                        return (
+                                            <button
+                                                key={category.value}
+                                                type="button"
+                                                className={cn("miora-skills-cat-pill", isActive && "is-active")}
+                                                onClick={() => (curation?.enabled ? selectMarketplaceCategory("all", `root:${category.value}`) : selectMarketplaceCategory(category.value))}
+                                            >
+                                                <span>{category.label}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </>
+                            ) : (
+                                <>
+                                    <button type="button" className={cn("miora-skills-cat-pill", libraryCategoryId === "all" && "is-active")} onClick={() => selectLibraryCategory("all")}>
+                                        全部
+                                    </button>
+                                    <button type="button" className={cn("miora-skills-cat-pill", libraryCategoryId === "__uncategorized__" && "is-active")} onClick={() => selectLibraryCategory("__uncategorized__")}>
+                                        未分类
+                                    </button>
+                                    {libraryCategories.map((category) => (
+                                        <button key={category.id} type="button" className={cn("miora-skills-cat-pill", libraryCategoryId === category.id && "is-active")} onClick={() => selectLibraryCategory(category.id)}>
+                                            <span>{category.name}</span>
+                                        </button>
+                                    ))}
+                                </>
+                            )}
+                        </div>
+                        <div className="miora-skills-right-tools">
+                            <Select
+                                aria-label="技能排序"
+                                className="w-28"
+                                value={sort}
+                                options={sortOptions}
+                                onChange={(value) => {
+                                    setSort(value);
+                                    setPage(1);
+                                }}
+                            />
+                            <ListSearchInput
+                                className="min-w-0 sm:!w-64"
+                                value={search}
+                                placeholder="搜索 Skill"
+                                aria-label="搜索 Skill"
+                                onValueChange={(value) => {
+                                    setSearch(value);
+                                    setPage(1);
+                                }}
+                            />
+                        </div>
+                    </div>
+
+                    {skillContent}
+
+                    <div className="mt-6">
                         <PaginationBar
                             current={page}
                             pageSize={pageSize}
                             total={total}
                             itemLabel="个"
-                            pageSizeOptions={[20, 40, 80]}
+                            pageSizeOptions={[24, 48, 96]}
                             onChange={(nextPage, nextPageSize) => {
                                 setPage(nextPageSize !== pageSize ? 1 : nextPage);
                                 setPageSize(nextPageSize);
                             }}
                         />
-                    </section>
+                    </div>
                 </div>
-            </WorkspacePage>
+            </div>
 
             <AppModal
                 open={categoryEditorOpen}
@@ -803,15 +881,92 @@ export default function SkillsPage() {
     );
 }
 
+const SKILL_COVER_POOL = [
+    "/lovart-assets/skill-01.jpg",
+    "/lovart-assets/skill-02.jpg",
+    "/lovart-assets/skill-03.jpg",
+    "/lovart-assets/skill-04.jpg",
+    "/lovart-assets/skill-05.jpg",
+    "/lovart-assets/skill-06.jpg",
+    "/lovart-assets/skill-07.jpg",
+    "/lovart-assets/skill-08.jpg",
+    "/lovart-assets/skill-09.jpg",
+    "/lovart-assets/skill-10.jpg",
+    "/lovart-assets/skill-11.jpg",
+    "/lovart-assets/skill-12.jpg",
+    "/lovart-assets/skill-13.jpg",
+    "/lovart-assets/skill-14.jpg",
+    "/lovart-assets/skill-15.jpg",
+    "/lovart-assets/showcase-editorial-4.webp",
+    "/lovart-assets/showcase-editorial-5.webp",
+    "/lovart-assets/showcase-editorial-8.webp",
+    "/lovart-assets/showcase-editorial-9.webp",
+];
+
+function hashString(input: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i += 1) {
+        h ^= input.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+}
+
+function resolveSkillCover(skill: Skill): string {
+    const haystack = `${skill.skillName} ${skill.description || ""} ${skill.tag || ""}`.toLowerCase();
+    const h = hashString(skill.skillId || skill.skillName);
+
+    const semanticMatches: string[] = [];
+    if (/电商|商品|详情页|主图|带货|橱窗|淘宝|天猫|亚马逊|ecommerce/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-ecommerce-suite.jpg", "/lovart-assets/campaign-1.jpg", "/lovart-assets/campaign-2.jpg");
+    }
+    if (/品牌|logo|vi|视觉全案|标志|包装|brand/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-brand-craft.jpg", "/lovart-assets/campaign-3.jpg");
+    }
+    if (/分镜|镜头|storyboard/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-storyboard.jpg", "/lovart-assets/sys-drama-cinema.jpg");
+    }
+    if (/剧本|脚本|台词|文案|故事|script/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-script.jpg", "/lovart-assets/showcase-editorial-2.webp");
+    }
+    if (/角色|ip|人设|形象|吉祥物|character/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-character.jpg", "/lovart-assets/sys-pack-actor.jpg");
+    }
+    if (/演员|真人|模特|人像|写真|portrait|actor/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-actor.jpg", "/lovart-assets/showcase-editorial-1.webp");
+    }
+    if (/剪辑|成片|视频|短剧|影视|电影|tiktok|抖音|video|drama/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-editing.jpg", "/lovart-assets/sys-drama-cinema.jpg", "/lovart-assets/showcase-viral-video.jpg");
+    }
+    if (/特效|后期|合成|光影|vfx/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-vfx.jpg", "/lovart-assets/tool-touch-edit.webp");
+    }
+    if (/喜剧|搞笑|趣味|娱乐|comedy/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-pack-comedy.jpg");
+    }
+    if (/社媒|小红书|公众号|爆款|营销|投放|广告|social/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-social-viral.jpg", "/lovart-assets/schedule-1-radar.webp");
+    }
+    if (/网页|ui|ux|app|界面|前端|原型|落地页|web/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-web-ui.jpg", "/lovart-assets/tool-mockup.webp");
+    }
+    if (/海报|平面|创意|艺术|插画|封面|poster|creative/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-creative-layers.jpg", "/lovart-assets/assets-bento-moodboard.webp");
+    }
+
+    if (semanticMatches.length > 0) {
+        return semanticMatches[h % semanticMatches.length];
+    }
+    return SKILL_COVER_POOL[h % SKILL_COVER_POOL.length];
+}
+
 /**
- * 技能卡：分类色字形 tile + 名称（最多两行）+ 作者行，两行简介，底部是带标签的统计
- * （likeCount = 收藏数，addedCount = 加入技能库的人数）。
- * 整卡由名称按钮的伸展点击区打开详情；右上角常显紧凑的加入开关，编辑/更多在底部 hover 出现。
+ * Miora 1:1 水平技能卡片：
+ * 顶部标题 + 右上角更多操作与橙色启用开关（本人技能显示「我的」标签）；
+ * 左侧两行简介 + 作者/收藏/加入数，右侧 128×76px 可视化封面预览图（hover 浮现暗色遮罩与白色胶囊 CTA）。
  */
 function SkillCard({
     skill,
-    accentKey,
-    categoryLabel,
     libraryCategories,
     canCategorize,
     canManage,
@@ -841,82 +996,47 @@ function SkillCard({
 }) {
     const currentLibraryCategory = libraryCategories.find((category) => category.id === skill.libraryCategoryId);
     const libraryCategoryLabel = currentLibraryCategory?.name || (skill.libraryCategoryId ? "已归类" : "未分类");
-    const author = skill.effectiveUser.name || "未知用户";
+    const author = skill.effectiveUser.name || "官方";
+    const authorInitial = skillGlyph(author);
+    const coverSrc = resolveSkillCover(skill);
     const workbenchLabel = skill.sourceType === "github" ? "在工作台查看" : "在工作台编辑";
     const likeLabel = `${skill.isLike ? "取消收藏" : "收藏"}，${skill.likeCount} 人已收藏`;
     const menuItems = [
         { key: "detail", label: "查看详情" },
         ...(canManage
-            ? [{ key: "workbench", label: workbenchLabel }, { key: "edit", label: "编辑技能信息" }, { type: "divider" as const }, { key: "delete", label: "删除技能", danger: true }]
+            ? [
+                  { key: "workbench", label: workbenchLabel },
+                  { key: "edit", label: "编辑技能信息" },
+                  { type: "divider" as const },
+                  { key: "delete", label: "删除技能", danger: true },
+              ]
             : skill.isOwner
               ? []
               : [{ key: "toggle-added", label: skill.isAdded ? "从我的技能移除" : "加入我的技能", disabled: loading }]),
     ];
+
     return (
-        <article className={cn("product-collection-card skill-tile", skill.isAdded && "is-added")} data-accent={skillAccent(accentKey)}>
-            <div className="skill-tile-head">
-                <span className="skill-tile-glyph" aria-hidden="true">
-                    {skillGlyph(skill.skillName)}
-                </span>
-                <div className="skill-tile-heading">
-                    <h3 className="skill-tile-name">
-                        <button type="button" className="skill-tile-open" title={skill.skillName} onClick={onOpen}>
-                            <span className="skill-tile-name-text">{skill.skillName}</span>
-                        </button>
-                    </h3>
-                    <div className="skill-tile-byline">
-                        <span className="skill-tile-author" title={`作者：${author}`}>
-                            {author}
-                        </span>
-                        {canCategorize ? (
-                            <Dropdown
-                                trigger={["click"]}
-                                menu={{
-                                    selectable: true,
-                                    selectedKeys: [skill.libraryCategoryId || "__uncategorized__"],
-                                    items: [{ key: "__uncategorized__", label: "未分类" }, ...libraryCategories.map((category) => ({ key: category.id, label: category.name }))],
-                                    onClick: ({ key }) => onSetLibraryCategory(key === "__uncategorized__" ? "" : key),
-                                }}
-                            >
-                                <button type="button" className="skill-tile-chip is-picker" aria-label={`设置技能分类，当前为${libraryCategoryLabel}`} title="设置技能库分类" disabled={loading}>
-                                    <FolderInput aria-hidden="true" />
-                                    <span>{libraryCategoryLabel}</span>
-                                    <ChevronDown aria-hidden="true" />
-                                </button>
-                            </Dropdown>
-                        ) : categoryLabel ? (
-                            <span className="skill-tile-chip">{categoryLabel}</span>
-                        ) : null}
-                        {skill.isPrivate ? (
-                            <Tooltip title="仅自己可见">
-                                <span className="skill-tile-private" role="img" aria-label="仅自己可见">
-                                    <Lock aria-hidden="true" />
-                                </span>
-                            </Tooltip>
-                        ) : null}
-                    </div>
-                </div>
-            </div>
+        <article className={cn("miora-skill-card", skill.isAdded && "is-added")}>
+            <div className="miora-skill-card-top">
+                <button type="button" className="miora-skill-card-title-btn" title={skill.skillName} onClick={onOpen}>
+                    <span className="miora-skill-card-title">{skill.skillName}</span>
+                    {skill.isPrivate ? (
+                        <Tooltip title="仅自己可见">
+                            <Lock className="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+                        </Tooltip>
+                    ) : null}
+                </button>
 
-            <p className="skill-tile-description">{skill.description || "暂无技能简介"}</p>
-
-            <div className="skill-tile-footer">
-                <Tooltip title={likeLabel}>
-                    <button type="button" disabled={loading} className="skill-tile-stat is-like" aria-pressed={skill.isLike} aria-label={likeLabel} onClick={onLike}>
-                        <Heart aria-hidden="true" />
-                        <span>{formatSkillCount(skill.likeCount)}</span>
-                    </button>
-                </Tooltip>
-                <span className="skill-tile-stat" title={`${skill.addedCount} 人已加入技能库`}>
-                    <Users aria-hidden="true" />
-                    <span>{formatSkillCount(skill.addedCount)} 人加入</span>
-                </span>
-                {/* 次要操作：hover / focus-within 显示，触屏常显；菜单展开时保持可见。 */}
-                <div className="skill-tile-actions">
+                <div className="miora-skill-card-top-actions">
                     {canManage ? (
                         <Tooltip title={workbenchLabel}>
-                            <button type="button" className="product-icon-button skill-tile-edit" aria-label={`${workbenchLabel}：${skill.skillName}`} onClick={onOpenWorkbench}>
-                                <Pencil />
+                            <button
+                                type="button"
+                                className="miora-skill-icon-btn"
+                                aria-label={`${workbenchLabel}：${skill.skillName}`}
+                                onClick={onOpenWorkbench}
+                            >
+                                <Pencil className="size-3.5" aria-hidden="true" />
                             </button>
                         </Tooltip>
                     ) : null}
@@ -925,43 +1045,154 @@ function SkillCard({
                         placement="bottomRight"
                         menu={{
                             items: menuItems,
-                            onClick: ({ key }) => (key === "detail" ? onOpen() : key === "workbench" ? onOpenWorkbench() : key === "edit" ? onEdit() : key === "delete" ? onDelete() : onAdd()),
+                            onClick: ({ key }) =>
+                                key === "detail"
+                                    ? onOpen()
+                                    : key === "workbench"
+                                      ? onOpenWorkbench()
+                                      : key === "edit"
+                                        ? onEdit()
+                                        : key === "delete"
+                                          ? onDelete()
+                                          : onAdd(),
                         }}
                     >
-                        <button type="button" className="product-icon-button skill-tile-more" aria-label={`${skill.skillName} 更多操作`} title="更多操作">
-                            <MoreHorizontal />
+                        <button
+                            type="button"
+                            className="miora-skill-icon-btn"
+                            aria-label={`${skill.skillName} 更多操作`}
+                            title="更多操作"
+                        >
+                            <MoreHorizontal className="size-4" aria-hidden="true" />
                         </button>
                     </Dropdown>
+
+                    {skill.isOwner ? (
+                        <span className="miora-skill-own-badge" title="你创建或导入的技能，始终保留在我的技能中">
+                            我创建的
+                        </span>
+                    ) : (
+                        <Tooltip title={skill.isAdded ? "已加入我的技能，点击移除" : "加入我的技能"}>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={skill.isAdded}
+                                aria-label={skill.isAdded ? `从我的技能移除 ${skill.skillName}` : `加入我的技能 ${skill.skillName}`}
+                                className={cn("miora-skill-switch", skill.isAdded && "is-on")}
+                                disabled={loading}
+                                onClick={onAdd}
+                            >
+                                <span className="miora-skill-switch-thumb" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
+                    )}
                 </div>
             </div>
 
-            {/* 加入状态是持久业务状态，常显：未加入为细线 +，已加入为安静的对勾。
-                作者本人的技能不需要「加入」，但也不能什么都不显示——那会让用户把「没有按钮」误判成缺少操作。 */}
-            {skill.isOwner ? (
-                <div className="skill-tile-corner">
-                    <span className="skill-tile-own" title="你创建或导入的技能，其他用户可在广场加入">
-                        我的
-                    </span>
+            <div className="miora-skill-card-body">
+                <div className="miora-skill-card-content">
+                    <p className="miora-skill-card-desc" onClick={onOpen}>
+                        {skill.description || "暂无技能简介"}
+                    </p>
+
+                    <div className="miora-skill-card-footer">
+                        <div className="miora-skill-card-author" title={`作者：${author}`}>
+                            <span className="miora-skill-author-dot" aria-hidden="true">
+                                {authorInitial}
+                            </span>
+                            <span className="truncate">{author}</span>
+                            {canCategorize ? (
+                                <Dropdown
+                                    trigger={["click"]}
+                                    menu={{
+                                        selectable: true,
+                                        selectedKeys: [skill.libraryCategoryId || "__uncategorized__"],
+                                        items: [
+                                            { key: "__uncategorized__", label: "未分类" },
+                                            ...libraryCategories.map((category) => ({ key: category.id, label: category.name })),
+                                        ],
+                                        onClick: ({ key }) => onSetLibraryCategory(key === "__uncategorized__" ? "" : key),
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        className="miora-skill-chip"
+                                        aria-label={`设置技能分类，当前为${libraryCategoryLabel}`}
+                                        title="设置技能库分类"
+                                        disabled={loading}
+                                    >
+                                        <FolderInput className="size-3 shrink-0" aria-hidden="true" />
+                                        <span className="truncate">{libraryCategoryLabel}</span>
+                                        <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+                                    </button>
+                                </Dropdown>
+                            ) : null}
+                        </div>
+
+                        <div className="miora-skill-card-metrics">
+                            <Tooltip title={likeLabel}>
+                                <button
+                                    type="button"
+                                    disabled={loading}
+                                    className="miora-skill-metric-btn"
+                                    aria-pressed={skill.isLike}
+                                    aria-label={likeLabel}
+                                    onClick={onLike}
+                                >
+                                    <Heart className={cn("size-3.5", skill.isLike && "fill-current")} aria-hidden="true" />
+                                    <span>{formatSkillCount(skill.likeCount)}</span>
+                                </button>
+                            </Tooltip>
+                            <span className="miora-skill-metric-btn" title={`${skill.addedCount} 人已加入技能库`}>
+                                <Users className="size-3.5" aria-hidden="true" />
+                                <span>{formatSkillCount(skill.addedCount)}</span>
+                            </span>
+                        </div>
+                    </div>
                 </div>
-            ) : (
-                <div className="skill-tile-corner">
-                    <Tooltip title={skill.isAdded ? "已加入我的技能，点击移除" : "加入我的技能"}>
-                        <button type="button" className="skill-tile-add" aria-pressed={skill.isAdded} aria-label={skill.isAdded ? `从我的技能移除 ${skill.skillName}` : `加入我的技能 ${skill.skillName}`} disabled={loading} onClick={onAdd}>
-                            {loading ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : skill.isAdded ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
-                            <span>{skill.isAdded ? "已加入" : "加入"}</span>
+
+                <div
+                    className="miora-skill-cover-wrap"
+                    onClick={onOpen}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onOpen();
+                        }
+                    }}
+                    aria-label={`查看 ${skill.skillName} 详情`}
+                >
+                    <img src={coverSrc} alt={skill.skillName} loading="lazy" />
+                    <div className="miora-skill-cover-overlay">
+                        <button
+                            type="button"
+                            className="miora-skill-cover-cta"
+                            disabled={loading}
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                if (skill.isAdded || skill.isOwner) {
+                                    onOpen();
+                                } else {
+                                    onAdd();
+                                }
+                            }}
+                        >
+                            {skill.isAdded || skill.isOwner ? "查看详情" : "安装技能"}
                         </button>
-                    </Tooltip>
+                    </div>
                 </div>
-            )}
+            </div>
         </article>
     );
 }
 
 function SkillSkeleton() {
     return (
-        <div className="skill-tile-grid" aria-busy="true" aria-label="正在加载技能">
-            {Array.from({ length: 8 }, (_, index) => (
-                <div key={index} className="skill-tile-skeleton" />
+        <div className="miora-skills-grid" aria-busy="true" aria-label="正在加载技能">
+            {Array.from({ length: 9 }, (_, index) => (
+                <div key={index} className="miora-skill-skeleton" />
             ))}
         </div>
     );

@@ -59,7 +59,13 @@ func (s *Service) ListDesignDocuments(userID string) ([]DesignDocumentSummary, e
 	}
 	summaries := make([]DesignDocumentSummary, 0, len(documents))
 	for _, document := range documents {
-		summaries = append(summaries, designListSummary(document))
+		summary := designListSummary(document)
+		if strings.TrimSpace(summary.CoverURL) == "" {
+			if full, err := s.repo.GetDesignDocument(userID, document.ID); err == nil && full != nil {
+				summary.CoverURL = extractDesignCoverURL(full.DocJSON)
+			}
+		}
+		summaries = append(summaries, summary)
 	}
 	return summaries, nil
 }
@@ -233,6 +239,67 @@ func designSubModule(docJSON string) string {
 		return ""
 	}
 	return doc.Metadata.SubModule
+}
+
+func extractDesignCoverURL(docJSON string) string {
+	var doc struct {
+		Pages []struct {
+			Elements []struct {
+				Kind    string `json:"kind"`
+				Hidden  bool   `json:"hidden"`
+				Src     string `json:"src"`
+				AssetID string `json:"assetId"`
+			} `json:"elements"`
+		} `json:"pages"`
+	}
+	if json.Unmarshal([]byte(docJSON), &doc) != nil {
+		return ""
+	}
+	for _, page := range doc.Pages {
+		for _, el := range page.Elements {
+			if el.Kind != "image" || el.Hidden {
+				continue
+			}
+			if key := strings.TrimSpace(el.AssetID); key != "" {
+				if id := resourceIDFromKey(key); id != "" {
+					return "/api/resources/" + id + "/file"
+				}
+			}
+			src := strings.TrimSpace(el.Src)
+			if src == "" {
+				continue
+			}
+			if id := resourceIDFromKey(src); id != "" {
+				return "/api/resources/" + id + "/file"
+			}
+			return src
+		}
+	}
+	return ""
+}
+
+func resourceIDFromKey(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "resource:") {
+		id := strings.TrimSpace(strings.TrimPrefix(trimmed, "resource:"))
+		if id != "" && !strings.ContainsAny(id, "/?# ") {
+			return id
+		}
+	}
+	if strings.Contains(trimmed, "/resources/") {
+		parts := strings.Split(trimmed, "/resources/")
+		if len(parts) > 1 {
+			seg := strings.SplitN(parts[len(parts)-1], "/", 2)[0]
+			seg = strings.SplitN(seg, "?", 2)[0]
+			if seg != "" {
+				return seg
+			}
+		}
+	}
+	if len(trimmed) >= 16 && !strings.ContainsAny(trimmed, ":/?# ") {
+		return trimmed
+	}
+	return ""
 }
 
 func designView(document model.DesignDocument) *DesignDocumentView {

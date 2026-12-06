@@ -577,7 +577,7 @@ export function DesignEnhanceModule() {
                 "enhance",
             );
             allowNavigation.current = true;
-            navigate(`/plugins/design/${destination}`);
+            navigate(destination === "art" ? "/art/canvas" : `/plugins/design/${destination}`);
         });
     };
     const selectMode = (next: EnhanceKind) => {

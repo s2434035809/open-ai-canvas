@@ -1,19 +1,5 @@
 import { Popover } from "antd";
-import {
-    ChevronRight,
-    ChevronsUpDown,
-    CircleUserRound,
-    History as HistoryIcon,
-    Image as ImageIcon,
-    Infinity as InfinityIcon,
-    Palette,
-    PanelLeftClose,
-    PanelLeftOpen,
-    ShoppingBag,
-    Users,
-    Video,
-    Wallet,
-} from "lucide-react";
+import { Brain, Brush, ChevronRight, ChevronsUpDown, CircleUserRound, History as HistoryIcon, Image as ImageIcon, Infinity as InfinityIcon, Package, Palette, PanelLeftClose, PanelLeftOpen, Plug, Puzzle, Search, ShoppingBag, Users, Video, Wallet, X } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -28,7 +14,7 @@ import { Kbd } from "@/components/ui/base/kbd";
 import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-tools";
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { aceternityMotion } from "@/lib/aceternity-motion";
-import { DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
+import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isArtBoardPath, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
@@ -58,6 +44,7 @@ export type WorkspaceNavItem = {
 
 type WorkspaceNavGroup = {
     heading?: string;
+    kind?: "studio";
     items: WorkspaceNavItem[];
 };
 
@@ -65,6 +52,7 @@ type WorkspaceNavGroup = {
 const COLLAPSED_TITLE_KEYS: Record<string, string> = {
     home: "nav.collapsed.home",
     projects: "nav.collapsed.projects",
+    art: "nav.collapsed.art",
     canvas: "nav.collapsed.canvas",
     assets: "nav.collapsed.assets",
     skills: "nav.collapsed.skills",
@@ -79,28 +67,35 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
 }
 
 function buildNav(features: FeatureAvailability, isAdmin: boolean, designEnabled: boolean, t: TFunction, canUseSkills: boolean): { groups: WorkspaceNavGroup[]; footer: WorkspaceNavItem[] } {
+    const studioItems: WorkspaceNavItem[] = [
+        { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") },
+        ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
+        { id: "art", title: t("nav.sidebar.art"), icon: Brush, to: ART_BOARD_ROOT_PATH },
+        ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: ShoppingBag, to: "/ecommerce" }] : []),
+    ];
+
     const groups: WorkspaceNavGroup[] = [
         {
             items: [
                 { ...toolItem("create", "/", t), id: "home", title: t("nav.sidebar.home") },
-                { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
-                { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") },
-                ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", icon: Users, to: "/teams" }] : []),
-                ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
-                ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: ShoppingBag, to: "/ecommerce" }] : []),
-            ],
-        },
-        {
-            heading: t("nav.sidebar.headingTools"),
-            items: [
                 ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImageIcon, to: "/toolbox/image" }] : []),
                 ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Video, to: "/toolbox/video" }] : []),
-                ...(canUseSkills ? [{ ...toolItem("skills", "/skills", t), title: t("nav.sidebar.skills") }] : []),
-                ...(designEnabled ? [{ id: "design", title: t("nav.sidebar.design"), icon: Palette, to: DESIGN_STUDIO_ROOT_PATH }] : []),
+                { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
                 ...(features.pluginCenterEnabled || isAdmin ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
-                ...(features.taskCenterEnabled ? [{ id: "tasks", title: t("nav.sidebar.history"), icon: HistoryIcon, to: "/tasks" }] : []),
+                { id: "skills-hub", title: "技能 · 连接器 · 记忆", icon: Package, to: "/skills" },
+                ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", icon: Users, to: "/teams" }] : []),
+                ...(designEnabled ? [{ id: "design", title: t("nav.sidebar.design"), icon: Palette, to: DESIGN_STUDIO_ROOT_PATH }] : []),
             ],
         },
+        ...(studioItems.length
+            ? [
+                  {
+                      heading: "Studio",
+                      kind: "studio" as const,
+                      items: studioItems,
+                  },
+              ]
+            : []),
     ];
 
     // 管理、设置和退出登录不再占据参考站式侧栏底部，而是通过用户卡片菜单进入。
@@ -169,20 +164,34 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
         return (
             <div className="app-workspace-sidebar-brand-row is-collapsed relative shrink-0 flex items-center justify-center px-3 pt-3">
                 {user && teamsEnabled ? (
-                    <TeamSpaceSwitcher collapsed onNavigate={onNavigate} />
+                    <>
+                        <TeamSpaceSwitcher collapsed onNavigate={onNavigate} />
+                        <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
+                            <PanelLeftOpen aria-hidden />
+                        </button>
+                    </>
                 ) : (
-                    <Link to="/" state={{ creationHome: true }} onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.brandHome", { brand: appearance.brandName })}>
-                        <BrandLogoFrame
-                            className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
-                            logoClassName="size-5 object-contain"
-                            alt=""
-                            fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
-                        />
-                    </Link>
+                    <button
+                        type="button"
+                        onClick={onExpand}
+                        className="app-workspace-sidebar-brand-button group"
+                        aria-label={t("shell.expandSidebarMenu")}
+                        title="展开侧边栏"
+                    >
+                        {appearance.logoConfigured ? (
+                            <BrandLogoFrame
+                                className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
+                                logoClassName="size-5 object-contain"
+                                alt=""
+                                fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
+                            />
+                        ) : (
+                            <span className="miora-aklio-collapsed-mark" aria-hidden="true">
+                                <img src="/logo-aklio-owl.png?v=3" alt="Aklio" className="miora-aklio-owl-icon" draggable={false} />
+                            </span>
+                        )}
+                    </button>
                 )}
-                <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
-                    <PanelLeftOpen aria-hidden />
-                </button>
             </div>
         );
     }
@@ -202,23 +211,24 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
             {user && teamsEnabled ? (
                 <TeamSpaceSwitcher collapsed={false} onNavigate={onNavigate} />
             ) : (
-                <Link to="/" state={{ creationHome: true }} onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.brandHome", { brand: appearance.brandName })}>
-                    <span className="flex min-w-0 items-center gap-2">
-                        {mark}
-                        <span className="flex min-w-0 flex-col">
-                            <span className="app-workspace-brand-wordmark truncate text-[var(--fs-body)] leading-none font-semibold">{appearance.brandName}</span>
-                            <span className="mt-1 truncate text-[var(--fs-label)] leading-none text-foreground/60">{t("shell.workbench")}</span>
+                <Link to="/" state={{ creationHome: true }} onClick={onNavigate} className="app-workspace-sidebar-brand-button group" aria-label="Aklio AI Studio">
+                    {appearance.logoConfigured ? (
+                        <span className="flex min-w-0 items-center gap-2">
+                            {mark}
+                            <span className="flex min-w-0 flex-col">
+                                <span className="app-workspace-brand-wordmark truncate text-[var(--fs-body)] leading-none font-semibold">{appearance.brandName}</span>
+                                <span className="mt-1 truncate text-[var(--fs-label)] leading-none text-foreground/60">{t("shell.workbench")}</span>
+                            </span>
                         </span>
-                    </span>
+                    ) : (
+                        <span className="miora-aklio-wordmark-wrap">
+                            <img src="/logo-aklio-dark.png" alt="Aklio AI Studio" className="miora-aklio-wordmark is-dark" draggable={false} />
+                            <img src="/logo-aklio-light.png" alt="Aklio AI Studio" className="miora-aklio-wordmark is-light" draggable={false} />
+                        </span>
+                    )}
                 </Link>
             )}
-            <button
-                type="button"
-                className="product-icon-button app-workspace-brand-toggle"
-                aria-label={t("shell.collapseSidebar")}
-                title={t("shell.collapseSidebar")}
-                onClick={onCollapse}
-            >
+            <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.collapseSidebar")} title={t("shell.collapseSidebar")} onClick={onCollapse}>
                 <PanelLeftClose aria-hidden />
             </button>
         </div>
@@ -363,11 +373,47 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, onLogout, collaps
         if (hasActive) setIsOpen(true);
     }, [hasActive]);
 
+    const isStudioMiniGrid = group.kind === "studio" && !collapsed;
+    const miniItems = isStudioMiniGrid ? group.items : [];
+    const restItems = isStudioMiniGrid ? [] : group.items;
+
     const content = (
         <div className="flex flex-col gap-1">
-            {group.items.map((item) => (
-                <NavItem key={item.id} item={item} activeId={activeId} onSelect={onNavigate} onOpenSearch={onOpenSearch} onLogout={onLogout} collapsed={collapsed} />
-            ))}
+            {isStudioMiniGrid ? (
+                <div className="miora-sidebar-studio-grid">
+                    {miniItems.map((item, idx) => {
+                        const Icon = item.icon;
+                        const isActive = activeId === item.id;
+                        const linkTo = item.to || "/";
+                        return (
+                            <Link
+                                key={item.id}
+                                to={linkTo}
+                                viewTransition
+                                aria-current={isActive ? "page" : undefined}
+                                data-studio-slot={idx % 4}
+                                className={cn("miora-sidebar-studio-tile", isActive && "is-active")}
+                                title={item.title}
+                                onClick={() => onNavigate()}
+                                onFocus={() => preloadWorkspaceRoute(linkTo)}
+                                onPointerEnter={() => preloadWorkspaceRoute(linkTo)}
+                            >
+                                <span className="miora-sidebar-studio-icon" aria-hidden>
+                                    {Icon ? <Icon className="size-4" strokeWidth={1.9} /> : null}
+                                    {item.badge ? <span className="miora-sidebar-studio-badge">{item.badge}</span> : null}
+                                </span>
+                                <span className="miora-sidebar-studio-label">{item.title}</span>
+                            </Link>
+                        );
+                    })}
+                </div>
+            ) : null}
+            {restItems.map((item) => {
+                if (item.id === "skills-hub") {
+                    return <SkillsHubPopoverNavItem key={item.id} item={item} activeId={activeId} collapsed={collapsed} onSelect={onNavigate} />;
+                }
+                return <NavItem key={item.id} item={item} activeId={activeId} onSelect={onNavigate} onOpenSearch={onOpenSearch} onLogout={onLogout} collapsed={collapsed} />;
+            })}
         </div>
     );
 
@@ -391,15 +437,94 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, onLogout, collaps
     );
 }
 
+function SkillsHubPopoverNavItem({ item, activeId, collapsed, onSelect }: { item: WorkspaceNavItem; activeId: string; collapsed: boolean; onSelect: () => void }) {
+    const [open, setOpen] = useState(false);
+    const { pathname, search } = useLocation();
+    const Icon = item.icon;
+    const isActive = activeId === "skills-hub";
+    const reducedMotion = useReducedMotion();
+    const entries = [
+        { to: "/skills", title: "技能", desc: "可复用的提示词与工作流", icon: Puzzle, active: pathname.startsWith("/skills") },
+        { to: "/connectors", title: "连接器", desc: "连接你常用的应用", icon: Plug, active: pathname.startsWith("/connectors") },
+        { to: "/settings?section=agent-memory", title: "记忆", desc: "影策对你的记忆", icon: Brain, active: pathname.startsWith("/settings") && search.includes("agent-memory") },
+    ];
+
+    const popoverContent = (
+        <div className="miora-hub-popover-card" role="menu" aria-label="技能 · 连接器 · 记忆">
+            {entries.map((entry) => {
+                const EntryIcon = entry.icon;
+                return (
+                    <Link
+                        key={entry.to}
+                        to={entry.to}
+                        role="menuitem"
+                        className={cn("miora-hub-popover-item", entry.active && "is-active")}
+                        onClick={() => {
+                            setOpen(false);
+                            onSelect();
+                        }}
+                    >
+                        <span className="miora-hub-popover-icon" aria-hidden>
+                            <EntryIcon className="size-4" strokeWidth={1.85} />
+                        </span>
+                        <span className="miora-hub-popover-copy">
+                            <strong>{entry.title}</strong>
+                            <span>{entry.desc}</span>
+                        </span>
+                    </Link>
+                );
+            })}
+        </div>
+    );
+
+    return (
+        <div className="flex flex-col">
+            <Popover open={open} onOpenChange={setOpen} trigger="hover" mouseEnterDelay={0.12} placement="rightTop" arrow={false} rootClassName="workspace-quiet-popup" content={popoverContent}>
+                <Link
+                    to="/skills"
+                    viewTransition
+                    aria-current={isActive ? "page" : undefined}
+                    data-nav-id={item.id}
+                    aria-label={collapsed ? item.title : undefined}
+                    title={collapsed ? item.title : undefined}
+                    onClick={() => {
+                        setOpen(false);
+                        onSelect();
+                    }}
+                    onFocus={() => preloadWorkspaceRoute("/skills")}
+                    onPointerEnter={() => preloadWorkspaceRoute("/skills")}
+                    className={cn(
+                        "app-workspace-nav-link group relative isolate flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--r-md)] px-3 py-2 text-[var(--fs-body)] transition-[color,transform] duration-200 select-none",
+                        collapsed && "is-collapsed",
+                        isActive ? "is-active font-medium" : "text-foreground/62 hover:bg-surface-hover hover:text-foreground",
+                    )}
+                >
+                    {isActive ? <motion.span layoutId="workspace-nav-active-pill" className="app-workspace-nav-active-pill" aria-hidden transition={reducedMotion ? { duration: 0 } : aceternityMotion.spring.dock} /> : null}
+                    <span className="app-workspace-nav-main flex min-w-0 items-center gap-2">
+                        {Icon ? (
+                            <span className="app-workspace-nav-icon" aria-hidden>
+                                <Icon className="size-4.5 shrink-0" strokeWidth={2.2} />
+                            </span>
+                        ) : null}
+                        <span className="app-workspace-nav-title truncate">{collapsed ? "技能" : item.title}</span>
+                    </span>
+                </Link>
+            </Popover>
+        </div>
+    );
+}
+
 // 菜单项 id 与实际路由不一定同名：/toolbox/image 和 /toolbox/video 共用 toolbox 前缀，
 // 只取首段会让两者都匹配不到任何菜单项，侧栏因此没有高亮；/plugins/design
 // 是独立工作台，高亮要落到它自己的入口而不是「插件」。
 export function workspaceNavActiveId(pathname: string, section?: string | null) {
     const segments = pathname.split("/").filter(Boolean);
+    if (isArtBoardPath(pathname)) return "art";
     if (isDesignStudioPath(pathname)) return "design";
     if (segments[0] === "toolbox" && segments[1]) return `toolbox-${segments[1]}`;
     const slug = segments[0] || "home";
     if (slug === "create" || slug === "c") return "home";
+    if (slug === "skills" || slug === "connectors" || (slug === "settings" && section === "agent-memory")) return "skills-hub";
     return slug === "settings" && section ? `settings:${section}` : slug;
 }
 
@@ -436,6 +561,8 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const sectionsRef = useRef<HTMLDivElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const [sidebarSearch, setSidebarSearch] = useState("");
     const [scrollState, setScrollState] = useState({ hasTopFade: false, hasBottomFade: false });
     const handleScroll = () => {
         const element = scrollRef.current;
@@ -460,6 +587,45 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
         <div className={cn("app-workspace-sidebar-nav flex h-full shrink-0 flex-col", collapsed && "is-collapsed")}>
             <WorkspaceSwitcher collapsed={collapsed} onNavigate={onNavigate} onExpand={onExpand} onCollapse={onCollapse} />
 
+            {!teamId ? (
+                <div className={cn("miora-sidebar-search-wrap shrink-0 px-3 pt-3", collapsed && "is-collapsed")}>
+                    {collapsed ? (
+                        <button
+                            type="button"
+                            className="miora-sidebar-search-btn is-collapsed"
+                            onClick={() => {
+                                onExpand();
+                                window.requestAnimationFrame(() => searchInputRef.current?.focus());
+                            }}
+                            aria-label="搜索项目"
+                            title="搜索项目"
+                        >
+                            <Search className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
+                        </button>
+                    ) : (
+                        <label className="miora-sidebar-search-box">
+                            <Search className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />
+                            <input
+                                ref={searchInputRef}
+                                type="text"
+                                value={sidebarSearch}
+                                onChange={(event) => setSidebarSearch(event.target.value)}
+                                onKeyDown={(event) => {
+                                    if (event.key === "Escape") setSidebarSearch("");
+                                }}
+                                placeholder="搜索项目"
+                                aria-label="搜索项目"
+                            />
+                            {sidebarSearch ? (
+                                <button type="button" className="miora-sidebar-search-clear" aria-label="清空搜索" onClick={() => setSidebarSearch("")}>
+                                    <X className="size-3" />
+                                </button>
+                            ) : null}
+                        </label>
+                    )}
+                </div>
+            ) : null}
+
             <LayoutGroup id="workspace-sidebar-nav">
                 <div
                     ref={scrollRef}
@@ -472,12 +638,47 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                     )}
                 >
                     <div ref={sectionsRef} className="app-workspace-sidebar-sections">
-                        <nav className="app-workspace-sidebar-navigation" aria-label={t("nav.sections.create")}>
-                            {groups.map((group, index) => (
-                                <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onOpenSearch={onOpenSearch} onLogout={() => void handleLogout()} collapsed={collapsed} />
-                            ))}
-                        </nav>
-                        {!collapsed && user && !teamId ? <WorkspaceSidebarHistory key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
+                        {sidebarSearch.trim() && !collapsed && user && !teamId ? (
+                            <div className="app-workspace-nav-group flex shrink-0 flex-col">
+                                <WorkspaceSidebarHistory
+                                    key={`search-${user.id}`}
+                                    userId={user.id}
+                                    searchQuery={sidebarSearch}
+                                    onNavigate={() => {
+                                        setSidebarSearch("");
+                                        onNavigate();
+                                    }}
+                                />
+                            </div>
+                        ) : (
+                            <nav className="app-workspace-sidebar-navigation" aria-label={t("nav.sections.create")}>
+                                {groups.map((group, index) => (
+                                    <NavGroup key={index} group={group} activeId={activeId} onNavigate={onNavigate} onOpenSearch={onOpenSearch} onLogout={() => void handleLogout()} collapsed={collapsed} />
+                                ))}
+                                {!teamId && (features.taskCenterEnabled || (!collapsed && user)) ? (
+                                    <div className="app-workspace-nav-group flex shrink-0 flex-col" data-nav-group-heading="我的空间">
+                                        {!collapsed ? (
+                                            <div className="app-workspace-nav-group-toggle select-none" style={{ cursor: "default" }}>
+                                                <span className="app-workspace-nav-group-label">我的空间</span>
+                                            </div>
+                                        ) : null}
+                                        <div className="flex min-h-0 flex-col gap-1 pt-1">
+                                            {features.taskCenterEnabled ? (
+                                                <NavItem
+                                                    item={{ id: "tasks", title: t("nav.sidebar.history"), icon: HistoryIcon, to: "/tasks" }}
+                                                    activeId={activeId}
+                                                    onSelect={onNavigate}
+                                                    onOpenSearch={onOpenSearch}
+                                                    onLogout={() => void handleLogout()}
+                                                    collapsed={collapsed}
+                                                />
+                                            ) : null}
+                                            {!collapsed && user ? <WorkspaceSidebarHistory key={user.id} userId={user.id} onNavigate={onNavigate} /> : null}
+                                        </div>
+                                    </div>
+                                ) : null}
+                            </nav>
+                        )}
                     </div>
                 </div>
             </LayoutGroup>

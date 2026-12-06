@@ -1,0 +1,2059 @@
+/* ==========================================================================
+   Yingce Full Architecture Overhaul — 1:1 Replication of miora.design
+   --------------------------------------------------------------------------
+   Architectural Changes:
+   1. Floating transparent Topbar on homepage (`is-creation-workspace`) so
+      the atmospheric Miora Hero reaches top: 0px edge-to-edge.
+   2. Borderless #161616 Miora Sidebar with 4-across colored Studio mini-tiles
+      (violet, amber, blue, emerald) + active #1D1D1D pill with #FA7014 icon.
+   3. Hero Composer: Miora rgba(56,56,56,0.36) + blur(20px) + fiery orange
+      active mode pill + single-row 36px Miora skill pills underneath.
+   4. Recent Canvases: Miora 16:9 full-bleed Studio cards with dark bottom
+      scrim and scale(1.03) hover lift.
+   5. Inspiration Hall: Miora media-only full-bleed gallery wall with hover
+      scrim, title reveal, and 1-click "做同款" pill.
+   - Strict Isolation: `.app-product-workspace` only — `/canvas/:id` (free
+     canvas editor), `/admin`, and custom skins stay 100% untouched.
+   ========================================================================== */
+
+.app-product-workspace {
+    --miora-content-max: 1392px;
+    --miora-frame-max: 1488px;
+    --miora-page-gutter: 48px;
+    --miora-composer-max: 960px;
+}
+
+/* --------------------------------------------------------------------------
+   LIGHT MODE — miora.design :root
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-overlays.app-product-overlays {
+    --user-page-bg: #f9f9f9;
+    --miora-sidebar-bg: #f4f4f4;
+    --user-surface: #ffffff;
+    --user-surface-raised: #ffffff;
+    --user-surface-muted: #f0f0f0;
+    --user-surface-hover: #e8e8e8;
+    --miora-skill-bg: #e8e8e8;
+    --miora-skill-hover: #dfdfdf;
+    --miora-nav-active: #e8e8e8;
+    --miora-card-border: #ececec;
+    --user-border: rgba(0, 0, 0, 0.07);
+    --user-border-strong: rgba(0, 0, 0, 0.14);
+    --user-ink: rgba(0, 0, 0, 0.88);
+    --user-ink-muted: rgba(0, 0, 0, 0.61);
+    --user-ink-soft: rgba(0, 0, 0, 0.42);
+    --miora-brand: #f76a00;
+    --miora-brand-hover: #ff7b1a;
+    --miora-brand-active: #e05e00;
+    --miora-brand-ink: rgba(255, 255, 255, 0.95);
+    --miora-pill-active-bg:
+        linear-gradient(107deg, #ffc074 0%, rgba(255, 192, 116, 0) 47.79%),
+        radial-gradient(83.07% 100% at 50% 100%, #ff4d00 0%, #ff8400 100%);
+    --miora-pill-active-shadow: inset 0 -2px 4px 0 rgba(247, 106, 0, 0.6);
+    --miora-pill-active-ink: rgba(255, 255, 255, 0.95);
+    --miora-pill-idle-shadow: inset 0 -2px 4px 0 rgba(0, 0, 0, 0.02);
+    --miora-composer-bg: rgba(255, 255, 255, 0.84);
+    --miora-composer-shadow: 0 4px 36px rgba(0, 0, 0, 0.06);
+    --miora-card-hover-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+    --miora-hero-glow:
+        radial-gradient(620px 340px at 50% -20px, rgba(255, 148, 42, 0.16) 0%, rgba(255, 200, 120, 0.06) 44%, transparent 78%);
+    --user-accent: #f76a00;
+    --user-accent-soft: rgba(247, 106, 0, 0.12);
+    --control-focus-ring: rgba(247, 106, 0, 0.32);
+    --button-primary-bg: #f76a00;
+    --button-primary-hover-bg: #ff7b1a;
+    --button-primary-active-bg: #e05e00;
+    --button-primary-fg: rgba(255, 255, 255, 0.95);
+    --user-radius-card: 16px;
+    --user-radius-media: 15px;
+    --library-surface: #ffffff;
+    --library-surface-hover: #f7f7f7;
+    --library-cover-surface: #efefef;
+    --library-icon-surface: #e8e8e8;
+}
+
+/* --------------------------------------------------------------------------
+   DARK MODE — miora.design :root.dark
+   -------------------------------------------------------------------------- */
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace,
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-overlays.app-product-overlays {
+    --user-page-bg: #0c0c0c;
+    --miora-sidebar-bg: #161616;
+    --user-surface: #161616;
+    --user-surface-raised: #1d1d1d;
+    --user-surface-muted: #1d1d1d;
+    --user-surface-hover: #262626;
+    --miora-skill-bg: #222222;
+    --miora-skill-hover: #2a2a2a;
+    --miora-nav-active: #1d1d1d;
+    --miora-card-border: #222222;
+    --user-border: rgba(255, 255, 255, 0.08);
+    --user-border-strong: rgba(255, 255, 255, 0.16);
+    --user-ink: rgba(255, 255, 255, 0.93);
+    --user-ink-muted: rgba(255, 255, 255, 0.69);
+    --user-ink-soft: rgba(255, 255, 255, 0.42);
+    --miora-brand: #fa7014;
+    --miora-brand-hover: #ff822e;
+    --miora-brand-active: #e35d04;
+    --miora-brand-ink: rgba(255, 255, 255, 0.95);
+    --miora-pill-active-bg:
+        linear-gradient(115deg, #ffd574 0%, rgba(255, 213, 116, 0) 46.5%),
+        radial-gradient(79.71% 100% at 100% 100%, #ff5900 0%, #ffa94e 100%);
+    --miora-pill-active-shadow: inset 0 -2px 6px 0 #ffcf7b;
+    --miora-pill-active-ink: rgba(0, 0, 0, 0.95);
+    --miora-pill-idle-shadow: inset 0 -2px 4px 0 rgba(255, 255, 255, 0.05);
+    --miora-composer-bg: rgba(56, 56, 56, 0.36);
+    --miora-composer-shadow: 0 8px 32px rgba(0, 0, 0, 0.42);
+    --miora-card-hover-shadow: 0 0 24px rgba(0, 0, 0, 0.85);
+    --miora-hero-glow:
+        radial-gradient(680px 440px at 84% 8%, rgba(255, 168, 76, 0.24) 0%, rgba(250, 112, 20, 0.08) 42%, transparent 72%),
+        radial-gradient(560px 380px at 56% 0%, rgba(56, 98, 168, 0.14) 0%, transparent 70%);
+    --user-accent: #fa7014;
+    --user-accent-soft: rgba(250, 112, 20, 0.16);
+    --control-focus-ring: rgba(250, 112, 20, 0.38);
+    --button-primary-bg: #fa7014;
+    --button-primary-hover-bg: #ff822e;
+    --button-primary-active-bg: #e35d04;
+    --button-primary-fg: rgba(255, 255, 255, 0.95);
+    --library-surface: #161616;
+    --library-surface-hover: #1d1d1d;
+    --library-cover-surface: #121212;
+    --library-icon-surface: #222222;
+}
+
+/* --------------------------------------------------------------------------
+   1. Architecture: Floating Transparent Topbar on Creation Homepage
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-creation-workspace .app-workspace-topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 25;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 0 !important;
+    pointer-events: none;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-creation-workspace .app-workspace-topbar > * {
+    pointer-events: auto;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-creation-workspace .app-workspace-topbar-breadcrumb {
+    opacity: 0;
+    pointer-events: none;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-topbar {
+    background: color-mix(in srgb, var(--user-page-bg) 82%, transparent) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--user-border) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-topbar-wallet {
+    background: color-mix(in srgb, var(--user-surface-muted) 84%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--user-border);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-topbar-topup {
+    background: var(--user-ink) !important;
+    color: var(--user-page-bg) !important;
+    border-radius: 999px !important;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   2. Architecture: Miora Borderless Sidebar + 4-Column Colored Studio Grid
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar {
+    background: var(--miora-sidebar-bg) !important;
+    border-right: 0 !important;
+}
+
+/* Aklio Brand Wordmark (Dual-Theme Dark/Light) */
+.miora-aklio-wordmark-wrap {
+    display: inline-flex;
+    align-items: center;
+    padding-left: 2px;
+}
+
+.miora-aklio-wordmark {
+    display: block;
+    height: 36px;
+    width: auto;
+    object-fit: contain;
+    user-select: none;
+}
+
+html.dark .miora-aklio-wordmark.is-light,
+html:not(.dark) .miora-aklio-wordmark.is-dark {
+    display: none !important;
+}
+
+.miora-aklio-collapsed-mark {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    color: var(--user-ink);
+}
+
+.miora-aklio-owl-icon {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    display: block;
+    transition: transform 180ms ease;
+}
+
+.app-workspace-sidebar-brand-button:hover .miora-aklio-owl-icon {
+    transform: scale(1.08) rotate(-3deg);
+}
+
+/* Miora "搜索项目" Inline Sidebar Search Input (above 创作) */
+.miora-sidebar-search-box,
+.miora-sidebar-search-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border-strong);
+    background: transparent;
+    color: var(--user-ink-soft);
+    font-size: 13px;
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.miora-sidebar-search-box:focus-within {
+    border-color: var(--miora-brand, #fa7014);
+    background: var(--user-surface);
+    color: var(--user-ink);
+}
+
+.miora-sidebar-search-box input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--user-ink);
+    font-size: 13px;
+}
+
+.miora-sidebar-search-box input::placeholder {
+    color: var(--user-ink-soft);
+}
+
+.miora-sidebar-search-clear {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--user-surface-hover);
+    color: var(--user-ink-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.miora-sidebar-search-clear:hover {
+    color: var(--user-ink);
+}
+
+.miora-sidebar-search-btn {
+    cursor: pointer;
+}
+
+.miora-sidebar-search-btn:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink-muted);
+}
+
+.miora-sidebar-search-btn.is-collapsed {
+    justify-content: center;
+    padding: 0;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar-scroll-area {
+    padding-top: 12px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-nav-link {
+    min-height: 36px !important;
+    border-radius: 12px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    color: var(--user-ink-muted) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-nav-link.is-active {
+    color: var(--user-ink) !important;
+    font-weight: 600 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-nav-link.is-active .app-workspace-nav-icon {
+    color: var(--miora-brand) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-nav-active-pill {
+    border-radius: 12px !important;
+    background: var(--miora-nav-active) !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+/* Miora 4-across Studio mini-tiles inside sidebar */
+.miora-sidebar-studio-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px 0 8px;
+}
+
+.miora-sidebar-studio-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    gap: 5px;
+    padding: 6px 0;
+    border-radius: 10px;
+    color: var(--user-ink-muted);
+    text-decoration: none;
+    transition: background 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.miora-sidebar-studio-tile:hover,
+.miora-sidebar-studio-tile.is-active {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.miora-sidebar-studio-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    transition: transform 160ms ease, border-color 160ms ease;
+}
+
+.miora-sidebar-studio-badge {
+    position: absolute;
+    top: -6px;
+    right: -8px;
+    padding: 1px 4px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ff8a24 0%, #c84b00 100%);
+    color: #ffffff;
+    font-size: 8.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.miora-sidebar-studio-tile:hover .miora-sidebar-studio-icon {
+    transform: translateY(-1px);
+}
+
+.miora-sidebar-studio-tile[data-studio-slot="0"] .miora-sidebar-studio-icon {
+    background: rgba(139, 92, 246, 0.14);
+    border-color: rgba(139, 92, 246, 0.34);
+    color: #a78bfa;
+}
+.miora-sidebar-studio-tile[data-studio-slot="1"] .miora-sidebar-studio-icon {
+    background: rgba(249, 115, 22, 0.14);
+    border-color: rgba(249, 115, 22, 0.34);
+    color: #fb923c;
+}
+.miora-sidebar-studio-tile[data-studio-slot="2"] .miora-sidebar-studio-icon {
+    background: rgba(59, 130, 246, 0.14);
+    border-color: rgba(59, 130, 246, 0.34);
+    color: #60a5fa;
+}
+.miora-sidebar-studio-tile[data-studio-slot="3"] .miora-sidebar-studio-icon {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.34);
+    color: #34d399;
+}
+
+.miora-sidebar-studio-label {
+    max-width: 100%;
+    padding-inline: 1px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10px;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Frosted dark popups */
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-overlays.app-product-overlays .workspace-quiet-popup .ant-dropdown-menu,
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-overlays.app-product-overlays .workspace-quiet-popup .ant-popover-inner,
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-overlays.app-product-overlays .workspace-quiet-popup.ant-select-dropdown {
+    background: rgba(24, 24, 26, 0.92) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Hero Stage — Full-Bleed Atmospheric Banner + Floating Composer
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-home {
+    background: var(--miora-hero-glow), var(--user-page-bg);
+}
+
+/* Hide noisy idle "历史已同步" bar when no error button is inside */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-home > p[role="status"]:not(:has(button)) {
+    display: none;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-home-scroll {
+    padding: 0 var(--miora-page-gutter) 96px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-home-scroll > .creation-launchpad {
+    position: relative;
+    width: 100%;
+    max-width: var(--miora-content-max);
+    min-height: 360px;
+    padding-top: 144px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    isolation: isolate;
+}
+
+/* Crop sky and reflection into a wide stage without stretching the fishing scene. */
+.miora-home-banner {
+    position: absolute;
+    top: -112px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(840px, 100%);
+    aspect-ratio: 21 / 9;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.miora-home-banner-shape {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    transform: translateX(-50%);
+    overflow: hidden;
+    background: transparent;
+    --miora-home-fade-x: linear-gradient(
+        to right,
+        transparent 0%,
+        rgba(0, 0, 0, 0.12) 5%,
+        rgba(0, 0, 0, 0.5) 12%,
+        rgba(0, 0, 0, 0.88) 20%,
+        #000 28%,
+        #000 72%,
+        rgba(0, 0, 0, 0.88) 80%,
+        rgba(0, 0, 0, 0.5) 88%,
+        rgba(0, 0, 0, 0.12) 95%,
+        transparent 100%
+    );
+    --miora-home-fade-y: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 70%,
+        rgba(0, 0, 0, 0.96) 76%,
+        rgba(0, 0, 0, 0.76) 84%,
+        rgba(0, 0, 0, 0.36) 92%,
+        rgba(0, 0, 0, 0.08) 98%,
+        transparent 100%
+    );
+    -webkit-mask-image: var(--miora-home-fade-x), var(--miora-home-fade-y);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--miora-home-fade-x), var(--miora-home-fade-y);
+    mask-composite: intersect;
+}
+
+@media (min-width: 761px) {
+    html.dark .miora-home-banner-shape.is-dark {
+        --miora-home-fade-x: radial-gradient(
+            ellipse 50% 100% at 50% 50%,
+            #000 0%,
+            #000 55%,
+            rgba(0, 0, 0, 0.92) 65%,
+            rgba(0, 0, 0, 0.55) 78%,
+            rgba(0, 0, 0, 0.16) 90%,
+            transparent 100%
+        );
+    }
+}
+
+html.dark .miora-home-banner-shape.is-light,
+html:not(.dark) .miora-home-banner-shape.is-dark {
+    display: none;
+}
+
+.miora-home-banner-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    object-position: center;
+    display: block;
+}
+
+html:not(.dark) .miora-home-banner {
+    display: block !important;
+}
+
+html:not(.dark) .miora-home-banner-shape {
+    opacity: 1;
+    background: transparent;
+}
+
+/* Reserve the center for the owl, fishing line, and moving star. */
+.miora-home-slogan {
+    position: absolute;
+    top: 64%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 1fr 272px 1fr;
+    justify-content: center;
+    gap: 0;
+    width: calc(100% - 32px);
+    align-items: center;
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+    font-size: clamp(24px, 2.2vw, 32px);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.15;
+    color: rgba(255, 255, 255, 0.96);
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+}
+
+html:not(.dark) .miora-home-slogan {
+    color: rgba(20, 20, 22, 0.92);
+    text-shadow: 0 1px 12px rgba(255, 255, 255, 0.85);
+}
+
+.miora-home-slogan-gap {
+    display: block;
+}
+
+.miora-home-slogan-left {
+    text-align: right;
+}
+
+.miora-home-slogan-right {
+    text-align: left;
+}
+
+@media (max-width: 760px) {
+    .miora-home-banner {
+        top: -80px;
+        width: min(600px, 100%);
+        aspect-ratio: 16 / 9;
+    }
+
+    .miora-home-banner-video {
+        object-fit: contain;
+    }
+
+    .miora-home-slogan {
+        display: none;
+    }
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad > :not(.miora-home-banner) {
+    position: relative;
+    z-index: 2;
+}
+
+/* Leave space for the boat while keeping history aligned with the composer. */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-start-heading {
+    display: flex !important;
+    width: min(var(--miora-composer-max), 100%);
+    height: 48px;
+    margin: 0 auto 0 !important;
+    justify-content: flex-end;
+    align-items: flex-end;
+    padding-bottom: 10px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-start-heading > div {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-start-heading h1 {
+    font-size: clamp(30px, 3vw, 38px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-history-entry {
+    height: 30px;
+    border: 1px solid var(--user-border);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--miora-skill-bg) 78%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 0 12px;
+    color: var(--user-ink-muted);
+    font-size: 12px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-history-entry:hover {
+    background: var(--miora-skill-hover);
+    color: var(--user-ink);
+}
+
+/* Keep every creation mode on the same centered composer width. */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-composer-stage {
+    width: min(var(--miora-composer-max), 100%);
+    margin: 0 auto;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card {
+    --creation-mode-card-radius: 16px;
+    --creation-mode-rail-height: 40px;
+    border-radius: 16px !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    background: var(--miora-composer-bg) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24) !important;
+    overflow: visible !important;
+    transition: border-color 180ms ease;
+}
+
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card {
+    background: rgba(56, 56, 56, 0.36) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.24) !important;
+}
+
+/* CRITICAL: Kill HoverBorderGradient's own solid bg-[var(--user-surface)] backdrop divs on BOTH .creation-mode-card AND .creation-composer-shell! */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card > div[aria-hidden],
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card .creation-composer-shell > div[aria-hidden] {
+    display: none !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card :is(.creation-mode-card-inner, .creation-mode-panel, .creation-empty-composer, .creation-composer-shell, .creation-composer-shell-inner, .creation-chat-composer, .creation-chat-writing-surface, .creation-chat-dock, .spotlight-surface) {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+}
+
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card .creation-mode-folder {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Fix History Drawer Search & New Conversation Card alignment */
+.creation-history-drawer .creation-history-retention {
+    margin: 0 2px 10px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--user-ink-soft);
+}
+
+.creation-history-drawer .creation-history-sync {
+    margin: 0 2px 10px;
+    font-size: 12px;
+    color: var(--user-ink-muted);
+}
+
+.creation-history-drawer .creation-history-search {
+    display: flex !important;
+    width: 100%;
+    height: 38px;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 0 12px;
+    border: 1px solid var(--user-border-strong);
+    border-radius: 10px;
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    box-sizing: border-box;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.creation-history-drawer .creation-history-search:focus-within {
+    border-color: var(--miora-brand, #fa7014);
+    background: var(--user-surface);
+}
+
+.creation-history-drawer .creation-history-search svg {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 auto;
+    color: var(--user-ink-soft);
+}
+
+.creation-history-drawer .creation-history-search input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+    border: 0 !important;
+    outline: 0 !important;
+    background: transparent !important;
+    color: var(--user-ink);
+    font-size: 13px;
+}
+
+.creation-history-drawer .creation-history-search input::placeholder {
+    color: var(--user-ink-soft);
+}
+
+.creation-history-drawer .creation-history-new {
+    display: flex !important;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px dashed color-mix(in srgb, var(--miora-brand, #fa7014) 46%, var(--user-border-strong));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--miora-brand, #fa7014) 7%, transparent);
+    color: var(--user-ink);
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.creation-history-drawer .creation-history-new:hover {
+    border-color: var(--miora-brand, #fa7014);
+    background: color-mix(in srgb, var(--miora-brand, #fa7014) 13%, transparent);
+}
+
+.creation-history-drawer .creation-history-new-icon {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--miora-brand, #fa7014) 18%, transparent);
+    color: var(--miora-brand, #fa7014);
+}
+
+.creation-history-drawer .creation-history-new-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+.creation-history-drawer .creation-history-new-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.creation-history-drawer .creation-history-new-copy strong {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--user-ink);
+}
+
+.creation-history-drawer .creation-history-new-copy small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--user-ink-soft);
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card {
+    border-color: var(--user-border) !important;
+    box-shadow: var(--miora-composer-shadow) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card:focus-within {
+    border-color: color-mix(in srgb, var(--miora-brand) 48%, var(--user-border-strong)) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-card-inner {
+    background: transparent !important;
+    border-radius: 15px;
+    padding: 10px 4px 2px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer {
+    background: transparent !important;
+}
+
+/* Align the 4 mode buttons evenly across the full width of the composer dialog */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-folder {
+    display: grid !important;
+    align-self: stretch !important;
+    width: calc(100% - 24px) !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: 38px;
+    margin: 0 12px 4px !important;
+    padding: 3px;
+    border-radius: 12px !important;
+    border: 1px solid var(--user-border) !important;
+    background: color-mix(in srgb, var(--user-surface-muted) 80%, transparent) !important;
+    box-shadow: var(--miora-pill-idle-shadow);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-folder-wing {
+    display: none;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-folder-tab {
+    top: 3px;
+    bottom: 3px;
+    margin-inline: 3px;
+    border-radius: 9px !important;
+    background-image: var(--miora-pill-active-bg);
+    box-shadow: var(--miora-pill-active-shadow);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-folder-button {
+    font-size: 12px;
+    padding: 0 12px;
+    border-radius: 9px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-folder-button[aria-pressed="true"] {
+    color: var(--miora-pill-active-ink);
+    font-weight: 600;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-spark {
+    width: 5px;
+    height: 5px;
+    background: #22c55e;
+    opacity: 1;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mode-panel {
+    width: 100%;
+    border-radius: 0 0 15px 15px !important;
+    border: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    min-height: 120px;
+    padding: 0;
+}
+
+/* Homepage Composer: place tilted "+" reference slot on the FAR LEFT of textarea, hide redundant filter tabs */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-editor {
+    display: flex !important;
+    flex-direction: row-reverse !important;
+    align-items: flex-start !important;
+    gap: 14px !important;
+    min-height: 82px;
+    padding: 8px 14px 4px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-editor-input {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-panel {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: 42% !important;
+    margin: 2px 0 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-panel-header {
+    display: none !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-chat-editor,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-chat-mention-container,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-chat-editor textarea,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-chat-mention-editor {
+    caret-color: var(--miora-brand) !important;
+    text-align: left !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-dock {
+    border-top: 0 !important;
+    padding-top: 8px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-controls .creation-chat-control {
+    border-radius: 80px !important;
+    background: var(--miora-skill-bg) !important;
+    border: 0 !important;
+    color: var(--user-ink-muted) !important;
+}
+
+/* Miora Signature Tilted Vertical Dashed "+" Reference Card */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-add-button {
+    width: 48px !important;
+    height: 60px !important;
+    min-width: 48px !important;
+    padding: 0 !important;
+    border-radius: 12px !important;
+    border: 1.5px dashed var(--user-border-strong) !important;
+    background: color-mix(in srgb, var(--user-surface-muted) 68%, transparent) !important;
+    color: var(--user-ink-muted) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transform: rotate(-4deg);
+    transition: transform 160ms ease, border-color 160ms ease, background 160ms ease, color 160ms ease !important;
+}
+
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-add-button {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: rgba(255, 255, 255, 0.72) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-add-button > span {
+    display: none !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-add-button > svg {
+    width: 18px !important;
+    height: 18px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-reference-add-button:hover {
+    transform: rotate(0deg) scale(1.04);
+    border-color: var(--miora-brand) !important;
+    color: var(--miora-brand) !important;
+    background: color-mix(in srgb, var(--miora-brand) 8%, transparent) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-controls .creation-chat-control:hover {
+    background: var(--miora-skill-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-submit .ant-btn-primary {
+    border-radius: 100px !important;
+    background: var(--miora-brand) !important;
+    color: var(--miora-brand-ink) !important;
+    border-color: transparent !important;
+    font-weight: 600 !important;
+}
+
+/* Scrolled floating quick-edit bar: keep cleanly anchored at BOTTOM */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-floating-prompt {
+    top: auto !important;
+    bottom: 24px !important;
+    width: min(740px, calc(100% - 196px)) !important;
+    max-width: min(740px, calc(100vw - 220px)) !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--user-border) !important;
+    background: var(--miora-composer-bg) !important;
+    backdrop-filter: blur(22px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+    box-shadow: var(--miora-composer-shadow) !important;
+}
+
+/* Floating Mobile/Split-Screen Sidebar Trigger (<1024px when topbar is hidden, 1:1 miora.design) */
+.miora-floating-sidebar-trigger {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 35;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border-strong);
+    background: color-mix(in srgb, var(--user-surface) 84%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--user-ink);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+    transition: background 150ms ease, transform 120ms ease;
+}
+
+.miora-floating-sidebar-trigger:hover {
+    background: var(--user-surface-hover);
+}
+
+@media (min-width: 1024px) {
+    .miora-floating-sidebar-trigger {
+        display: none !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    .app-workspace-shell.is-miora-full-bleed .app-workspace-stage {
+        padding-top: calc(var(--space-12) + var(--space-2));
+    }
+
+    .miora-connectors-subnav {
+        padding-left: 42px !important;
+    }
+
+    .lovart-hub-topbar {
+        padding-left: 60px !important;
+    }
+}
+
+/* Keep the launcher and its toggle out of the ecommerce and settings forms. */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) body:has(.ecs-page) :is(.canvas-agent-launcher, .canvas-agent-launcher-toggle),
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) body:has(.settings-page) :is(.canvas-agent-launcher, .canvas-agent-launcher-toggle) {
+    display: none !important;
+}
+
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-floating-prompt {
+    background: rgba(22, 22, 27, 0.62) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* Miora Main Homepage Single-Row Centered 32px Skill Pills */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    align-items: center !important;
+    width: min(var(--miora-composer-max), 100%) !important;
+    margin: 36px auto 0 !important;
+    gap: 8px 12px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card {
+    width: auto !important;
+    min-height: 32px !important;
+    height: 32px !important;
+    padding: 0 12px 0 8px !important;
+    border-radius: 12px !important;
+    border: 0 !important;
+    background: var(--miora-skill-bg) !important;
+    box-shadow: var(--miora-pill-idle-shadow) !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    text-align: left !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card:hover {
+    background: var(--miora-skill-hover) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-icon {
+    width: 18px !important;
+    height: 18px !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-copy > span {
+    display: none !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-copy > strong {
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    color: var(--user-ink-muted) !important;
+    white-space: nowrap;
+    margin: 0 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card:hover .suggest-copy > strong {
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card:nth-child(1) .suggest-icon { color: #a78bfa !important; }
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card:nth-child(2) .suggest-icon { color: #fbbf24 !important; }
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card:nth-child(3) .suggest-icon { color: #60a5fa !important; }
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-empty-suggest .suggest-card:nth-child(4) .suggest-icon { color: #34d399 !important; }
+
+/* --------------------------------------------------------------------------
+   4. Recent Canvases — Miora Main Homepage "最近上新✦" Framed Cards
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-recent-canvases {
+    margin-top: 40px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-recent-canvases h2::after {
+    content: "✦";
+    color: var(--miora-brand);
+    font-size: 11px;
+    vertical-align: super;
+    margin-left: 4px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    overflow: visible;
+    padding: 4px 0 8px;
+    margin-inline: 0;
+}
+
+@media (max-width: 1120px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-strip {
+        display: flex;
+        overflow-x: auto;
+    }
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-strip-item {
+    min-width: 0;
+    flex: initial;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    padding: 8px;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--miora-card-border);
+    background: var(--user-surface);
+    transition: box-shadow 0.3s ease, border-color 0.2s ease;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:focus-visible {
+    transform: none;
+    box-shadow: var(--miora-card-hover-shadow);
+    border-color: var(--user-border-strong);
+    z-index: 2;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:not(.is-create) .creation-canvas-thumbnail {
+    position: relative;
+    display: block !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    aspect-ratio: 442.67 / 250.49 !important;
+    border-radius: 12px !important;
+    overflow: hidden;
+    background: var(--miora-skill-bg);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:not(.is-create):hover .creation-canvas-thumbnail > * {
+    transform: scale(1.03);
+    transition: transform 0.3s ease;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:not(.is-create)::after {
+    display: none;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:not(.is-create) .creation-canvas-copy {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    z-index: 1;
+    padding: 0 8px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:not(.is-create) .creation-canvas-copy strong {
+    color: var(--user-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 22px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile:not(.is-create) .creation-canvas-copy small {
+    color: var(--user-ink-soft);
+    font-size: 12px;
+    line-height: 18px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile.is-create {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 186px;
+    border-style: dashed;
+    background: var(--user-surface);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile.is-create .creation-canvas-thumbnail {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 10px;
+    background: var(--user-surface);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-canvas-tile.is-create .creation-canvas-copy {
+    text-align: center;
+    padding: 0;
+}
+
+/* --------------------------------------------------------------------------
+   5. Inspiration Hall — Miora Film "发现" Underline Tab + Multi-Ratio Masonry
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall {
+    margin-top: 48px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-header h2::after {
+    content: "✦";
+    color: var(--miora-brand);
+    font-size: 11px;
+    vertical-align: super;
+    margin-left: 5px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-toolbar {
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--user-border);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-modes.app-segmented {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    height: 34px !important;
+    gap: 16px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-modes .app-segmented-thumb {
+    top: auto !important;
+    bottom: -11px !important;
+    height: 2px !important;
+    border-radius: 999px !important;
+    background-color: var(--miora-brand) !important;
+    background-image: none !important;
+    box-shadow: 0 0 10px rgba(250, 112, 20, 0.45) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-modes .app-segmented-item {
+    padding-inline: 4px !important;
+    background: transparent !important;
+    color: var(--user-ink-muted) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-modes .app-segmented-item:hover {
+    background: transparent !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-modes .app-segmented-item[aria-checked="true"] {
+    color: var(--user-ink) !important;
+    font-weight: 600 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-modes .app-segmented-item[aria-checked="true"] .inspiration-mode-count {
+    color: var(--miora-brand) !important;
+    opacity: 1;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-chip {
+    height: 32px;
+    border-radius: 12px;
+    background: var(--user-surface-muted);
+    box-shadow: var(--miora-pill-idle-shadow);
+    color: var(--user-ink-muted);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-chip[aria-pressed="true"] {
+    background-image: var(--miora-pill-active-bg);
+    box-shadow: var(--miora-pill-active-shadow);
+    color: var(--miora-pill-active-ink);
+    font-weight: 600;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-hall-search.ant-input-affix-wrapper {
+    border-radius: 12px;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+}
+
+/* Variable-aspect Editorial Poster Masonry Waterfall (miora.design/film parity) */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-gallery {
+    display: block !important;
+    column-count: 4;
+    column-gap: 12px;
+}
+
+@media (min-width: 1560px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-gallery {
+        column-count: 5;
+    }
+}
+
+@media (max-width: 1080px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-gallery {
+        column-count: 3;
+    }
+}
+
+@media (max-width: 680px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-gallery {
+        column-count: 2;
+    }
+}
+
+/* Pure media-only card: cover fills 100%, metadata overlays on hover */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card {
+    position: relative;
+    display: block;
+    width: 100%;
+    break-inside: avoid;
+    margin-bottom: 12px;
+    border: 1px solid var(--miora-card-border);
+    border-radius: 16px;
+    background: var(--library-cover-surface);
+    overflow: hidden;
+    transition: box-shadow 0.25s ease;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:focus-within {
+    box-shadow: var(--miora-card-hover-shadow);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-open {
+    position: relative;
+    padding: 0;
+    width: 100%;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-cover {
+    aspect-ratio: 3 / 4;
+    border-radius: 0;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:nth-child(5n + 2) .inspiration-card-cover {
+    aspect-ratio: 16 / 10;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:nth-child(5n + 3) .inspiration-card-cover {
+    aspect-ratio: 4 / 5;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:nth-child(5n + 4) .inspiration-card-cover {
+    aspect-ratio: 1 / 1;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:nth-child(5n + 5) .inspiration-card-cover {
+    aspect-ratio: 10 / 14;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-cover img {
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:hover .inspiration-card-cover img {
+    transform: scale(1.04);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-body {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 36px 84px 12px 12px;
+    background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.84) 100%);
+    opacity: 0;
+    transition: opacity 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:hover .inspiration-card-body,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:focus-within .inspiration-card-body {
+    opacity: 1;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-title {
+    color: rgba(255, 255, 255, 0.95);
+    font-size: 13px;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-desc,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-tags {
+    display: none;
+}
+
+.miora-inspiration-remix {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 4;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background-image: var(--miora-pill-active-bg);
+    box-shadow: var(--miora-pill-active-shadow);
+    color: var(--miora-pill-active-ink);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.inspiration-card:hover .miora-inspiration-remix,
+.inspiration-card:focus-within .miora-inspiration-remix {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-source {
+    top: 10px;
+    left: 10px;
+    bottom: auto;
+    max-width: calc(100% - 88px);
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 10.5px;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+    z-index: 3;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:hover .inspiration-card-source,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card:focus-within .inspiration-card-source {
+    opacity: 1;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .inspiration-card-action {
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: rgba(255, 255, 255, 0.93);
+}
+
+/* --------------------------------------------------------------------------
+   6. Other Product Modules Subtle Alignment
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .canvas-collection-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .product-collection-card {
+    border: 1px solid var(--miora-card-border);
+    border-radius: 16px;
+    background: var(--user-surface);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .canvas-collection-card:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .product-collection-card:hover {
+    transform: scale(1.02);
+    box-shadow: var(--miora-card-hover-shadow);
+}
+
+/* --------------------------------------------------------------------------
+   7. 创意画板 (Art Hub & Art Studio) — 1:1 Sync with Site Miora Palette
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell {
+    background: var(--user-page-bg) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-topbar {
+    background: color-mix(in srgb, var(--miora-sidebar-bg) 88%, transparent) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--user-border) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-top-tab {
+    color: var(--user-ink-muted) !important;
+    border-radius: 10px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-top-tab:hover {
+    background: var(--user-surface-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-top-tab.is-active {
+    background-image: var(--miora-pill-active-bg) !important;
+    background-color: transparent !important;
+    box-shadow: var(--miora-pill-active-shadow) !important;
+    color: var(--miora-pill-active-ink) !important;
+    font-weight: 600 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-recent-chip-btn {
+    border: 1px solid var(--user-border) !important;
+    background: var(--miora-skill-bg) !important;
+    color: var(--user-ink-muted) !important;
+    border-radius: 10px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-recent-chip-btn:hover {
+    background: var(--miora-skill-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-top-new-btn,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-new-project-btn,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-white-pill-btn,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-send-btn {
+    background: var(--miora-brand) !important;
+    color: var(--miora-brand-ink) !important;
+    border: 0 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-top-new-btn:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-new-project-btn:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-white-pill-btn:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-send-btn:hover {
+    background: var(--miora-brand-hover) !important;
+    opacity: 1 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-rail {
+    background: var(--miora-sidebar-bg) !important;
+    border-right: 1px solid var(--user-border) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-brand-mark,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-home-hero h1,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-section-head h2,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-page-topbar h1,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-project-meta strong,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-commission-hero h2,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-commission-tpl-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-persona-row {
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-nav-item,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-rail-icon-btn,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-circle-btn,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-more-tools-btn,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-tool-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-tool-card > span,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-campaign-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-campaign-card > span,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-underline-tab,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-project-meta small,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-commission-hero p {
+    color: var(--user-ink-muted) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-nav-item:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-rail-icon-btn:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-circle-btn:hover {
+    background: var(--user-surface-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-nav-item.is-active {
+    background: var(--miora-nav-active) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-lv-badge {
+    background: var(--user-accent-soft) !important;
+    color: var(--miora-brand) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-main {
+    background: var(--miora-hero-glow), var(--user-page-bg) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-sticky-bottom-composer {
+    background: var(--miora-composer-bg) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border: 1px solid var(--user-border) !important;
+    box-shadow: var(--miora-composer-shadow) !important;
+    border-radius: 16px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer:focus-within {
+    border-color: color-mix(in srgb, var(--miora-brand) 48%, var(--user-border)) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-art-hero .lovart-hero-composer {
+    background: rgba(255, 255, 255, 0.64) !important;
+    border-radius: 20px !important;
+}
+
+html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-art-hero .lovart-hero-composer {
+    background: rgba(56, 56, 56, 0.36) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-input-wrap textarea,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-sticky-bottom-composer input {
+    color: var(--user-ink) !important;
+    caret-color: var(--miora-brand) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-ghost,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-tab-kbd {
+    color: var(--user-ink-soft) !important;
+    border-color: var(--user-border) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-cat-pill,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-mini-tool,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-skill-pill {
+    border: 0 !important;
+    background: var(--miora-skill-bg) !important;
+    color: var(--user-ink-muted) !important;
+    border-radius: 12px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-cat-pill:hover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-mini-tool:hover {
+    background: var(--miora-skill-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-cat-pill.is-accent {
+    background-image: var(--miora-pill-active-bg) !important;
+    box-shadow: var(--miora-pill-active-shadow) !important;
+    color: var(--miora-pill-active-ink) !important;
+    font-weight: 600 !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-tool-visual,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-more-tools-grid,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-campaign-banner,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-campaign-card-thumb,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-project-thumb,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-commission-tpl-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-persona-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-cap-card,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-modal-card {
+    background: var(--user-surface) !important;
+    border: 1px solid var(--miora-card-border) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-project-new-card {
+    background: var(--miora-skill-bg) !important;
+    border: 1px dashed var(--user-border-strong) !important;
+    color: var(--user-ink-muted) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-project-new-card:hover {
+    background: var(--miora-skill-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-underline-tabs,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-assets-left,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-persona-top,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-persona-row {
+    border-color: var(--user-border) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-underline-tab.is-active {
+    color: var(--user-ink) !important;
+    border-bottom-color: var(--miora-brand) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-persona-row-icon,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-skill-case-tag {
+    background: var(--miora-skill-bg) !important;
+    color: var(--user-ink-muted) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-switch {
+    background: var(--user-border-strong) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-switch.is-on {
+    background: var(--miora-brand) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-switch.is-on span {
+    background: #ffffff !important;
+}
+
+/* Fix inline white-text overrides inside Art Hub Explore/Skills/Masonry in Light Mode */
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-section-head > button,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip strong,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip [style*="color: rgb(244"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip [style*="color: #fff"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip [style*="color: #f4f4f5"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-masonry-card > div:last-child,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-masonry-card strong,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-masonry-card [style*="color: rgb(255"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-masonry-card [style*="color: #fff"] {
+    color: var(--user-ink) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip p,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip span:not(.lovart-lv-badge) {
+    color: var(--user-ink-muted) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip > button,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell .lovart-quick-skills-strip > div {
+    background: var(--user-surface) !important;
+    border-color: var(--miora-card-border) !important;
+}
+
+/* Sync Art Hub inline dark category-template popover & embedded dark cards in Light Mode */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [data-testid="hero-category-template-panel"] {
+    background: var(--user-surface) !important;
+    border: 1px solid var(--user-border-strong) !important;
+    box-shadow: var(--miora-card-hover-shadow) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [data-testid="hero-category-template-panel"] button {
+    color: var(--user-ink-muted) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [data-testid="hero-category-template-panel"] button:hover {
+    background: var(--user-surface-hover) !important;
+    color: var(--user-ink) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [data-testid="hero-category-template-panel"] button[style*="rgba(255, 255, 255, 0.14)"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [data-testid="hero-category-template-panel"] button[style*="rgba(255,255,255,0.14)"] {
+    background: var(--user-accent-soft) !important;
+    color: var(--miora-brand) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [data-testid="hero-category-template-panel"] span:not(.lovart-hero-skill-pill) {
+    color: var(--user-ink-muted) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [style*="background: rgb(25, 25, 27)"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hub-shell [style*="background: #19191b"] {
+    background: var(--user-surface) !important;
+    border-color: var(--miora-card-border) !important;
+    color: var(--user-ink) !important;
+}
+
+/* Ensure Art Hub Hero popovers (+ menu, skills submenu, model prefs) always stack ABOVE Practical Tools */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-home-hero {
+    position: relative;
+    z-index: 40;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer {
+    z-index: 45;
+}
+
+/* Light Mode: Sync ALL inline dark popovers inside Art Hub Hero Composer (+ menu, skills submenu, model preferences) */
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [aria-label*="子菜单"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [style*="rgba(28, 28, 32"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [style*="rgba(26, 26, 30"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [style*="rgb(28, 28, 32)"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [style*="rgb(24, 24, 28)"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [style*="rgba(24, 24, 28"] {
+    background: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.1) !important;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.14) !important;
+    color: rgba(0, 0, 0, 0.88) !important;
+    z-index: 120 !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] [style*="rgb(18, 18, 20)"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"] [style*="rgba(255, 255, 255, 0.06)"],
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"] [style*="rgba(255, 255, 255, 0.08)"] {
+    background: #f2f2f2 !important;
+    border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] [style*="rgb(39, 39, 42)"] {
+    background: #ffffff !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"] strong,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] strong,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"] input,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] button {
+    color: rgba(0, 0, 0, 0.88) !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"] span,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] span,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] div {
+    color: rgba(0, 0, 0, 0.68);
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="menu"] button:hover,
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .lovart-hero-composer [role="dialog"] button:hover {
+    background: #f0f0f0 !important;
+}
+
+/* Art Studio Editor (.art-studio-root / .design-studio-shell) — Cohesive Miora Obsidian Dark in ALL modes (prevents half-white drawer on dark canvas) */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .design-studio-shell,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .art-project-popover,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .art-studio-root {
+    --art-rail-bg: #161616;
+    --art-col-bg: #121212;
+    --art-drawer-bg: #161616;
+    --art-stage-bg: #0c0c0c;
+    --art-card-bg: #161616;
+    --art-card-hover: #222222;
+    --art-popover-bg: rgba(22, 22, 22, 0.96);
+    --art-border: rgba(255, 255, 255, 0.08);
+    --art-border-strong: rgba(255, 255, 255, 0.16);
+    --art-ink: rgba(255, 255, 255, 0.93);
+    --art-muted: rgba(255, 255, 255, 0.69);
+    --art-soft: rgba(255, 255, 255, 0.42);
+    --art-blue: #fa7014;
+    --art-purple: #fa7014;
+    --art-pill-bg: #222222;
+    --art-pill-active-bg: #2a2a2a;
+    --art-dock-bg: rgba(22, 22, 22, 0.92);
+    --art-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
+}
+
+/* --------------------------------------------------------------------------
+   8. Four Studio Workbenches (/canvas, /projects, /art, /ecommerce)
+      Inherit the Miora Film Studio Spotlight Hero & Dark Editorial UI
+   -------------------------------------------------------------------------- */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .app-workspace-stage {
+    background: var(--user-page-bg);
+    isolation: isolate;
+}
+
+.miora-studio-film-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 440px;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.miora-studio-film-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: linear-gradient(180deg, transparent 48%, var(--user-page-bg) 96%);
+    pointer-events: none;
+}
+
+.miora-studio-film-scene {
+    position: absolute;
+    right: -24px;
+    top: -12px;
+    width: min(1020px, max(680px, 76%));
+    aspect-ratio: 16 / 9;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 675' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='b' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeGaussianBlur stdDeviation='85'/%3E%3C/filter%3E%3C/defs%3E%3Crect x='170' y='0' width='940' height='520' fill='white' filter='url(%23b)'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 675' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='b' x='-30%25' y='-30%25' width='160%25' height='160%25'%3E%3CfeGaussianBlur stdDeviation='85'/%3E%3C/filter%3E%3C/defs%3E%3Crect x='170' y='0' width='940' height='520' fill='white' filter='url(%23b)'/%3E%3C/svg%3E");
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    opacity: 0.78;
+}
+
+.miora-studio-film-scene::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background:
+        linear-gradient(90deg, var(--user-page-bg) 0%, transparent 28%, transparent 88%, var(--user-page-bg) 99.5%),
+        linear-gradient(180deg, transparent 54%, var(--user-page-bg) 96%);
+    pointer-events: none;
+}
+
+html:not(.dark) .miora-studio-film-backdrop {
+    display: none !important;
+}
+
+html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .app-workspace-stage {
+    background: var(--miora-hero-glow), var(--user-page-bg) !important;
+}
+
+.miora-studio-film-video {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .app-workspace-topbar {
+    position: relative;
+    z-index: 10;
+    background: transparent !important;
+    border-bottom: 0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .workspace-route-content {
+    z-index: 2;
+    background: transparent !important;
+}
+
+/* Transparent top canvas on Studio sub-pages so the Film Spotlight Video shines cleanly behind headers */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .lovart-hub-shell,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .lovart-hub-main,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .workspace-page,
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .workspace-page-scroll {
+    background: transparent !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .lovart-hub-shell:has(.miora-art-hero) .lovart-hub-topbar {
+    background: transparent !important;
+    border-bottom: 0 !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+/* Studio sub-page segmented tabs -> Miora Film fiery orange active pill */
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .app-segmented {
+    background: color-mix(in srgb, var(--user-surface-muted) 82%, transparent) !important;
+    border: 1px solid var(--user-border) !important;
+    border-radius: 12px !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .app-segmented-thumb {
+    border-radius: 9px !important;
+    background-color: transparent !important;
+    background-image: var(--miora-pill-active-bg) !important;
+    box-shadow: var(--miora-pill-active-shadow) !important;
+}
+
+html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell.is-studio-workbench .app-segmented-item[aria-checked="true"] {
+    color: var(--miora-pill-active-ink) !important;
+    font-weight: 600 !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. Sidebar Merged Popover Card (技能 · 连接器 · 记忆)
+   -------------------------------------------------------------------------- */
+.miora-hub-popover-card {
+    width: 268px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.miora-hub-popover-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    text-decoration: none;
+    color: var(--user-ink);
+    transition: background 140ms ease;
+}
+
+.miora-hub-popover-item:hover,
+.miora-hub-popover-item.is-active {
+    background: var(--user-surface-hover);
+}
+
+.miora-hub-popover-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.miora-hub-popover-copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.miora-hub-popover-copy strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--user-ink);
+}
+
+.miora-hub-popover-copy span {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--user-ink-muted);
+}

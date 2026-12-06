@@ -376,7 +376,7 @@ export default function ColorStudio({ projectId }: { projectId?: string }) {
                 if (project.dirty) await project.save();
                 signal.throwIfAborted();
                 useDesignHandoffStore.getState().send("art", [{ kind: "image", name: file.name, file, storageKey, width, height, mimeType: blob.type }], "suite");
-                navigate("/plugins/design/art");
+                navigate("/art/canvas");
                 return;
             }
             const common = { title: file.name, source: "design-studio", tags: ["设计工作台", "专业调色"], status: "draft" as const, metadata: { pluginId: "design-studio", subModule: "suite-color", projectId: project.id } };

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Button, Checkbox, Typography } from "antd";
-import { ArrowDownToLine, Clapperboard, Image as ImageIcon, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ChevronDown, Clapperboard, Image as ImageIcon, RotateCcw, Trash2 } from "lucide-react";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
 import type { GenerationTask } from "@/services/api/task-center";
 import type { EcommerceDraft, EcommercePlan, EcommercePlanImage } from "@/services/api/ecommerce";
@@ -52,6 +52,7 @@ export function EcommerceOutputGallery({
     preparedDownload,
     progress,
     onMakeVideo,
+    emptyHero,
 }: {
     config: AiConfig;
     draft: EcommerceDraft;
@@ -85,6 +86,8 @@ export function EcommerceOutputGallery({
     progress?: ReactNode;
     /** 开放商品视频时：把这张图带到视频生成做首帧。 */
     onMakeVideo?: (resourceId: string) => void;
+    /** 空态首屏展示。 */
+    emptyHero?: ReactNode;
 }) {
     const [preview, setPreview] = useState<OutputImage | null>(null);
     const [editing, setEditing] = useState<string | null>(null);
@@ -131,17 +134,33 @@ export function EcommerceOutputGallery({
     const current = (plan?.images || []).map((image, index) => ({ image, index })).filter(({ image }) => visible(image, generationPending));
     const previous = (plan?.previousImages || []).map((image, index) => ({ image, index })).filter(({ image }) => visible(image, false));
 
+    const showGalleryChrome = images.length > 0 || stageActive || !emptyHero;
+
     return (
         <section className="commerce-output-gallery" aria-label="商品作品">
-            <header className="commerce-output-gallery-header">
-                <div className="commerce-output-title">
-                    <h2>方案与作品</h2>
-                    <span>
-                        {counts.done} 张完成{counts.active ? ` · ${counts.active} 张进行中` : ""}
-                        {counts.failed ? ` · ${counts.failed} 张失败` : ""}
-                    </span>
-                </div>
-                <div className="commerce-output-tools">
+            {showGalleryChrome ? (
+                <>
+                    <header className="commerce-output-gallery-header">
+                        <div className="commerce-output-title">
+                            <h2>方案与作品</h2>
+                            <span>
+                                {counts.done} 张完成{counts.active ? ` · ${counts.active} 张进行中` : ""}
+                                {counts.failed ? ` · ${counts.failed} 张失败` : ""}
+                            </span>
+                        </div>
+                        <div className="commerce-output-tools">
+                            {preparedDownload ? (
+                                <Button size="small" href={preparedDownload.url} download={preparedDownload.fileName}>
+                                    下载已打包文件
+                                </Button>
+                            ) : null}
+                            {onExport ? (
+                                <Button size="small" icon={<ArrowDownToLine size={14} />} disabled={!exportCount || exportDisabled} onClick={onExport} aria-label={`导出图片，共 ${exportCount} 张`}>
+                                    {selected.size ? `导出已选 ${exportCount}` : exportCount > 1 ? `导出全部 ${exportCount}` : "导出"}
+                                </Button>
+                            ) : null}
+                        </div>
+                    </header>
                     {images.length ? (
                         <div className="commerce-output-filters" role="group" aria-label="按状态筛选作品">
                             {filters.map(([value, label]) => (
@@ -152,23 +171,15 @@ export function EcommerceOutputGallery({
                             ))}
                         </div>
                     ) : null}
-                    {preparedDownload ? (
-                        <Button size="small" href={preparedDownload.url} download={preparedDownload.fileName}>
-                            下载已打包文件
-                        </Button>
-                    ) : null}
-                    {onExport ? (
-                        <Button size="small" icon={<ArrowDownToLine size={14} />} disabled={!exportCount || exportDisabled} onClick={onExport} aria-label={`导出图片，共 ${exportCount} 张`}>
-                            {selected.size ? `导出已选 ${exportCount}` : exportCount > 1 ? `导出全部 ${exportCount}` : "导出"}
-                        </Button>
-                    ) : null}
-                </div>
-            </header>
-            {progress}
+                    {progress}
+                </>
+            ) : null}
             <div className="commerce-output-scroll" data-canvas-wheel-scroll>
                 {stageActive ? <div className="ecs-stage">{stage}</div> : null}
                 {!images.length ? (
-                    stageActive ? null : (
+                    stageActive ? null : emptyHero ? (
+                        <>{emptyHero}</>
+                    ) : (
                         <div className="commerce-output-empty" role="status">
                             <span className="commerce-output-empty-mark" aria-hidden="true">
                                 <ImageIcon size={22} strokeWidth={1.6} />
@@ -189,13 +200,14 @@ export function EcommerceOutputGallery({
                             </section>
                         ) : null}
                         {previous.length ? (
-                            <section className="commerce-output-batch" aria-label="之前的商品作品">
-                                <header>
+                            <details className="commerce-output-batch commerce-output-history" aria-label="之前的商品作品" open={filter !== "all" || undefined}>
+                                <summary>
                                     <strong>之前的作品</strong>
                                     <span>{plan!.previousImages!.length} 张</span>
-                                </header>
+                                    <ChevronDown size={14} aria-hidden="true" />
+                                </summary>
                                 <div className="commerce-output-grid">{previous.map(({ image, index }) => card(image, index, false))}</div>
-                            </section>
+                            </details>
                         ) : null}
                         {historyHasMore && onLoadMoreHistory ? (
                             <div className="commerce-output-history-more">

@@ -161,6 +161,25 @@ export function safeArtExportName(name: string) {
     return safeName || "设计稿";
 }
 
+export function extractArtDocumentCoverUrl(document: DesignDocument): string {
+    for (const page of document.pages || []) {
+        for (const el of page.elements || []) {
+            if (el.kind !== "image" || (el as { hidden?: boolean }).hidden) continue;
+            const assetKey = typeof el.assetId === "string" ? el.assetId.trim() : "";
+            if (assetKey) {
+                const rid = resourceIdFromStorageKey(assetKey) || (/^[a-zA-Z0-9_-]{8,}$/.test(assetKey) ? assetKey : "");
+                if (rid) return resourceFileUrl(rid);
+            }
+            const src = typeof el.src === "string" ? el.src.trim() : "";
+            if (!src) continue;
+            const srcKey = resourceIdFromStorageKey(src);
+            if (srcKey) return resourceFileUrl(srcKey);
+            if (src.length <= 950) return src;
+        }
+    }
+    return "";
+}
+
 export function createArtSaveInput(document: DesignDocument, comments: ArtComment[], doodles: ArtDoodle[]): SaveDesignDocumentInput {
     const doc = {
         ...document,
@@ -169,7 +188,7 @@ export function createArtSaveInput(document: DesignDocument, comments: ArtCommen
     return {
         title: doc.title || "未命名设计稿",
         description: ART_DESCRIPTION,
-        coverUrl: "",
+        coverUrl: extractArtDocumentCoverUrl(doc),
         pageCount: doc.pages.length,
         doc,
     };
