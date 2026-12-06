@@ -8,9 +8,9 @@
 }
 
 .settings-page.app-user-workspace > .settings-library-frame {
-    max-width: 1280px;
-    width: 100%;
-    margin: 0;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
     padding: 0;
 }
 
@@ -89,7 +89,8 @@
 }
 
 .settings-page .settings-pane-root {
-    max-width: 920px;
+    max-width: none !important;
+    width: 100%;
 }
 
 .settings-page .settings-pane-header {
@@ -121,6 +122,7 @@
 }
 
 .settings-page .settings-section {
+    max-width: none !important;
     padding: 20px 22px;
 }
 

@@ -40,7 +40,6 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
     const creationWorkspace = pagePath === "/" || pagePath === "/create" || pagePath.startsWith("/c/");
     const designStudio = isDesignStudioPath(pathname) || isArtCanvasEditorPath(pagePath);
-    const studioAurora = !hideChrome && !designStudio && !spatialWorkbench && !creationWorkspace && !pathname.startsWith("/login") && !pathname.startsWith("/register");
     const studioSubWorkbench =
         !hideChrome &&
         !designStudio &&
@@ -55,6 +54,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
         !hideChrome &&
         !designStudio &&
         (creationWorkspace || studioSubWorkbench || pagePath === "/skills" || pagePath === "/connectors" || pagePath === "/settings");
+    const studioAurora = !hideChrome && !designStudio && !spatialWorkbench && !creationWorkspace && !isMioraFullBleed && !pathname.startsWith("/login") && !pathname.startsWith("/register");
     const showTopBar = showGlobalTopBar && !designStudio && !isMioraFullBleed;
     const teamWorkspace = pathname.startsWith("/teams/");
     const effectiveSidebarCollapsed = !mobileViewport && desktopSidebarCollapsed;
@@ -165,8 +165,8 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
                         ) : null}
 
                         <div className="app-workspace-stage relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                            {creationWorkspace || studioAurora ? (
-                                <div className={cn("creation-aurora-backdrop", studioAurora && "is-studio")} aria-hidden="true">
+                            {studioAurora ? (
+                                <div className="creation-aurora-backdrop is-studio" aria-hidden="true">
                                     <span className="creation-aurora-orb is-1" />
                                     <span className="creation-aurora-orb is-2" />
                                     <span className="creation-aurora-orb is-3" />

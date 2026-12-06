@@ -373,6 +373,10 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const [composerDropping, setComposerDropping] = useState(false);
     const composerDropDepth = useRef(0);
     const [flyPanel, setFlyPanel] = useState<ComposerPanel | null>(null);
+    const [openLandingOption, setOpenLandingOption] = useState<"scene" | "reference" | "phrases" | "settings" | "copy" | null>(null);
+    const toggleLandingOption = (key: "scene" | "reference" | "phrases" | "settings" | "copy") => {
+        setOpenLandingOption((current) => (current === key ? null : key));
+    };
     const [phraseGroup, setPhraseGroup] = useState("");
     const [autoGenerate, setAutoGenerate] = useState(false);
     const [creationMode, setCreationMode] = useState<"ai" | "direct">("ai");
@@ -2500,8 +2504,42 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                         </p>
                     ) : null}
                     <div className="ecs-composer-scroll" data-canvas-wheel-scroll>
-                        <details className="ecs-disclosure ecs-composer-options ecs-scene-options ecs-landing-option" open={workspaceActive}>
-                            <summary>
+                        {!workspaceActive ? (
+                            <div className="ecs-landing-option-bar" role="group" aria-label="创作配置项">
+                                {(
+                                    [
+                                        { key: "scene", label: "创作场景" },
+                                        { key: "reference", label: "商品信息与参考" },
+                                        ...(activePhraseGroup ? [{ key: "phrases", label: "描述短语" }] : []),
+                                        { key: "settings", label: "生成设置" },
+                                        { key: "copy", label: "文案与视觉" },
+                                    ] as Array<{ key: "scene" | "reference" | "phrases" | "settings" | "copy"; label: string }>
+                                ).map((item) => {
+                                    const isOpen = openLandingOption === item.key;
+                                    return (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            className={`ecs-landing-option-pill${isOpen ? " is-open" : ""}`}
+                                            aria-expanded={isOpen}
+                                            onClick={() => toggleLandingOption(item.key)}
+                                        >
+                                            <span>{item.label}</span>
+                                            <ChevronDown size={14} aria-hidden="true" />
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        ) : null}
+                        <details className="ecs-disclosure ecs-composer-options ecs-scene-options ecs-landing-option" open={workspaceActive ? true : openLandingOption === "scene"}>
+                            <summary
+                                onClick={(event) => {
+                                    if (!workspaceActive) {
+                                        event.preventDefault();
+                                        toggleLandingOption("scene");
+                                    }
+                                }}
+                            >
                                 <strong>创作场景</strong>
                                 <span>{selectedQuickType}</span>
                                 <ChevronDown size={14} aria-hidden="true" />
@@ -2541,8 +2579,15 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     />
                                 </div>
                                 {rememberedReferenceCount ? <p className="ecs-note">沿用本商品的 {rememberedReferenceCount} 张商品图与已完成文案，可直接写下一轮需求。</p> : null}
-                                <details className="ecs-disclosure ecs-landing-option" open={workspaceActive}>
-                                    <summary>
+                                <details className="ecs-disclosure ecs-landing-option" open={workspaceActive ? true : openLandingOption === "reference"}>
+                                    <summary
+                                        onClick={(event) => {
+                                            if (!workspaceActive) {
+                                                event.preventDefault();
+                                                toggleLandingOption("reference");
+                                            }
+                                        }}
+                                    >
                                         <strong>商品信息与参考</strong>
                                         <span>{draft.referenceMode === "detail" ? "逐屏参考长图" : draft.referenceMode === "style" ? "参考风格与排版" : "商品自主策划"}</span>
                                         <ChevronDown size={14} aria-hidden="true" />
@@ -2617,8 +2662,15 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     </div>
                                 </div>
                                 {activePhraseGroup ? (
-                                    <details className="ecs-disclosure ecs-landing-option">
-                                        <summary>
+                                    <details className="ecs-disclosure ecs-landing-option" open={workspaceActive ? undefined : openLandingOption === "phrases"}>
+                                        <summary
+                                            onClick={(event) => {
+                                                if (!workspaceActive) {
+                                                    event.preventDefault();
+                                                    toggleLandingOption("phrases");
+                                                }
+                                            }}
+                                        >
                                             <strong>描述短语</strong>
                                             <span>点选加入需求</span>
                                             <ChevronDown size={14} aria-hidden="true" />
@@ -2643,8 +2695,15 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 ) : null}
                             </ComposerBlock>
                         </div>
-                        <details className="ecs-disclosure ecs-composer-options ecs-landing-option" open={workspaceActive}>
-                            <summary>
+                        <details className="ecs-disclosure ecs-composer-options ecs-landing-option" open={workspaceActive ? true : openLandingOption === "settings"}>
+                            <summary
+                                onClick={(event) => {
+                                    if (!workspaceActive) {
+                                        event.preventDefault();
+                                        toggleLandingOption("settings");
+                                    }
+                                }}
+                            >
                                 <strong>生成设置</strong>
                                 <span>
                                     {labelOf(platforms, draft.platform)} · {ratioLabel(draft.ratio)} · {draft.resolution.toUpperCase()} · {displayCount} 张
@@ -2745,8 +2804,15 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 </div>
                             </div>
                         </details>
-                        <details className="ecs-disclosure ecs-composer-options ecs-landing-option">
-                            <summary>
+                        <details className="ecs-disclosure ecs-composer-options ecs-landing-option" open={workspaceActive ? undefined : openLandingOption === "copy"}>
+                            <summary
+                                onClick={(event) => {
+                                    if (!workspaceActive) {
+                                        event.preventDefault();
+                                        toggleLandingOption("copy");
+                                    }
+                                }}
+                            >
                                 <strong>文案与视觉</strong>
                                 <span>文字、字体与画面风格</span>
                                 <ChevronDown size={14} aria-hidden="true" />
