@@ -179,6 +179,9 @@ func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 		if r.Method != http.MethodGet {
 			t.Errorf("recovery submitted generation: %s", r.Method)
 		}
+		if r.URL.Path != "/result" || r.Header.Get("Authorization") != "Bearer channel-key" {
+			t.Error("expected authenticated channel result download")
+		}
 		if downloads.Add(1) == 1 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -187,7 +190,7 @@ func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 		_, _ = w.Write(picture)
 	}))
 	defer server.Close()
-	config := providerConfig{BaseURL: server.URL}
+	config := providerConfig{BaseURL: server.URL, APIKey: "channel-key"}
 	task := seedMediaTask(t, db, config)
 	task.Prompt = "雨夜车站，主角回头"
 	if err := db.Model(task).Update("prompt", task.Prompt).Error; err != nil {
@@ -196,7 +199,7 @@ func TestMediaRecoveryDownloadFailureResumesSameTaskAfterRestart(t *testing.T) {
 	ctx := context.WithValue(withProviderAnalytics(context.Background(), s, *task), mediaExecutionTaskKey{}, *task)
 	// A pre-upgrade task may already be in the server download stage. Resume
 	// that checkpoint rather than submitting generation or changing its identity.
-	checkpoint := &mediaCheckpoint{Mode: "image", StartedAt: time.Now(), Items: []mediaCheckpointItem{{Reference: protocol.MediaReference{URL: server.URL + "/result?token=private-test-token"}, TempName: "result-expired"}}}
+	checkpoint := &mediaCheckpoint{Mode: "image", StartedAt: time.Now(), Items: []mediaCheckpointItem{{Reference: protocol.MediaReference{URL: "/result?token=private-test-token"}, TempName: "result-expired"}}}
 	if err := s.saveMediaCheckpoint(task, checkpoint, "download"); err != nil {
 		t.Fatal(err)
 	}

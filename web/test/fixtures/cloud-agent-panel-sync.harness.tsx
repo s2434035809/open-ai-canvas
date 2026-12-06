@@ -831,6 +831,62 @@ test("旧账号 POST 的迟到响应不覆盖新账号面板，清理也只使�
     }
 });
 
+test("打开已删除的旧会话可保留待核对记录并开始空白对话", async () => {
+    const initial = chat("original", makeRun("previous", "rejected"));
+    const original = { key: "uncertain-original-key", fingerprint: "frozen", parentRunId: "previous", request: { canvasId: "shared-canvas", prompt: "保留原消息", idempotencyKey: "uncertain-original-key" } };
+    const mounted = await mount(initial, [{ ...initial, cloudMissing: true }], original);
+    try {
+        const recovery = mounted.host.querySelector('[aria-label="对话恢复"]')!;
+        expect(recovery.textContent).toContain("上一条消息的结果待确认");
+        expect(recovery.querySelector("textarea")?.value).toBe(original.request.prompt);
+        expect(subscriptions.every((sub) => sub.closed)).toBe(true);
+        const start = Array.from(recovery.querySelectorAll("button")).find((button) => button.textContent === "开始新对话")!;
+        await act(async () => {
+            start.click();
+            await settle();
+        });
+        await focus();
+        await persist();
+        expect(mounted.host.querySelector('[aria-label="对话恢复"]')).toBeNull();
+        expect(local.find((item) => item.id === activeId)?.run).toBeNull();
+        expect(local.find((item) => item.id === initial.id)?.draft).toBe(original.request.prompt);
+        expect(pending).toEqual(original);
+        expect(sent).toHaveLength(0);
+        expect(generated).toBe(0);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("服务端确认原幂等请求后撤下这次提交的旧报错", async () => {
+    const initial = chat("original", makeRun("first"));
+    const mounted = await mount(initial, [initial]);
+    try {
+        sendFailure = new ApiError("系统处理失败，请稍后重试", { status: 500, code: 500 });
+        await act(async () => {
+            composer.onPromptChange("我的问题");
+            await settle();
+        });
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        const key = sendInputs[0]?.idempotencyKey;
+        expect(key).toBeTruthy();
+        expect(conversationUI.messages.some((item: { id: string }) => item.id === `submit-error-original-${key}`)).toBe(true);
+        sendFailure = undefined;
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sendInputs.map((input) => input.idempotencyKey)).toEqual([key, key]);
+        expect(conversationUI.messages.some((item: { id: string }) => item.id === `submit-error-original-${key}`)).toBe(false);
+        expect(pending).toBeNull();
+    } finally {
+        await mounted.close();
+    }
+});
+
 test("原样重试未知 POST 后得到明确 stale_parent 可解除旧身份，仍保留草稿且不自动重发", async () => {
     const initial = chat("original", makeRun("first"));
     const original: CloudAgentPendingSubmission = {

@@ -41,7 +41,8 @@ func readV185MigrationLedger(t *testing.T, db *gorm.DB) []schemaMigration {
 func requireV185SchemaReady(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	status, err := ReadSchemaStatus(db)
-	if err != nil || !status.Ready || status.Current != CurrentSchemaVersion || status.Expected != CurrentSchemaVersion || status.YingceCurrent != 4 || status.YingceExpected != 4 {
+	wantYingce := int64(len(yingceSchemaMigrations))
+	if err != nil || !status.Ready || status.Current != CurrentSchemaVersion || status.Expected != CurrentSchemaVersion || status.YingceCurrent != wantYingce || status.YingceExpected != wantYingce {
 		t.Fatalf("merged schema not ready: %+v err=%v", status, err)
 	}
 	if err := RequireSchemaVersion(db); err != nil {

@@ -130,3 +130,47 @@ func TestProviderHTTPErrorReportsQuotaInsteadOfAuth(t *testing.T) {
 		t.Fatalf("tool protocol error: got %q", got)
 	}
 }
+
+func TestProviderResponseBusinessFailureAcceptsHTTPStyleSuccessEnvelope(t *testing.T) {
+	for _, body := range []string{
+		`{"code":200,"data":[{"status":"submitted","task_id":"task_01M8NAQS7YG8FTK3BR7RW62G6C"}]}`,
+		`{"code":200,"data":{"id":"task-1","status":"processing","progress":40}}`,
+		`{"code":"200","data":{"id":"task-1","status":"completed","result":{"videos":[{"url":["https://example.com/v.mp4"]}]}}}`,
+	} {
+		if code, message, failed := providerResponseBusinessFailure([]byte(body)); failed {
+			t.Fatalf("success envelope %s marked failed: (%q, %q)", body, code, message)
+		}
+	}
+}
+
+func TestProviderResponseBusinessFailureKeepsNonHTTPCodesAsFailures(t *testing.T) {
+	for _, body := range []string{`{"code":400,"msg":"bad request"}`, `{"code":2001,"msg":"quota exceeded"}`, `{"code":200,"error":{"code":"invalid_request","message":"bad"}}`} {
+		if _, _, failed := providerResponseBusinessFailure([]byte(body)); !failed {
+			t.Fatalf("failure envelope %s was accepted", body)
+		}
+	}
+}
+
+func TestProviderFailureDetailsReadsAPIMartNestedTaskError(t *testing.T) {
+	code, message := providerFailureDetails(map[string]any{
+		"code": float64(200),
+		"data": map[string]any{
+			"id":     "task-1",
+			"status": "failed",
+			"error":  map[string]any{"code": float64(1001), "message": "内容审核未通过", "type": "moderation"},
+		},
+	})
+	if code != "1001" || message != "内容审核未通过" {
+		t.Fatalf("unexpected nested task failure details: code=%q message=%q", code, message)
+	}
+}
+
+func TestProviderFailureDetailsReadsStringDataError(t *testing.T) {
+	code, message := providerFailureDetails(map[string]any{
+		"code": float64(200),
+		"data": map[string]any{"id": "task-ws-fail", "status": "failed", "error": "content policy violation"},
+	})
+	if code != "" || message != "content policy violation" {
+		t.Fatalf("unexpected string error details: code=%q message=%q", code, message)
+	}
+}

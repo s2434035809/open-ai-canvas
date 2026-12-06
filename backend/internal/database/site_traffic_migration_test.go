@@ -41,6 +41,8 @@ func TestSiteTrafficMigration101IsAdditiveAndPreservesPublishedLedger(t *testing
 	}
 	connection.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = connection.Close() })
+	createUnrelatedUpgradeTables(t, db)
+	createPreMembershipTables(t, db)
 	if err := db.AutoMigrate(&schemaMigration{}); err != nil {
 		t.Fatal(err)
 	}

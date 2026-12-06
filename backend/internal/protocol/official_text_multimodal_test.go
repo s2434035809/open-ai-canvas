@@ -59,8 +59,8 @@ func TestOfficialTextMultimodalCompatibleProfiles(t *testing.T) {
 		}
 	}
 	// The dev distribution also includes the Muse Spark chat profile.
-	if count != 25 {
-		t.Fatalf("compatible text profiles covered = %d, want 25 (Azure covered separately)", count)
+	if count != 27 {
+		t.Fatalf("compatible text profiles covered = %d, want 27 (Azure covered separately)", count)
 	}
 }
 

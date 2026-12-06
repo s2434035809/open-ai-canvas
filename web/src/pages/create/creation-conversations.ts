@@ -355,7 +355,8 @@ export function reconcileCreationTaskMessages(runtime: CreationRuntime, conversa
                 changed = true;
                 return { ...message, ...recovery, syncInterrupted: undefined };
             }
-            if (!creationMediaMessageAwaitsTask(message, Boolean(options.reviveMessageIds?.has(message.id)))) return message;
+            const revive = Boolean(options.reviveMessageIds?.has(message.id));
+            if (!creationMediaMessageAwaitsTask(message, revive)) return message;
             const expectedTaskCount = Math.max(0, ...matches.map((task) => task.clientContext?.batchCount || 0));
             if (!matches.length) return message;
             const statuses = creationTaskSlotStatuses(message, matches, tasks);

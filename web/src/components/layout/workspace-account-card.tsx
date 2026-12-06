@@ -15,12 +15,12 @@ import { UserAvatar } from "./user-avatar";
 import { UserGroupAvatarRing, UserGroupBadge } from "./user-group-badge";
 import "./workspace-account-card.css";
 
-/** 同一账户卡片用于侧栏左下角弹出菜单（1:1 复刻参考网站深色会员头部 + 白色充值按钮 + 悬停子菜单）。 */
-export function WorkspaceAccountCard({ onWallet, onNavigate }: { onWallet: () => void; onNavigate: () => void }) {
+/** 同一账户卡片用于顶部和侧栏左下角弹出菜单（1:1 复刻参考网站深色会员头部 + 白色充值按钮 + 悬停子菜单）。 */
+export function WorkspaceAccountCard({ onWallet, onNavigate, onSpaceCredits }: { onWallet: () => void; onNavigate: () => void; onSpaceCredits?: () => void }) {
     const user = useUserStore((state) => state.user);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const referralAvailable = useUserStore((state) => state.referralAvailable);
-    const { availableMicrocredits, refreshing, refresh } = useWalletBalance(user?.id, creditsEnabled);
+    const { availableMicrocredits, account, refreshing, refresh } = useWalletBalance(user?.id, creditsEnabled);
     const { handleLogout, loggingOut } = useWorkspaceLogout();
     const theme = useThemeStore((state) => state.theme);
     const setTheme = useThemeStore((state) => state.setTheme);
@@ -32,9 +32,16 @@ export function WorkspaceAccountCard({ onWallet, onNavigate }: { onWallet: () =>
     const accountLabel = user.email || `@${user.username}`;
     const activeLocale = currentLocale();
     const currentLanguageLabel = SUPPORTED_LOCALES.find((locale) => locale.code === activeLocale)?.label;
-    const balance = availableMicrocredits === null ? null : (availableMicrocredits / 1_000_000).toLocaleString(activeLocale, { maximumFractionDigits: 2 });
+    const formatCompact = (value: number) => (value / 1_000_000).toLocaleString(activeLocale, { maximumFractionDigits: 2 });
+    const balance = availableMicrocredits === null ? null : formatCompact(availableMicrocredits);
     const loadingBalance = balance === null && refreshing;
     const isDark = theme === "dark";
+    const poolParts: string[] = [];
+    if (account && ((account.imageAvailableMicrocredits || 0) > 0 || (account.videoAvailableMicrocredits || 0) > 0)) {
+        poolParts.push(`通用 ${formatCompact(account.availableMicrocredits)}`);
+        if ((account.imageAvailableMicrocredits || 0) > 0) poolParts.push(`图片 ${formatCompact(account.imageAvailableMicrocredits || 0)}`);
+        if ((account.videoAvailableMicrocredits || 0) > 0) poolParts.push(`视频 ${formatCompact(account.videoAvailableMicrocredits || 0)}`);
+    }
 
     const applyThemeOption = (opt: "light" | "dark" | "auto") => {
         if (opt === "auto") {
@@ -111,11 +118,19 @@ export function WorkspaceAccountCard({ onWallet, onNavigate }: { onWallet: () =>
                             <Coins aria-hidden />
                             <span>{t("shell.account.topup")}</span>
                         </button>
+                        {poolParts.length ? <span className="truncate text-[11px] text-white/60">{poolParts.join(" · ")}</span> : null}
                     </div>
                 ) : null}
             </header>
 
             <nav className="workspace-account-card-actions" aria-label={t("shell.account.actions")}>
+                {onSpaceCredits ? (
+                    <button type="button" className="workspace-topbar-account-space-credits" onClick={onSpaceCredits}>
+                        <Coins aria-hidden />
+                        <span>查看各空间额度</span>
+                        <ChevronRight className="workspace-account-card-row-arrow ml-auto" aria-hidden />
+                    </button>
+                ) : null}
                 <Link to="/settings?section=profile" onClick={onNavigate}>
                     <Settings aria-hidden />
                     <span>{t("shell.account.settings")}</span>

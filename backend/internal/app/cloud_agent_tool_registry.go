@@ -94,14 +94,29 @@ func cloudAgentToolScope(req CloudAgentRequest, profile bool) agenttool.Scope {
 	if creation {
 		media = req.MediaSettings != nil && (req.MediaSettings.Image != nil || req.MediaSettings.Video != nil)
 	}
+	boundPage := !creation && req.CanvasID == "" && req.PageContext != nil && validateCloudAgentPageContextShape(*req.PageContext) == nil
+	workspacePageID := ""
+	if boundPage && req.PageContext.Kind == "workspace" {
+		workspacePageID = req.PageContext.PageID
+	}
 	return agenttool.Scope{
-		Design: !creation && cloudAgentDesignDocumentID(req.CanvasID) != "",
-		Canvas: len(req.ContextScope) > 0, Creation: creation, Media: media,
+		Design:   !creation && cloudAgentDesignDocumentID(req.CanvasID) != "",
+		Canvas:   len(req.ContextScope) > 0,
+		Creation: creation,
+		Media:    media,
 		Skills:   req.SkillsEnabled || len(req.SkillIDs) > 0 || len(req.PinnedSkillIDs) > 0,
 		Vision:   req.VisionEnabled,
 		ReadOnly: req.PermissionMode == "read_only", IncludeProfile: profile,
-		DramaPageContext: req.CanvasID == "" && req.PageContext != nil && validateCloudAgentPageContextShape(*req.PageContext) == nil,
 		Drama:            req.DramaLinked && len(req.ContextScope) > 0,
-		Memory:           req.MemoryMode == model.AgentMemoryDocumentModeAuto || req.MemoryMode == model.AgentMemoryDocumentModeReview,
+		DramaPageContext: boundPage && req.PageContext.Kind == "drama",
+		// 工作区级工具面向登录用户本身，不应依赖浏览器恰好绑定了某个页面（创作入口除外）。
+		// 页面控件工具仍由 RequiresWorkspacePageContext 单独收紧，短剧对象工具
+		// 仍由 RequiresDramaPageContext 单独收紧。这样首页、画布外的对话也能
+		// 创建作品、创建画布或请求返回首页，同时不会获得一个不存在的页面控件上下文。
+		Workspace:            !creation,
+		WorkspacePageID:      workspacePageID,
+		WorkspacePageContext: boundPage,
+		WorkspaceAdmin:       !creation && req.WorkspaceAdmin,
+		Memory:               req.MemoryMode == model.AgentMemoryDocumentModeAuto || req.MemoryMode == model.AgentMemoryDocumentModeReview,
 	}
 }

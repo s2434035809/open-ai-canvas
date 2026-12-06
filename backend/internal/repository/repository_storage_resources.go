@@ -164,11 +164,17 @@ func (r *Repository) BeginResourceThumbnailUpload(userID, id string) (bool, erro
 	return result.RowsAffected == 1, result.Error
 }
 
-// UpdateResourceThumbnail only updates a still-ready row and cannot resurrect a deleted resource.
-func (r *Repository) UpdateResourceThumbnail(userID string, id string, values map[string]any) (bool, error) {
+// UpdateResourceThumbnail only updates a still-ready row at the same storage location and cannot resurrect a deleted resource.
+func (r *Repository) UpdateResourceThumbnail(source *model.Resource, values map[string]any) (bool, error) {
+	previousStatuses := []string{""}
+	if values["thumbnail_status"] == model.ThumbnailStatusReady {
+		previousStatuses = append(previousStatuses, model.ThumbnailStatusFailed, "processing")
+	}
 	result := r.db.Model(&model.Resource{}).
-		Where("id = ? AND user_id = ? AND status = ?", id, userID, model.ResourceStatusReady).
-		Updates(values)
+		Where("id = ? AND user_id = ? AND status = ?", source.ID, source.UserID, model.ResourceStatusReady).
+		Where("provider = ? AND endpoint = ? AND bucket = ? AND object_key = ?", source.Provider, source.Endpoint, source.Bucket, source.ObjectKey).
+		Where("thumbnail_status IS NULL OR thumbnail_status IN ?", previousStatuses).
+		UpdateColumns(values)
 	return result.RowsAffected == 1, result.Error
 }
 

@@ -38,7 +38,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 			if !cloudAgentVideoCatalogMatches(intent, m.CapabilitySpec.Operations, "") {
 				continue
 			}
-			items = append(items, map[string]any{"name": m.Name, "capability": m.Capability, "selection": map[string]any{"logicalModelId": m.ID}, "priceLabel": m.PriceLabel, "priceTiers": m.PriceTiers, "options": m.CapabilitySpec, "profiles": m.CapabilityProfiles, "defaults": m.DefaultOptions})
+			items = append(items, map[string]any{"name": m.Name, "capability": m.Capability, "selection": map[string]any{"logicalModelId": m.ID}, "priceLabel": m.PriceLabel, "priceTiers": cloudAgentPriceTiersWithCredits(m.PriceTiers), "options": m.CapabilitySpec, "profiles": m.CapabilityProfiles, "defaults": m.DefaultOptions})
 		}
 	}
 	for _, channel := range catalog.Channels {
@@ -50,7 +50,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 						continue
 					}
 				}
-				items = append(items, map[string]any{"name": m.DisplayName, "capability": m.Capability, "selection": map[string]any{"channelId": channel.ID, "channelModelKey": m.ModelKey}, "priceLabel": m.PriceLabel, "priceTiers": m.PriceTiers, "options": m.CapabilityConfig, "defaults": m.DefaultOptions})
+				items = append(items, map[string]any{"name": m.DisplayName, "capability": m.Capability, "selection": map[string]any{"channelId": channel.ID, "channelModelKey": m.ModelKey}, "priceLabel": m.PriceLabel, "priceTiers": cloudAgentChannelPriceTiersWithCredits(m.PriceTiers), "options": m.CapabilityConfig, "defaults": m.DefaultOptions})
 			}
 		}
 	}
@@ -64,8 +64,37 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 	}
 	return map[string]any{
 		"source": catalog.Source, "models": items, "intent": intent,
+		"pricingUnit":        "credits",
+		"pricingScale":       CreditScale,
+		"pricingGuidance":    "所有价格字段 unitPriceMicrocredits 和 Token 单价均为微积分；1 积分 = 1,000,000 微积分。优先使用每个价格档的 priceCredits，不要自行猜测或移动小数点。报价、预算和用户回复统一使用 priceCredits / 积分。",
 		"generationGuidance": "复制 generationArguments，补 prompt 和 referenceNodeIds 即可；续用草稿传 nodeId，新节点 ID/标题/连线交执行器。规格默认省略；用户本轮要求改变时传支持值与 configurationChange，其他已有配置继承。不要传 parameters、binding、count 或 image_to_image。",
 	}, nil
+}
+
+func cloudAgentPriceTiersWithCredits(tiers []PublicLogicalModelPriceTier) []PublicLogicalModelPriceTier {
+	result := make([]PublicLogicalModelPriceTier, len(tiers))
+	copy(result, tiers)
+	for i := range result {
+		result[i].UnitPriceCredits = formatCreditAmount(result[i].UnitPriceMicrocredits)
+		result[i].InputTokenPriceCredits = formatCreditAmount(result[i].InputTokenPriceMicrocredits)
+		result[i].OutputTokenPriceCredits = formatCreditAmount(result[i].OutputTokenPriceMicrocredits)
+		result[i].CachedTokenPriceCredits = formatCreditAmount(result[i].CachedTokenPriceMicrocredits)
+		result[i].CacheWriteTokenPriceCredits = formatCreditAmount(result[i].CacheWriteTokenPriceMicrocredits)
+	}
+	return result
+}
+
+func cloudAgentChannelPriceTiersWithCredits(tiers []PublicChannelModelPriceTier) []PublicChannelModelPriceTier {
+	result := make([]PublicChannelModelPriceTier, len(tiers))
+	copy(result, tiers)
+	for i := range result {
+		result[i].UnitPriceCredits = formatCreditAmount(result[i].UnitPriceMicrocredits)
+		result[i].InputTokenPriceCredits = formatCreditAmount(result[i].InputTokenPriceMicrocredits)
+		result[i].OutputTokenPriceCredits = formatCreditAmount(result[i].OutputTokenPriceMicrocredits)
+		result[i].CachedTokenPriceCredits = formatCreditAmount(result[i].CachedTokenPriceMicrocredits)
+		result[i].CacheWriteTokenPriceCredits = formatCreditAmount(result[i].CacheWriteTokenPriceMicrocredits)
+	}
+	return result
 }
 
 // Resolve actual canvas resources before filtering the shared catalog. Counts
@@ -170,6 +199,9 @@ type cloudAgentMediaArgs struct {
 	ReferenceTransientIDs      []string                            `json:"referenceTransientIds"`
 	AttachmentResourceIDs      []string                            `json:"attachmentResourceIds"`
 	References                 []cloudAgentCreationReference       `json:"references,omitempty"`
+	VideoTarget                *cloudAgentDramaVideoTarget         `json:"videoTarget,omitempty"`
+	dramaVideo                 *cloudAgentDramaVideoBasis
+	dramaService               *Service
 }
 
 type cloudAgentAudioVoiceBinding struct {
@@ -462,7 +494,7 @@ func cloudAgentWrapMediaAdmissionError(err error) error {
 	}
 }
 
-func cloudAgentMediaDocument(repo *repository.Repository, userID, canvasID string, args cloudAgentMediaArgs, transient ...map[string]cloudAgentTransientReference) (*model.CanvasProject, map[string]any, map[string]any, error) {
+func cloudAgentMediaDocument(repo *repository.Repository, userID, canvasID string, args *cloudAgentMediaArgs, transient ...map[string]cloudAgentTransientReference) (*model.CanvasProject, map[string]any, map[string]any, error) {
 	canvas, err := repo.CanvasProjectForUser(userID, canvasID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -471,9 +503,16 @@ func cloudAgentMediaDocument(repo *repository.Repository, userID, canvasID strin
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	nodes, err := creationObjects(doc["nodes"])
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := cloudAgentResolveDramaVideo(repo, canvas, nodes, args); err != nil {
+		return nil, nil, nil, err
+	}
 	unchanged := args.SnapshotHash != "" && (cloudAgentCanvasHash(doc) == args.SnapshotHash || cloudAgentMediaContentHash(doc) == args.SnapshotHash)
 	if args.Prepared != nil {
-		dependency, err := cloudAgentMediaDependencyHash(doc, args)
+		dependency, err := cloudAgentMediaDependencyHash(doc, *args)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -485,10 +524,6 @@ func cloudAgentMediaDocument(repo *repository.Repository, userID, canvasID strin
 			Reason: "snapshot_conflict",
 			NodeID: args.NodeID,
 		}
-	}
-	nodes, err := creationObjects(doc["nodes"])
-	if err != nil {
-		return nil, nil, nil, err
 	}
 	existing := nodes[args.NodeID]
 	existingMeta, _ := existing["metadata"].(map[string]any)
@@ -535,7 +570,7 @@ func cloudAgentMediaDocument(repo *repository.Repository, userID, canvasID strin
 	// canvas_apply_ops. The old implementation only checked that references
 	// existed, which allowed invalid edges (for example frame -> image) to be
 	// smuggled in through generate_media.
-	plannedConnections := cloudAgentMediaConnections(doc, args)
+	plannedConnections := cloudAgentMediaConnections(doc, *args)
 	prospectiveNodes := creationMaps(doc["nodes"])
 	if existing == nil {
 		prospectiveNodes = append(prospectiveNodes, map[string]any{"id": args.NodeID, "type": targetDescriptor.Type})
@@ -829,7 +864,7 @@ func (s *Service) prepareCloudAgentMedia(run *model.CloudAgentExecution, state *
 		callHash = cloudAgentApprovalCallHash(state.Calls[state.CallIndex])
 	}
 	if state.Approval != nil && state.Approval.Prepared != nil &&
-		(state.Approval.CallHash == callHash || cloudAgentSameApprovalCall(state.Approval.Call, call)) {
+		(state.Approval.CallHash == callHash || (state.Request.Surface == "creation" && cloudAgentSameApprovalCall(state.Approval.Call, call))) {
 		a.Prepared = state.Approval.Prepared
 	} else if state.AutoPreparedMedia != nil &&
 		state.AutoPreparedCallHash == callHash &&
@@ -852,11 +887,12 @@ func (s *Service) prepareCloudAgentMedia(run *model.CloudAgentExecution, state *
 	if err := s.fillCloudAgentMediaSnapshotHash(run.UserID, state.Request.CanvasID, &a); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
-	if err := validateCloudAgentMediaShape(a, state); err != nil {
+	a.dramaService = s
+	canvas, doc, refs, err := cloudAgentMediaDocument(s.repo, run.UserID, state.Request.CanvasID, &a, state.TransientReferences)
+	if err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
-	canvas, doc, refs, err := cloudAgentMediaDocument(s.repo, run.UserID, state.Request.CanvasID, a, state.TransientReferences)
-	if err != nil {
+	if err := validateCloudAgentMediaShape(a, state); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
 	if a.Prepared == nil && state.Approval == nil {
@@ -1224,7 +1260,7 @@ func parseCloudAgentMediaAspectRatio(size string) (float64, float64, bool) {
 
 func createCloudAgentMediaNode(repo *repository.Repository, userID, canvasID string, plan *cloudAgentMediaPlan, task *model.Task, policy RuntimePolicySetting, recorder ...cloudAgentMutationRecorder) error {
 	a := plan.Args
-	canvas, doc, refs, err := cloudAgentMediaDocument(repo, userID, canvasID, a, plan.TransientReferences)
+	canvas, doc, refs, err := cloudAgentMediaDocument(repo, userID, canvasID, &a, plan.TransientReferences)
 	if err != nil {
 		return err
 	}
@@ -1262,6 +1298,9 @@ func createCloudAgentMediaNode(repo *repository.Repository, userID, canvasID str
 	meta["status"], meta["agentDraftRunId"], meta["referenceNodeIds"] = "idle", a.DraftRunID, a.ReferenceNodeIDs
 	if a.Mode == "video" {
 		meta["videoStartFrameNodeId"], meta["videoEndFrameNodeId"] = a.VideoStartFrameNodeID, a.VideoEndFrameNodeID
+		if a.dramaVideo != nil {
+			meta["dramaRef"] = a.dramaVideo.Binding
+		}
 	}
 	meta["prompt"] = cloudAgentMediaComposerPrompt(a.Prompt, refs)
 	meta["composerContent"] = meta["prompt"]

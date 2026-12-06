@@ -79,6 +79,7 @@ const (
 	ChannelInterfaceNewAPIChannel2              ChannelInterfaceType = "newapi-channel-2"
 	ChannelInterfaceXAIVideo                    ChannelInterfaceType = "xai-video"
 	ChannelInterfaceVolcengineArkVideo          ChannelInterfaceType = "volcengine-ark-video"
+	ChannelInterfaceVolcengineArkSeedance25     ChannelInterfaceType = "volcengine-ark-seedance-25"
 	ChannelInterfaceVolcengineArkAgentPlanVideo ChannelInterfaceType = "volcengine-ark-agent-plan-video"
 	ChannelInterfaceVolcengineJiMengVideo       ChannelInterfaceType = "volcengine-jimeng-video"
 	ChannelInterfaceGeminiVeo                   ChannelInterfaceType = "gemini-veo"
@@ -103,6 +104,10 @@ const (
 	PlaybackStatusProcessing = "processing"
 	PlaybackStatusReady      = "ready"
 	PlaybackStatusFailed     = "failed"
+
+	ThumbnailStatusNone   = "none"
+	ThumbnailStatusReady  = "ready"
+	ThumbnailStatusFailed = "failed"
 
 	ResourceDeletionStatusPending    ResourceDeletionStatus = "pending"
 	ResourceDeletionStatusProcessing ResourceDeletionStatus = "processing"

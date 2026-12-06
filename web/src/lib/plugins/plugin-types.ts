@@ -1,5 +1,6 @@
 import type { Asset } from "@/stores/use-asset-store";
 import type { ComponentType } from "react";
+import type { ProtocolUpstreamKind } from "./protocol-upstream";
 
 export const PLUGIN_API_VERSION = "yingce.plugin/v1" as const;
 
@@ -182,6 +183,7 @@ export type PluginManifest = {
     surfaces?: PluginSurface[];
     permissions: PluginPermission[];
     trusted?: boolean;
+    upstreamKind?: ProtocolUpstreamKind;
     configuration?: { fields: PluginField[] };
     runtime?: { backend?: PluginRuntime; web?: PluginRuntime };
     contributes: PluginContributions;

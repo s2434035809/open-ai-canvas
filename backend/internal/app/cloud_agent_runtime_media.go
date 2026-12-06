@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	agenttool "yingce/backend/internal/agent/tool"
 	"yingce/backend/internal/kernel"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
@@ -608,6 +609,10 @@ func (s *Service) DecideCloudAgentApproval(userID, id, approvalID, decision, rea
 	}
 	if run.Status != "waiting_approval" || state.Approval == nil || state.Approval.ID != approvalID {
 		return creationConflict("审批不存在或已过期")
+	}
+	if policy := agenttool.Of(state.Approval.Call.Function.Name); policy.RequiresWorkspaceAdmin && !state.Request.WorkspaceAdmin {
+		_ = s.terminateCloudAgent(run, "当前账号权限已变化，本次管理员操作已取消")
+		return Forbidden("当前账号已无权执行该管理员操作")
 	}
 	if decision == "refresh" || decision == "approve" && state.Request.Surface == "creation" && cloudAgentCommerceQuoteNeedsRefresh(state.Approval.Batch) {
 		if err := s.refreshCloudAgentCommerceApproval(userID, id, approvalID); err != nil {

@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -139,6 +141,21 @@ process.exitCode = 1;
 	err := Run(ctx, ProcessRequest{Model: map[string]any{"id": "m"}}, noopBridge())
 	if err == nil || err.Error() != "boom" {
 		t.Fatalf("want runtime_error message, got %v", err)
+	}
+}
+
+func TestRunRequiresSettledBeforeEOF(t *testing.T) {
+	for _, script := range []string{
+		`for await (const chunk of process.stdin) {}`,
+		`console.log('{"event":"progress"}'); process.exitCode = 7;`,
+	} {
+		fakeRuntime(t, script)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := Run(ctx, ProcessRequest{}, noopBridge())
+		cancel()
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("exit without settled: got %v", err)
+		}
 	}
 }
 

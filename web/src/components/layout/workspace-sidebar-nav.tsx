@@ -1,5 +1,5 @@
 import { Popover } from "antd";
-import { Brain, Brush, ChevronRight, ChevronsUpDown, CircleUserRound, History as HistoryIcon, Image as ImageIcon, Infinity as InfinityIcon, Package, Palette, PanelLeftClose, PanelLeftOpen, Plug, Puzzle, Search, ShoppingBag, Users, Video, Wallet, X } from "lucide-react";
+import { Brain, Brush, ChevronRight, ChevronsUpDown, CircleUserRound, History as HistoryIcon, Image as ImageIcon, Infinity as InfinityIcon, Package, Palette, PanelLeftClose, PanelLeftOpen, Plug, Puzzle, Search, ShoppingBag, Users, UsersRound, Video, Wallet, X } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -34,6 +34,7 @@ import "./workspace-sidebar-history.css";
 export type WorkspaceNavItem = {
     id: string;
     title: string;
+    collapsedTitle?: string;
     icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
     to?: string;
     shortcut?: string;
@@ -83,7 +84,7 @@ function buildNav(features: FeatureAvailability, isAdmin: boolean, designEnabled
                 { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
                 ...(features.pluginCenterEnabled || isAdmin ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
                 { id: "skills-hub", title: "技能 · 连接器 · 记忆", icon: Package, to: "/skills" },
-                ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", icon: Users, to: "/teams" }] : []),
+                ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", collapsedTitle: "团队", icon: Users, to: "/teams" }] : []),
                 ...(designEnabled ? [{ id: "design", title: t("nav.sidebar.design"), icon: Palette, to: DESIGN_STUDIO_ROOT_PATH }] : []),
             ],
         },
@@ -229,7 +230,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                 </Link>
             )}
             <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.collapseSidebar")} title={t("shell.collapseSidebar")} onClick={onCollapse}>
-                <PanelLeftClose aria-hidden />
+                <PanelLeftClose className="size-4" strokeWidth={1.65} aria-hidden />
             </button>
         </div>
     );
@@ -266,13 +267,13 @@ function NavItem({
     const Icon = item.icon;
     const rowStyle = !collapsed && level ? ({ paddingLeft: `${level * 12 + 8}px` } as CSSProperties) : undefined;
 
-    const collapsedTitle = COLLAPSED_TITLE_KEYS[item.id] ? t(COLLAPSED_TITLE_KEYS[item.id]) : item.title.slice(0, 2);
+    const collapsedTitle = item.collapsedTitle ?? (COLLAPSED_TITLE_KEYS[item.id] ? t(COLLAPSED_TITLE_KEYS[item.id]) : item.title.slice(0, 2));
     const rowContent = (
         <>
             <span className="app-workspace-nav-main flex min-w-0 items-center gap-2">
                 {Icon ? (
                     <span className="app-workspace-nav-icon" aria-hidden>
-                        <Icon className="size-4.5 shrink-0" strokeWidth={2.2} />
+                        <Icon className="size-4 shrink-0" strokeWidth={1.65} />
                     </span>
                 ) : (
                     <span className="size-1.5 shrink-0 rounded-full bg-current opacity-40" aria-hidden />
@@ -545,10 +546,11 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
               groups: [
                   {
                       items: [
-                          ...personalNav.groups[0].items
+                          ...personalNav.groups
+                              .flatMap((group) => group.items)
                               .filter((item) => item.id === "canvas" || item.id === "assets" || (features.creditsEnabled && item.id === "home"))
                               .map((item) => ({ ...item, to: `${base}${item.id === "home" ? "/create" : item.to}` })),
-                          { id: "team-members", title: "成员与邀请", icon: Users, to: `${base}/members` },
+                          { id: "team-members", title: "成员与邀请", icon: UsersRound, to: `${base}/members` },
                           ...(features.creditsEnabled ? [{ id: "team-wallet", title: "团队积分", icon: Wallet, to: `${base}/wallet` }] : []),
                       ],
                   },
@@ -631,7 +633,7 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
                     ref={scrollRef}
                     onScroll={handleScroll}
                     className={cn(
-                        "app-workspace-sidebar-scroll-area flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-3 pt-7",
+                        "app-workspace-sidebar-scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2.5 pb-3 pt-2",
                         collapsed && "is-collapsed",
                         scrollState.hasTopFade && "has-top-fade",
                         scrollState.hasBottomFade && "has-bottom-fade",

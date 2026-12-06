@@ -33,6 +33,8 @@ type (
 	CloudAgentSession                      = app.CloudAgentSession
 	CloudAgentSessionDetail                = app.CloudAgentSessionDetail
 	CloudAgentPageContext                  = app.CloudAgentPageContext
+	CloudAgentPageObservationRequest       = app.CloudAgentPageObservationRequest
+	CloudAgentPageControl                  = app.CloudAgentPageControl
 	CloudAgentRunViewOptions               = app.CloudAgentRunViewOptions
 	CloudAgentMediaSettings                = app.CloudAgentMediaSettings
 	CloudAgentCapabilitySet                = app.CloudAgentCapabilitySet
@@ -215,6 +217,16 @@ type (
 	ImageSizePreset                        = app.ImageSizePreset
 	ImportProjectUnitsRequest              = app.ImportProjectUnitsRequest
 	InputConstraint                        = app.InputConstraint
+	JimengImportRequest                    = app.JimengImportRequest
+	JimengImportResult                     = app.JimengImportResult
+	JimengCanvasConnection                 = app.JimengCanvasConnection
+	JimengCanvasNode                       = app.JimengCanvasNode
+	JimengImportIssue                      = app.JimengImportIssue
+	JimengImportMetadata                   = app.JimengImportMetadata
+	JimengImportWarning                    = app.JimengImportWarning
+	JimengMediaRequest                     = app.JimengMediaRequest
+	JimengImportMediaItem                  = app.JimengImportMediaItem
+	JimengImportMediaResult                = app.JimengImportMediaResult
 	LibTVImportRequest                     = app.LibTVImportRequest
 	LibTVImportResult                      = app.LibTVImportResult
 	LibTVCanvasConnection                  = app.LibTVCanvasConnection
@@ -237,6 +249,7 @@ type (
 	LoginRequest                           = app.LoginRequest
 	ModelCapabilityConfig                  = app.ModelCapabilityConfig
 	ModelCatalogResponse                   = app.ModelCatalogResponse
+	ModelGroupOrderRequest                 = app.ModelGroupOrderRequest
 	ModelCatalogSource                     = app.ModelCatalogSource
 	ModelError                             = app.ModelError
 	ModelErrorCode                         = app.ModelErrorCode

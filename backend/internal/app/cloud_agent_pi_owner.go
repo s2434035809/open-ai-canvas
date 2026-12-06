@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -109,7 +110,7 @@ func (s *Service) runOwnedCloudAgent(ctx context.Context, userID, runID string, 
 // Model, bridge, permission, and unknown-submission errors still fail closed.
 func (s *Service) reservePiProcessRecovery(ctx context.Context, userID, runID string, cause error) (bool, error) {
 	message := cause.Error()
-	if message != "Agent runtime ended before settled" && !strings.HasPrefix(message, "Agent runtime exited: signal: ") {
+	if !errors.Is(cause, io.ErrUnexpectedEOF) && message != "Agent runtime ended before settled" && !strings.HasPrefix(message, "Agent runtime exited: signal: ") {
 		return false, nil
 	}
 	run, err := s.ownedCloudAgent(ctx, userID, runID)

@@ -8,7 +8,6 @@ import { updateProject } from "@/services/api/projects";
 import {
     addDramaEpisode,
     adoptDramaSegmentVideo,
-    composeDramaEpisode,
     createDrama,
     createDramaCast,
     deleteDrama,
@@ -1307,11 +1306,9 @@ export function DramaStudio({ projectId, inbox, removeInbox }: { projectId?: str
                                 loading={rendering}
                                 disabled={Boolean(busy) || rendering || !detail?.segments.length || activeSegments.length !== detail?.segments.length || detail.segments.some((item) => item.videoStatus === "stale")}
                                 onClick={() =>
-                                    void run("正在提交成片合成", async () => {
+                                    void run("正在打开成片多轨合成工作台", async () => {
                                         const current = requireClean();
-                                        const value = await composeDramaEpisode(current.projectId, current.detail.episode.id);
-                                        setDetail(value);
-                                        setNotice(value.episode.finalResourceId && !value.episode.finalStale ? "成片已就绪，可下载。" : "合成任务已提交，完成后会显示真实成片。");
+                                        navigate(`/projects/${encodeURIComponent(current.projectId)}/e/${encodeURIComponent(current.detail.episode.id)}`);
                                     })
                                 }
                             >

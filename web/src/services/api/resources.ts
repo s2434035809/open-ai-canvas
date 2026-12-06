@@ -164,10 +164,10 @@ const accessCache = new Map<string, CachedResourceAccess>();
 const accessRequests = new Map<string, Promise<ResourceAccess>>();
 const pendingResourceAccess = new Map<string, PendingResourceAccess>();
 let resourceAccessBatchTimer: ReturnType<typeof setTimeout> | undefined;
-const PERSISTED_DISPLAY_ACCESS_PREFIX = "resource-access-v1:";
 
 function persistedDisplayAccessKey(resourceId: string, variant: ResourceAccessVariant) {
-    return `${PERSISTED_DISPLAY_ACCESS_PREFIX}${resourceId}:${variant}`;
+    const version = variant === "thumbnail" ? 2 : 1;
+    return `resource-access-v${version}:${resourceId}:${variant}`;
 }
 
 function shouldPersistDisplayAccess(value: ResourceAccess) {
@@ -782,17 +782,20 @@ export async function getResourceBlob(storageKey: string, options: ResourceAcces
     const normalized = typeof options === "string" ? { purpose: options } : options;
     const { signal: abortSignal, variant = "original", purpose = "browser-process" } = normalized;
     const access = await getResourceAccess(storageKey, purpose, variant);
-    // CDN/origin URLs carry their own authorization and must not receive the
-    // application session cookie. Local/proxy delivery is intentionally
-    // session-bound, so a Blob read must include it even when the URL is
-    // relative to the platform origin.
-    const credentials = access.delivery === "platform-local" || access.delivery === "platform-proxy" ? "include" : "omit";
+    const resolvedUrl = resolveResourceAccessURL(access.url);
+    const isPublicSigned = access.url.includes("/public/resources/");
+    // CDN/origin/public-signed URLs carry their own authorization and must not
+    // receive the application session cookie. Only session-bound private URLs
+    // require include + no-store; public signed URLs return ACAO:* with no Vary:Origin
+    // so both browsers and edge caches can reuse them safely.
+    const credentials = !isPublicSigned && (access.delivery === "platform-local" || access.delivery === "platform-proxy") ? "include" : "omit";
+    const cacheMode: RequestCache = isPublicSigned || credentials === "omit" ? "default" : "no-store";
     const signal = abortSignal ? AbortSignal.any([abortSignal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000);
     let response: Response;
     try {
-        response = await fetch(resolveResourceAccessURL(access.url), { credentials, mode: "cors", cache: "no-store", signal });
+        response = await fetch(resolvedUrl, { credentials, mode: "cors", cache: cacheMode, signal });
     } catch (error) {
-        if (signal.aborted || !(error instanceof TypeError) || access.delivery === "platform-local" || access.delivery === "platform-proxy") throw error;
+        if (signal.aborted || !(error instanceof TypeError) || (!isPublicSigned && (access.delivery === "platform-local" || access.delivery === "platform-proxy"))) throw error;
         console.info("浏览器无法读取对象存储，使用已鉴权服务器路径", { resourceId: id, reason: "cors_or_network" });
         const base = String(apiBaseURL).replace(/\/+$/, "");
         response = await fetch(`${base}/resources/${encodeURIComponent(id)}/browser-file?reason=cors_or_network&variant=${encodeURIComponent(variant)}`, { credentials: "include", signal });

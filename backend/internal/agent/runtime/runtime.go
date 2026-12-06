@@ -135,6 +135,18 @@ func Run(ctx context.Context, request ProcessRequest, bridge Bridge) error {
 		_, err := io.Copy(stdin, bytes.NewReader(payload))
 		inputDone <- errors.Join(err, stdin.Close())
 	}()
+	exitErr := waitForOutput(ctx, cmd, stdout)
+	inputErr := <-inputDone
+	if exitErr != nil {
+		return exitErr
+	}
+	if inputErr != nil {
+		return fmt.Errorf("write Agent runtime input: %w", inputErr)
+	}
+	return nil
+}
+
+func waitForOutput(ctx context.Context, cmd *exec.Cmd, stdout io.Reader) error {
 	// StdoutPipe 的读取必须在 Wait 之前结束。Wait 会关闭管道，提前调用会把
 	// 正常退出误报为 "file already closed"。
 	lineErr := ReadOutput(stdout)
@@ -142,19 +154,18 @@ func Run(ctx context.Context, request ProcessRequest, bridge Bridge) error {
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
-	inputErr := <-inputDone
 	// 停机取消会终止 Node，不能把缺少 settled 误判成业务失败。
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if lineErr != nil {
+		if errors.Is(lineErr, io.ErrUnexpectedEOF) && waitErr != nil {
+			return errors.Join(lineErr, waitErr)
+		}
 		return lineErr
 	}
 	if waitErr != nil {
 		return fmt.Errorf("agent runtime exited: %w", waitErr)
-	}
-	if inputErr != nil {
-		return fmt.Errorf("write Agent runtime input: %w", inputErr)
 	}
 	return nil
 }
@@ -204,7 +215,7 @@ func ReadOutput(stdout io.Reader) error {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), lineLimit)
 	var lastError error
-	settled := false
+	var settled bool
 	for scanner.Scan() {
 		var event struct {
 			Event   string `json:"event"`
@@ -234,10 +245,15 @@ func ReadOutput(stdout io.Reader) error {
 		return lastError
 	}
 	if !settled {
-		return errors.New("Agent runtime ended before settled")
+		return runtimeClosedBeforeSettledError{}
 	}
 	return nil
 }
+
+type runtimeClosedBeforeSettledError struct{}
+
+func (runtimeClosedBeforeSettledError) Error() string { return "Agent runtime ended before settled" }
+func (runtimeClosedBeforeSettledError) Unwrap() error { return io.ErrUnexpectedEOF }
 
 func BridgeCall(w http.ResponseWriter, r *http.Request, expectedToken string, handler func(context.Context, map[string]json.RawMessage) (any, error)) {
 	if r.Header.Get("Authorization") != "Bearer "+expectedToken {

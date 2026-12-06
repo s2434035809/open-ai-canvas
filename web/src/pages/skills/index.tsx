@@ -48,6 +48,7 @@ import { fallbackSkillCategories, formatSkillCount, skillAccent, skillCategoryLa
 import { SkillDetailModal } from "@/pages/skills/skill-detail-drawer";
 import { SkillEditorDrawer } from "@/pages/skills/skill-editor-drawer";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
+import { SkillShowcaseCover } from "@/pages/skills/skill-showcase-cover";
 import {
     addSkill,
     createSkillLibraryCategory,
@@ -1091,6 +1092,7 @@ function SkillCard({
 
             <div className="miora-skill-card-body">
                 <div className="miora-skill-card-content">
+                    <SkillShowcaseCover media={skill.showcaseMedia} variant="card" />
                     <p className="miora-skill-card-desc" onClick={onOpen}>
                         {skill.description || "暂无技能简介"}
                     </p>

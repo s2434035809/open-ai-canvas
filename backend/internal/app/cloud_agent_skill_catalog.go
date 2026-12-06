@@ -154,6 +154,23 @@ func (s *Service) cloudAgentBuildSkillPool(userID, prompt string, pinnedIDs []st
 	if err != nil {
 		return cloudAgentSkillPool{}, err
 	}
+	if surface != cloudAgentDefaultSurface && len(versions) > 0 {
+		filtered := make(map[string]string, len(versions))
+		for id, version := range versions {
+			detail, detailErr := s.SkillDetail(userID, id)
+			if detailErr != nil {
+				continue
+			}
+			allowedSurfaces, surfErr := cloudAgentSkillSurfacesForDetail(id, detail)
+			if surfErr != nil {
+				continue
+			}
+			if validateCloudAgentSkillSurface(cloudAgentSkill{ID: id, Name: detail.SkillName, Surfaces: allowedSurfaces}, surface) == nil {
+				filtered[id] = version
+			}
+		}
+		versions = filtered
+	}
 	pool := cloudAgentSkillPool{Versions: versions}
 	if len(pinnedIDs) == 0 {
 		return pool, nil
@@ -215,7 +232,7 @@ func insertCloudAgentContextMessage(canonical *canonicalAgentRequest, source, co
 	insertAt := len(messages)
 	for i := len(messages) - 1; i >= 0; i-- {
 		messageSource := stringField(messages[i], cloudAgentContextSourceKey)
-		if stringField(messages[i], "role") == "user" && (messageSource == "" || messageSource == "user_interjection") {
+		if stringField(messages[i], "role") == "user" && (messageSource == "user_interjection" || (messageSource == "" && !cloudAgentIsInspectedImageMessage(messages[i]))) {
 			insertAt = i
 			break
 		}

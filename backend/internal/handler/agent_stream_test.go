@@ -48,7 +48,7 @@ func TestAgentEventStreamDeliversNewTextWithoutOneSecondBatching(t *testing.T) {
 		&model.User{ID: "user", Username: "stream-user", Role: model.UserRoleUser, Status: model.UserStatusActive},
 		&model.AuthSession{ID: "auth", UserID: "user", TokenHash: auth.HashToken("test-token"), ExpiresAt: time.Now().Add(time.Hour)},
 		&model.Task{ID: runID, UserID: "user", Operation: "cloud_agent", Status: model.TaskStatusRunning, InputJSON: `{"cloudAgent":{"version":1,"request":{"idempotencyKey":"stream-test"}}}`},
-		&model.CloudAgentExecution{ID: runID, UserID: "user", Status: "running", Revision: 1, StateJSON: `{}`},
+		&model.CloudAgentExecution{ID: runID, UserID: "user", Status: "running", Revision: 1, CheckpointVersion: 2, EventCount: 1, StateJSON: `{}`},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatal(err)
@@ -95,7 +95,7 @@ func TestAgentEventStreamDeliversNewTextWithoutOneSecondBatching(t *testing.T) {
 		if err := db.Create(&model.CloudAgentEventRecord{RunID: runID, UserID: "user", Sequence: sequence, EventJSON: string(encoded)}).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Model(&model.CloudAgentExecution{}).Where("id = ?", runID).Update("revision", sequence).Error; err != nil {
+		if err := db.Model(&model.CloudAgentExecution{}).Where("id = ?", runID).Updates(map[string]any{"revision": sequence, "event_count": sequence}).Error; err != nil {
 			t.Fatal(err)
 		}
 		select {
