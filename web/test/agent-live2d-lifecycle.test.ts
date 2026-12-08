@@ -7,7 +7,7 @@ const partsSource = readFileSync(new URL("../src/components/canvas/canvas-cloud-
 const avatarSource = readFileSync(new URL("../src/components/canvas/live2d-avatar.tsx", import.meta.url), "utf8");
 
 test("Live2D launcher remains mounted but hidden while the Agent panel is open or in Design Studio", () => {
-    expect(panelSource).toMatch(/return\s*\(\s*<>\s*<AgentLauncher\b[^>]*\bhidden=\{open \|\| inDesignStudio\}/);
+    expect(panelSource).toMatch(/<AgentLauncher\b[^>]*\bhidden=\{open \|\| inDesignStudio\}/);
     expect(partsSource).toContain("hidden = false");
     expect(partsSource).toContain('hidden ? { display: "none" }');
 });

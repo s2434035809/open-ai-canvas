@@ -186,6 +186,7 @@ type cloudAgentMediaArgs struct {
 	ImageResolution            string                              `json:"imageResolution"`
 	ImageParameters            string                              `json:"imageParameters,omitempty"`
 	Quality                    string                              `json:"quality"`
+	Count                      int                                 `json:"count,omitempty"`
 	VideoGenerateAudio         *bool                               `json:"videoGenerateAudio"`
 	VideoWatermark             *bool                               `json:"videoWatermark"`
 	VideoArkPrivateAssetUpload *bool                               `json:"videoArkPrivateAssetUpload"`
@@ -851,7 +852,13 @@ func (s *Service) prepareCloudAgentMedia(run *model.CloudAgentExecution, state *
 	}
 	a.Mode = strings.ToLower(strings.TrimSpace(a.Mode))
 	if (state == nil || state.Request.Surface != "creation") && (cloudAgentModelSelectionProvided(call.Function.Arguments) || run == nil || state == nil) {
-		if err := validateCloudAgentModelSelection(call.Function.Arguments, a); err != nil {
+		selectionArgs := a
+		if state != nil && state.Approval == nil {
+			if choice := cloudAgentMediaChoiceFor(state.Request.MediaSettings, a.Mode); choice != nil {
+				applyCloudAgentMediaChoice(&selectionArgs, choice)
+			}
+		}
+		if err := validateCloudAgentModelSelection(call.Function.Arguments, selectionArgs); err != nil {
 			return CreateTaskRequest{}, nil, err
 		}
 	}
@@ -1077,6 +1084,13 @@ func (s *Service) applyCloudAgentResolvedMediaDefaults(req *CreateTaskRequest, p
 	if plan.Args.Mode == "image" {
 		plan.Args.Quality = stringValue(config["quality"])
 		plan.Args.ImageResolution = stringValue(config["imageResolution"])
+		if raw := stringValue(config["count"]); raw != "" {
+			count, err := strconv.Atoi(raw)
+			if err != nil || count <= 0 {
+				return BadAuthRequest("模型目录返回的生成数量无效，未提交生成任务")
+			}
+			plan.Args.Count = count
+		}
 	}
 	if plan.Args.Mode == "video" {
 		plan.Args.Quality = stringValue(config["vquality"])

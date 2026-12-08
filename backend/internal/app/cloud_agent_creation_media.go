@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -111,10 +110,7 @@ func (s *Service) prepareCloudAgentCreationMedia(run *model.CloudAgentExecution,
 	if a.Mode != "image" && a.Mode != "video" || state.Request.MediaSettings == nil {
 		return CreateTaskRequest{}, nil, BadAuthRequest("本轮未配置所请求的图片或视频生成")
 	}
-	choice := state.Request.MediaSettings.Image
-	if a.Mode == "video" {
-		choice = state.Request.MediaSettings.Video
-	}
+	choice := cloudAgentMediaChoiceFor(state.Request.MediaSettings, a.Mode)
 	if choice == nil {
 		return CreateTaskRequest{}, nil, BadAuthRequest("本轮未选择该媒体类型的执行模型")
 	}
@@ -130,18 +126,7 @@ func (s *Service) prepareCloudAgentCreationMedia(run *model.CloudAgentExecution,
 	if utf8.RuneCountInString(a.Title) > 240 {
 		return CreateTaskRequest{}, nil, BadAuthRequest("生成标题不能超过240字符")
 	}
-	a.LogicalModelID, a.ChannelID, a.ChannelModelKey = choice.Selection.LogicalModelID, choice.Selection.ChannelID, choice.Selection.ChannelModelKey
-	if choice.ParameterMode == "manual" {
-		if choice.Size != "" {
-			a.Size = choice.Size
-		}
-		if choice.Quality != "" {
-			a.Quality = choice.Quality
-		}
-		if a.Mode == "video" && choice.DurationSeconds > 0 {
-			a.Duration = choice.DurationSeconds
-		}
-	}
+	applyCloudAgentMediaChoice(&a, choice)
 	if a.Mode == "video" && state.Request.Budget.MaxVideoSeconds > 0 && state.VideoSeconds > state.Request.Budget.MaxVideoSeconds-a.Duration {
 		return CreateTaskRequest{}, nil, BadAuthRequest("已超过本轮视频时长预算")
 	}
@@ -204,6 +189,13 @@ func (s *Service) prepareCloudAgentCreationMedia(run *model.CloudAgentExecution,
 	if err := validateCloudAgentMediaReferences(a.Mode, refs, a.AudioMode, a.AudioVoiceBindings); err != nil {
 		return CreateTaskRequest{}, nil, err
 	}
+	if a.Mode == "image" && state.CommercePlan != nil {
+		// 套图数量来自独立交付项，不能把手动总数量乘到每一项。
+		a.Count = 1
+	}
+	if member, _ := cloudAgentCreationImageCallGroup(state, callID); a.Mode == "image" && member {
+		a.Count = 1
+	}
 	if a.Prepared != nil && a.LogicalModelID == "" {
 		// Restore the admitted model and defaults, including a compatible soft
 		// preference fallback. Never re-select from the original preference here.
@@ -236,16 +228,6 @@ func (s *Service) prepareCloudAgentCreationMedia(run *model.CloudAgentExecution,
 	config := spec.Options.TaskConfig()
 	if a.ChannelID != "" {
 		config["channelId"], config["channelModelKey"], config["model"] = a.ChannelID, a.ChannelModelKey, a.ChannelModelKey
-	}
-	if a.Mode == "image" && choice.ParameterMode == "manual" && choice.Count > 0 {
-		config["count"] = strconv.Itoa(choice.Count)
-	}
-	if a.Mode == "image" && state.CommercePlan != nil {
-		// 套图数量来自独立交付项，不能把手动总数量乘到每一项。
-		config["count"] = "1"
-	}
-	if member, _ := cloudAgentCreationImageCallGroup(state, callID); a.Mode == "image" && member {
-		config["count"] = "1"
 	}
 	input := refs
 	input["mode"], input["prompt"], input["config"] = a.Mode, a.Prompt, config

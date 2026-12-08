@@ -5,8 +5,21 @@ import type { CanvasResourceReference } from "@/lib/canvas/canvas-resource-refer
 import type { CloudAgentMessagePresentation } from "@/services/cloud-agent-conversations";
 import type { CanvasNodeData } from "@/types/canvas";
 import { agentPageContextKey, type AgentPageContext, type AgentRequestTarget } from "@/lib/agent-page-context";
+import type { AgentPermissionMode, AgentRunMediaSettings } from "@/services/api/agent";
 
-export type AgentPrefillRequest = CloudAgentMessagePresentation & { id: number; text: string; autoSubmit?: boolean; requiresVision?: boolean; target?: AgentRequestTarget };
+export type AgentPrefillRequest = CloudAgentMessagePresentation & {
+    id: number;
+    text: string;
+    autoSubmit?: boolean;
+    requiresVision?: boolean;
+    target?: AgentRequestTarget;
+    permissionMode?: AgentPermissionMode;
+    model?: string;
+    assetMediaKind?: "image" | "video" | "audio";
+    assetModel?: string;
+    mediaSettings?: AgentRunMediaSettings;
+    attachmentNodeIds?: string[];
+};
 /** 画布为 Agent 输入框新建的节点，输入框据此显示附件卡片。 */
 export type AgentInsertedNode = { nodeId: string; title: string; kind: "image" | "text" | "video" | "audio"; previewUrl?: string };
 

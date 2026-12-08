@@ -79,6 +79,8 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onChange" | "onS
     onPasteFiles?: (files: File[]) => void;
     autoLinkEnabled?: boolean;
     mentionMenuLabels?: { connected?: string; search?: string };
+    popupZIndex?: CSSProperties["zIndex"];
+    previewZIndex?: number;
 };
 
 // 回车提交语义由调用方决定：false 只在 ⌘/Ctrl+Enter 提交，"both" 两种都提交；Shift+Enter 始终换行。
@@ -111,6 +113,8 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
         onPasteFiles,
         autoLinkEnabled = false,
         mentionMenuLabels,
+        popupZIndex,
+        previewZIndex,
         actionsRef,
         ...props
     },
@@ -447,7 +451,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                       type="button"
                       data-canvas-no-zoom
                       className="fixed z-[var(--z-tooltip)] inline-flex max-w-[min(360px,calc(100vw-24px))] items-center gap-2 rounded-md border border-current/15 px-2 py-1 text-[var(--fs-micro)] shadow-sm"
-                      style={{ ...autoLinkPosition, visibility: autoLinkPosition ? "visible" : "hidden", background: theme.node.panel, color: theme.node.text }}
+                      style={{ ...autoLinkPosition, zIndex: popupZIndex, visibility: autoLinkPosition ? "visible" : "hidden", background: theme.node.panel, color: theme.node.text }}
                       onPointerDown={(event) => event.stopPropagation()}
                       onMouseDown={(event) => {
                           event.preventDefault();
@@ -528,6 +532,7 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                 query={mention.query}
                 cursorOffset={mention.end}
                 preferredWidth={mentionMenuWidth}
+                zIndex={popupZIndex}
                 keyboardRef={mentionKeyboardRef}
                 onQueryChange={(query) => {
                     if (mention) setMention({ ...mention, query });
@@ -713,8 +718,8 @@ export const CanvasResourceMentionTextarea = forwardRef<HTMLTextAreaElement, Pro
                 ></div>
                 {autoLinkSuggestion}
                 {menu}
-                {hoverPreview.target && !previewReference ? <MentionHoverPreview target={hoverPreview.target} /> : null}
-                {previewReference ? <InlineReferencePreview reference={previewReference} onClose={() => setPreviewReference(null)} /> : null}
+                {hoverPreview.target && !previewReference ? <MentionHoverPreview target={hoverPreview.target} zIndex={popupZIndex} /> : null}
+                {previewReference ? <InlineReferencePreview reference={previewReference} zIndex={previewZIndex} onClose={() => setPreviewReference(null)} /> : null}
             </div>
         );
     }

@@ -34,6 +34,10 @@ export type AgentAvatarBundleManifest = {
     clips: Record<string, string>;
 };
 
+export const DEFAULT_AGENT_AVATAR_BUNDLE_BASE_URL = "/doll/owl";
+export const DEFAULT_AGENT_AVATAR_MANIFEST_URL = `${DEFAULT_AGENT_AVATAR_BUNDLE_BASE_URL}/avatar.json`;
+export const DEFAULT_AGENT_AVATAR_POSTER_URL = `${DEFAULT_AGENT_AVATAR_BUNDLE_BASE_URL}/mascot-idle.webp`;
+
 export const DEFAULT_AGENT_AVATAR_CLIP_STATES: Record<AgentAvatarState, string> = {
     idle: "idle",
     queued: "sleep_loop",

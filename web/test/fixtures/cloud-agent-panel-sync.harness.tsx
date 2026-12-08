@@ -1,10 +1,12 @@
 import { afterAll, expect, mock, test } from "bun:test";
 import { Window } from "happy-dom";
-import type { AgentEvent, AgentRun } from "@/services/api/agent";
+import type { AgentEvent, AgentRun, AgentRunMediaSettings } from "@/services/api/agent";
 import type { CloudAgentConversation, CloudAgentPendingSubmission } from "@/services/cloud-agent-conversations";
 import type { TextThinkingConfig } from "@/lib/text-thinking";
 import type { AgentRequestTarget } from "@/lib/agent-page-context";
 import type { AgentPrefillRequest } from "@/stores/use-global-agent-store";
+import { buildCanvasLaunchPrompt } from "@/lib/canvas/canvas-launch-handoff";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 
 const dom = new Window({ url: "http://localhost/" });
 for (const [key, value] of Object.entries({
@@ -50,6 +52,8 @@ let refreshOverride: (() => Promise<CloudAgentConversation[]>) | undefined;
 const subscriptions: Array<{ id: string; after: number; event: (event: AgentEvent) => void; connection: (status: string) => void; closed: boolean }> = [];
 const sent: string[] = [];
 const sendInputs: Array<Record<string, any>> = [];
+const createInputs: Array<Record<string, any>> = [];
+let allowCreate = false;
 let sendFailure: Error | undefined;
 let capabilitiesOverride: (() => Promise<unknown>) | undefined;
 let sendOverride: (() => Promise<{ run: AgentRun }>) | undefined;
@@ -65,6 +69,7 @@ let header: Record<string, any>;
 let conversationUI: Record<string, any>;
 let historyUI: Record<string, any>;
 let controls: Record<string, any>;
+let agentSettings: Record<string, any>;
 let modelPicker: { value: string; onChange: (model: string) => void };
 const silent = () => {};
 mock.module("file-saver", () => ({ saveAs: silent }));
@@ -76,6 +81,7 @@ const MotionBox = ({ children, className, style }: any) => (
 mock.module("motion/react", () => ({ AnimatePresence: ({ children }: any) => children, motion: { aside: MotionBox, div: MotionBox }, useReducedMotion: () => true }));
 mock.module("antd", () => ({
     App: { useApp: () => ({ message: { info: silent, error: silent, warning: silent, success: silent } }) },
+    ConfigProvider: ({ children }: any) => children,
     Dropdown: ({ children }: any) => children,
     Button: ({ children, loading: _loading, icon, size: _size, ...props }: any) => (
         <button {...props}>
@@ -107,9 +113,11 @@ mock.module("@/services/api/agent", () => ({
         if (sendOverride) return sendOverride();
         return { run: { ...makeRun("submitted-child"), canvasId: input.canvasId, pageContext: input.pageContext, parentId: id, userPrompt: input.prompt, idempotencyKey: input.idempotencyKey } };
     },
-    createAgentRun: async () => {
+    createAgentRun: async (input: any) => {
         generated++;
-        throw new Error("不应新建独立轮次");
+        if (!allowCreate) throw new Error("不应新建独立轮次");
+        createInputs.push(input);
+        return { run: { ...makeRun("submitted-first"), canvasId: input.canvasId, pageContext: input.pageContext, userPrompt: input.prompt, idempotencyKey: input.idempotencyKey } };
     },
     decideAgentApproval: async () => {
         generated++;
@@ -234,11 +242,17 @@ mock.module("@/components/canvas/canvas-cloud-agent-panel-parts", () => ({
 }));
 mock.module("@/components/canvas/canvas-agent-skill-library-modal", () => ({ CanvasAgentSkillLibraryModal: () => null }));
 mock.module("@/components/skills/skill-recommendations-modal", () => ({ SkillRecommendationsModal: () => null }));
-mock.module("@/components/canvas/canvas-cloud-agent-settings", () => ({ CanvasCloudAgentSettings: () => null, agentPermissionLabel: (mode: string) => mode }));
+mock.module("@/components/canvas/canvas-cloud-agent-settings", () => ({
+    CanvasCloudAgentSettings: (props: any) => {
+        agentSettings = props;
+        return null;
+    },
+    agentPermissionLabel: (mode: string) => mode,
+}));
 mock.module("@/components/canvas/canvas-cloud-agent-composer", () => ({ AgentContextChip: () => null }));
 mock.module("@/services/cloud-agent-outbox", () => ({ loadCloudAgentOutbox: async () => null, saveCloudAgentOutbox: async () => {}, clearCloudAgentOutbox: async () => {} }));
 mock.module("@/components/canvas/canvas-cloud-agent-connectors", () => ({ AgentConnectorsBar: () => null }));
-mock.module("@/components/canvas/use-agent-panel-layout", () => ({ useAgentPanelLayout: () => ({ style: {}, pointerHandlers: {}, reset: silent, onResizeKeyDown: silent }) }));
+mock.module("@/components/canvas/use-agent-panel-layout", () => ({ useAgentPanelLayout: () => ({ style: {}, pointerHandlers: {}, reset: silent, onResizeKeyDown: silent, placeAtLauncher: silent, clearLauncherAnchor: silent }) }));
 
 const { CanvasCloudAgentPanel } = await import("@/components/canvas/canvas-cloud-agent-panel");
 function makeRun(id: string, status: AgentRun["status"] = "completed"): AgentRun {
@@ -278,13 +292,20 @@ const persist = async () => {
         window.dispatchEvent(new Event("pagehide"));
     });
 };
+async function disableCanvasContext() {
+    await act(async () => header.onSettings());
+    expect(agentSettings.contextScope).toEqual(["canvas"]);
+    await act(async () => agentSettings.onContextToggle("canvas"));
+    expect(agentSettings.contextScope).toEqual([]);
+    await act(async () => agentSettings.onBack());
+}
 async function mount(
     initial: CloudAgentConversation,
     cloud: CloudAgentConversation[],
     initialPending: CloudAgentPendingSubmission | null = null,
     target: AgentRequestTarget = { canvasId: "shared-canvas" },
     initialPrefill?: Omit<AgentPrefillRequest, "id">,
-    options: { draftCanvas?: boolean; open?: boolean; route?: string } = {},
+    options: { draftCanvas?: boolean; open?: boolean; route?: string; strict?: boolean } = {},
 ) {
     draftCanvasUntilPrepared = Boolean(options.draftCanvas);
     canvasPrepared = false;
@@ -297,6 +318,8 @@ async function mount(
     refreshOverride = undefined;
     sent.length = 0;
     sendInputs.length = 0;
+    createInputs.length = 0;
+    allowCreate = false;
     sendFailure = undefined;
     capabilitiesOverride = undefined;
     sendOverride = undefined;
@@ -322,15 +345,14 @@ async function mount(
         return <CanvasCloudAgentPanel />;
     }
     await act(async () => {
-        root.render(
-            options.route ? (
-                <MemoryRouter initialEntries={[options.route]}>
-                    <RoutedPanel />
-                </MemoryRouter>
-            ) : (
-                <CanvasCloudAgentPanel />
-            ),
+        const panel = options.route ? (
+            <MemoryRouter initialEntries={[options.route]}>
+                <RoutedPanel />
+            </MemoryRouter>
+        ) : (
+            <CanvasCloudAgentPanel />
         );
+        root.render(options.strict ? <React.StrictMode>{panel}</React.StrictMode> : panel);
         await settle();
     });
     return {
@@ -836,7 +858,7 @@ test("打开已删除的旧会话可保留待核对记录并开始空白对话",
     const original = { key: "uncertain-original-key", fingerprint: "frozen", parentRunId: "previous", request: { canvasId: "shared-canvas", prompt: "保留原消息", idempotencyKey: "uncertain-original-key" } };
     const mounted = await mount(initial, [{ ...initial, cloudMissing: true }], original);
     try {
-        const recovery = mounted.host.querySelector('[aria-label="对话恢复"]')!;
+        const recovery = document.body.querySelector('[aria-label="对话恢复"]')!;
         expect(recovery.textContent).toContain("上一条消息的结果待确认");
         expect(recovery.querySelector("textarea")?.value).toBe(original.request.prompt);
         expect(subscriptions.every((sub) => sub.closed)).toBe(true);
@@ -847,7 +869,7 @@ test("打开已删除的旧会话可保留待核对记录并开始空白对话",
         });
         await focus();
         await persist();
-        expect(mounted.host.querySelector('[aria-label="对话恢复"]')).toBeNull();
+        expect(document.body.querySelector('[aria-label="对话恢复"]')).toBeNull();
         expect(local.find((item) => item.id === activeId)?.run).toBeNull();
         expect(local.find((item) => item.id === initial.id)?.draft).toBe(original.request.prompt);
         expect(pending).toEqual(original);
@@ -1157,6 +1179,193 @@ test("全局预填消费后不重放旧画布预填，自动发送也不留下�
     }
 });
 
+test("首页启动首轮立即使用权限、多模态模型和参考节点，StrictMode 重挂载及上下文重发不重复发送", async () => {
+    const initial = chat("homepage-launch", makeRun("first"));
+    const mounted = await mount(initial, [initial], null, undefined, undefined, { strict: true });
+    try {
+        await disableCanvasContext();
+        capabilitiesOverride = async () => ({ permissionModes: ["request_approval", "auto"], skills: true });
+        const node = (id: string): CanvasNodeData => ({ id, type: CanvasNodeType.Image, title: id, position: { x: 0, y: 0 }, width: 200, height: 200, metadata: { content: `/api/resources/${id}`, storageKey: `resource:${id}` } });
+        const mediaSettings: AgentRunMediaSettings = {
+            image: { selection: { logicalModelId: "homepage-image" }, selectionMode: "fixed", parameterMode: "auto" },
+            video: { selection: { channelId: "homepage-video-channel", channelModelKey: "homepage-video" }, selectionMode: "fixed", parameterMode: "auto" },
+        };
+        const prefill: AgentPrefillRequest = {
+            id: 741,
+            text: "隐藏的影视资产设定引导\n设计航海家",
+            displayText: "设计航海家",
+            autoSubmit: true,
+            permissionMode: "auto",
+            model: "local-test::local-agent-test",
+            mediaSettings,
+            attachmentNodeIds: ["uploaded-reference", "library-reference"],
+            target: { canvasId: "shared-canvas" },
+        };
+        await act(async () => {
+            const current = useGlobalAgentStore.getState().canvas!;
+            useGlobalAgentStore.getState().setCanvas({ ...current, canvasNodes: [node("uploaded-reference"), node("library-reference"), node("selection")], selectedNodeIds: ["selection"], prefillRequest: prefill });
+            await settle();
+        });
+        expect(sendInputs).toHaveLength(1);
+        expect(sendInputs[0]).toMatchObject({
+            permissionMode: "auto",
+            model: "local-agent-test",
+            channelId: "local-test",
+            channelModelKey: "local-agent-test",
+            contextScope: ["canvas"],
+            focusNodeIds: ["uploaded-reference", "library-reference", "selection"],
+            mediaSettings,
+        });
+        expect(sendInputs[0].prompt).toBe("隐藏的影视资产设定引导\n设计航海家\n@[node:uploaded-reference] @[node:library-reference]");
+        const shown = conversationUI.messages.find((item: any) => item.role === "user" && item.text.includes("设计航海家"));
+        expect(shown?.text).toBe("设计航海家\n@[node:uploaded-reference] @[node:library-reference]");
+        expect(modelPicker.value).toBe("local-test::local-agent-test");
+        expect(useConfigStore.getState().config).toMatchObject({ textModel: "local-test::local-agent-test", model: "local-test::local-agent-test" });
+        expect(controls.permissionMode).toBe("auto");
+        await act(async () => {
+            const current = useGlobalAgentStore.getState().canvas!;
+            useGlobalAgentStore.getState().setCanvas({ ...current, nodeCount: 3, prefillRequest: { ...prefill } });
+            await settle();
+        });
+        expect(sendInputs).toHaveLength(1);
+        expect(generated).toBe(0);
+        await act(async () => header.onSettings());
+        expect(agentSettings.contextScope).toEqual([]);
+    } finally {
+        await mounted.close();
+    }
+});
+
+test("首页图片、视频和音频资产为新草稿创建真实首轮请求，并保持原始展示文案", async () => {
+    const variants: Array<{ kind: "image" | "video" | "audio"; model: string; mediaSettings?: AgentRunMediaSettings }> = [
+        {
+            kind: "image",
+            model: "image-channel::image-model",
+            mediaSettings: { image: { selection: { channelId: "image-channel", channelModelKey: "image-model" }, selectionMode: "fixed", parameterMode: "manual", size: "3:2", imageResolution: "2k", quality: "high", count: 4 } },
+        },
+        { kind: "video", model: "video-channel::video-model", mediaSettings: { video: { selection: { logicalModelId: "video-logical-model" }, selectionMode: "fixed", parameterMode: "manual", size: "16:9", quality: "720p", durationSeconds: 10 } } },
+        { kind: "audio", model: "audio-channel::audio-model" },
+    ];
+    for (const [index, variant] of variants.entries()) {
+        const initial = chat(`homepage-first-${variant.kind}`, null);
+        const mounted = await mount(initial, [], null, undefined, undefined, { strict: true, draftCanvas: true });
+        try {
+            allowCreate = true;
+            capabilitiesOverride = async () => ({ permissionModes: ["request_approval", "auto"], skills: true });
+            const prefill: AgentPrefillRequest = {
+                id: 800 + index,
+                text: buildCanvasLaunchPrompt("雨夜小巷", "asset", { assetMediaKind: variant.kind, assetModel: variant.model, mediaSettings: variant.mediaSettings }),
+                displayText: "雨夜小巷",
+                autoSubmit: true,
+                permissionMode: "auto",
+                model: "local-test::local-agent-test",
+                assetMediaKind: variant.kind,
+                assetModel: variant.model,
+                mediaSettings: variant.mediaSettings,
+                target: { canvasId: "shared-canvas" },
+            };
+            await act(async () => {
+                const current = useGlobalAgentStore.getState().canvas!;
+                useGlobalAgentStore.getState().setCanvas({ ...current, prefillRequest: prefill });
+                await settle();
+            });
+            expect(createInputs).toHaveLength(1);
+            expect(sendInputs).toHaveLength(0);
+            expect(generated).toBe(1);
+            expect(createInputs[0]).toMatchObject({ canvasId: "shared-canvas", prompt: prefill.text, permissionMode: "auto", model: "local-agent-test", channelId: "local-test", channelModelKey: "local-agent-test" });
+            expect(createInputs[0].mediaSettings).toEqual(variant.mediaSettings);
+            expect(cloudCalls).toContain("prepare");
+            expect(conversationUI.messages.find((item: any) => item.role === "user")?.text).toBe("雨夜小巷");
+            expect(composer.prompt).toBe("");
+            await act(async () => {
+                const current = useGlobalAgentStore.getState().canvas!;
+                useGlobalAgentStore.getState().setCanvas({ ...current, nodeCount: 3, prefillRequest: { ...prefill } });
+                await settle();
+            });
+            expect(createInputs).toHaveLength(1);
+            expect(sendInputs).toHaveLength(0);
+        } finally {
+            await mounted.close();
+        }
+    }
+});
+
+test("首页参考准备失败后保留原话、设置与附件状态，修复上传后手动发送仍引用全部参考", async () => {
+    const initial = chat("homepage-recovery", makeRun("first"));
+    const mounted = await mount(initial, [initial]);
+    try {
+        await disableCanvasContext();
+        capabilitiesOverride = async () => ({ permissionModes: ["request_approval", "auto"], skills: true });
+        const mediaSettings: AgentRunMediaSettings = { image: { selection: { logicalModelId: "recovered-image" }, selectionMode: "fixed", parameterMode: "manual", size: "1:1", imageResolution: "4k", quality: "high", count: 2 } };
+        const node = (id: string, failed = false): CanvasNodeData => ({
+            id,
+            type: CanvasNodeType.Image,
+            title: id,
+            position: { x: 0, y: 0 },
+            width: 200,
+            height: 200,
+            metadata: { content: `/api/resources/${id}`, storageKey: `resource:${id}`, ...(failed ? { fileUpload: "error", errorDetails: "参考上传失败" } : {}) },
+        });
+        await act(async () => {
+            const current = useGlobalAgentStore.getState().canvas!;
+            useGlobalAgentStore.getState().setCanvas({
+                ...current,
+                canvasNodes: [node("uploaded-reference", true), node("library-reference")],
+                prefillRequest: {
+                    id: 742,
+                    text: "隐藏的影视资产设定引导\n设计航海家",
+                    displayText: "设计航海家",
+                    autoSubmit: false,
+                    permissionMode: "auto",
+                    model: "local-test::local-agent-test",
+                    assetMediaKind: "image",
+                    assetModel: "image-channel::image-model",
+                    mediaSettings,
+                    attachmentNodeIds: ["uploaded-reference", "library-reference"],
+                    target: { canvasId: "shared-canvas" },
+                },
+            });
+            await settle();
+        });
+        expect(composer.prompt).toBe("设计航海家");
+        expect(composer.attachments.map((item: any) => ({ nodeId: item.nodeId, status: item.status }))).toEqual([
+            { nodeId: "uploaded-reference", status: "error" },
+            { nodeId: "library-reference", status: "ready" },
+        ]);
+        expect(composer.blockReason).toContain("有附件没传到服务器");
+        expect(sendInputs).toHaveLength(0);
+        expect(modelPicker.value).toBe("local-test::local-agent-test");
+        expect(useConfigStore.getState().config).toMatchObject({ textModel: "local-test::local-agent-test", model: "local-test::local-agent-test" });
+        expect(controls.permissionMode).toBe("auto");
+        await act(async () => {
+            const current = useGlobalAgentStore.getState().canvas!;
+            useGlobalAgentStore.getState().setCanvas({ ...current, canvasNodes: [node("uploaded-reference"), node("library-reference")] });
+            await settle();
+        });
+        expect(composer.blockReason).toBeNull();
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sendInputs).toHaveLength(1);
+        expect(sendInputs[0].prompt).toBe("隐藏的影视资产设定引导\n设计航海家\n@[node:uploaded-reference] @[node:library-reference]");
+        expect(sendInputs[0]).toMatchObject({ permissionMode: "auto", model: "local-agent-test", contextScope: ["canvas"], focusNodeIds: ["uploaded-reference", "library-reference"], mediaSettings });
+        await act(async () => header.onSettings());
+        expect(agentSettings.contextScope).toEqual([]);
+        await act(async () => agentSettings.onBack());
+        await act(async () => composer.onPromptChange("继续讨论风格"));
+        await act(async () => {
+            composer.onSubmit();
+            await settle();
+        });
+        expect(sendInputs).toHaveLength(2);
+        expect(sendInputs[1]).toMatchObject({ prompt: "继续讨论风格", contextScope: [], focusNodeIds: [] });
+        expect(sendInputs[1]).not.toHaveProperty("mediaSettings");
+    } finally {
+        await mounted.close();
+    }
+});
+
 test("Agent 推理档位按账号和模型保存，面板重建后恢复并用于下一轮", async () => {
     const initial = chat("reasoning-preference", makeRun("first"));
     const mounted = await mount(initial, [initial]);
@@ -1295,12 +1504,12 @@ test("手动重新打开当前云端历史时同步水位，旧 SSE 缓冲不会
 test("设计工作台根路由与模块路由都隐藏悬浮小影入口", async () => {
     const mounted = await mount(chat("design-hidden", null), [], null, undefined, undefined, { open: false, route: "/plugins/design" });
     try {
-        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
         for (const path of ["/plugins/design/art", "/plugins/design/chat", "/plugins/design/audio/tts", "/plugins/design/ecommerce"]) {
             await mounted.navigate(path);
-            expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+            expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
         }
-        expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+        expect(document.body.querySelector(".canvas-agent-panel")).toBeNull();
     } finally {
         await mounted.close();
     }
@@ -1310,13 +1519,13 @@ test("SPA 进入设计页隐藏入口，离开后恢复且不影响相似路由�
     const mounted = await mount(chat("route-sync", null), [], null, undefined, undefined, { open: false, route: "/workspace" });
     try {
         expect(window.location.pathname).toBe("/");
-        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(false);
+        expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(false);
         await mounted.navigate("/plugins/design/chat");
         expect(window.location.pathname).toBe("/");
-        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
         for (const path of ["/plugins/design-other", "/canvas/shared-canvas"]) {
             await mounted.navigate(path);
-            expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(false);
+            expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(false);
         }
     } finally {
         await mounted.close();
@@ -1333,8 +1542,8 @@ test("无 Router 的独立面板安全读取浏览器路径并保留普通页入
             window.history.replaceState(null, "", path);
             const mounted = await mount(chat("routerless", null), [], null, undefined, undefined, { open: false });
             try {
-                expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(hidden);
-                expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+                expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(hidden);
+                expect(document.body.querySelector(".canvas-agent-panel")).toBeNull();
             } finally {
                 await mounted.close();
             }
@@ -1348,21 +1557,21 @@ test("设计页隐藏立绘后，宿主 openAgent 仍能打开并关闭同一个
     const initial = chat("design-panel", makeRun("design-result"));
     const mounted = await mount(initial, [initial], null, undefined, undefined, { open: false, route: "/plugins/design/art" });
     try {
-        expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
+        expect(document.body.querySelector(".canvas-agent-panel")).toBeNull();
         await act(async () => {
             useGlobalAgentStore.getState().openAgent();
             await settle();
         });
         expect(useGlobalAgentStore.getState().open).toBe(true);
-        expect(mounted.host.querySelector(".canvas-agent-panel")).not.toBeNull();
-        expect(mounted.host.querySelector('[aria-label="草稿"]')).not.toBeNull();
-        expect(mounted.host.querySelector('[data-testid="conversation"]')?.textContent).toContain("结果-design-result");
-        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        expect(document.body.querySelector(".canvas-agent-panel")).not.toBeNull();
+        expect(document.body.querySelector('[aria-label="草稿"]')).not.toBeNull();
+        expect(document.body.querySelector('[data-testid="conversation"]')?.textContent).toContain("结果-design-result");
+        expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
         await act(async () => {
             useGlobalAgentStore.getState().closeAgent();
         });
-        expect(mounted.host.querySelector(".canvas-agent-panel")).toBeNull();
-        expect(mounted.host.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
+        expect(document.body.querySelector(".canvas-agent-panel")).toBeNull();
+        expect(document.body.querySelector<HTMLButtonElement>('[data-testid="agent-launcher"]')?.hidden).toBe(true);
         expect(generated).toBe(0);
     } finally {
         await mounted.close();

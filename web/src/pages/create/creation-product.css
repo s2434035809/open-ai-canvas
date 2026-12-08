@@ -8,6 +8,97 @@
     overscroll-behavior: contain;
     padding: var(--space-6) var(--space-8) var(--space-12);
 }
+
+/* Mobile homepage parity: the route owns these rules so the global mobile layer
+   cannot reintroduce the old carousel mask or translucent dock surfaces. */
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        & .creation-mobile-news-track {
+            mask-image: none !important;
+            -webkit-mask-image: none !important;
+        }
+
+        & .creation-mobile-news-card.is-spotlight::before {
+            content: "";
+            position: absolute;
+            right: -18px;
+            bottom: -34px;
+            width: 180px;
+            height: 150px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(250, 112, 20, 0.28), transparent 68%);
+            pointer-events: none;
+        }
+
+        & .creation-mobile-news-owl {
+            top: auto !important;
+            right: 12px !important;
+            bottom: 10px !important;
+            z-index: 1;
+            width: 92px !important;
+            height: 92px !important;
+            opacity: 0.96;
+            filter: drop-shadow(0 8px 22px rgba(250, 112, 20, 0.35));
+        }
+
+        & .creation-mobile-news-card.is-spotlight > :not(.creation-mobile-news-owl) {
+            position: relative;
+            z-index: 2;
+        }
+
+        & .creation-mobile-news-arrow {
+            width: 34px !important;
+            height: 34px !important;
+            background: rgba(255, 255, 255, 0.94) !important;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14) !important;
+        }
+
+        & .creation-mobile-studio-card {
+            aspect-ratio: 16 / 10 !important;
+            border-radius: 14px !important;
+        }
+
+        & .creation-mobile-studio-card::after {
+            background: linear-gradient(180deg, rgba(0, 0, 0, 0.06) 0%, rgba(0, 0, 0, 0.34) 48%, rgba(0, 0, 0, 0.78) 100%) !important;
+        }
+
+        & .creation-mobile-studio-card strong {
+            font-size: 16px !important;
+            font-weight: 700 !important;
+            line-height: 20px !important;
+        }
+
+        & .creation-mobile-studio-card small {
+            color: rgba(255, 255, 255, 0.86) !important;
+            font-size: 11.5px !important;
+            line-height: 16px !important;
+        }
+
+        & :is(.inspiration-hall, #inspiration-hall-title) {
+            scroll-margin-top: 64px !important;
+        }
+
+        & .creation-mobile-input-pill {
+            background: rgba(255, 255, 255, 0.95) !important;
+            border: 1px solid rgba(15, 23, 42, 0.08) !important;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14) !important;
+            backdrop-filter: blur(20px) !important;
+            -webkit-backdrop-filter: blur(20px) !important;
+        }
+    }
+
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mobile-news-arrow {
+        background: rgba(28, 28, 32, 0.94) !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    }
+
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-mobile-input-pill {
+        background: rgba(24, 24, 28, 0.95) !important;
+        border-color: rgba(255, 255, 255, 0.12) !important;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32) !important;
+    }
+}
 .creation-home-scroll > * {
     width: 100%;
     max-width: var(--miora-content-max, 1280px);
@@ -2189,5 +2280,340 @@ html:not(.dark) .creation-bento-tile:hover {
     .creation-bento-matrix {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-template-rows: auto;
+    }
+}
+
+.creation-chat-controls .creation-mobile-attach {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-scroll :is(.creation-agent-settings-menu, .creation-parameter-menu, .creation-duration-menu, .creation-optimizer-settings) {
+        box-sizing: border-box;
+        width: 100% !important;
+        min-width: 0;
+        max-width: 100% !important;
+        max-height: none;
+        padding: 0 !important;
+        overflow: visible;
+        color: var(--user-ink);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-scroll :is(button, summary) {
+        min-height: 40px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace :is(.workspace-mobile-sheet-scroll, .creation-launchpad) :is(input, textarea, select, [contenteditable="true"]) {
+        font-size: 16px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-scroll :is(input, select) {
+        min-height: 40px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-scroll :is(.creation-choice-grid button, .creation-duration-choices button) {
+        min-height: 40px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-scroll .creation-choice-grid button {
+        background: var(--user-surface-muted);
+        color: var(--user-ink-muted);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-scroll :is(.creation-choice-grid button.is-selected, .creation-duration-choices button.is-selected) {
+        background: var(--user-control-pressed);
+        color: var(--user-ink);
+    }
+}
+
+@media (max-width: 1023px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-mode-card {
+        min-height: 176px;
+    }
+
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-mode-card {
+        background: rgba(24, 24, 28, 0.88) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-mode-folder {
+        width: calc(100% - 20px) !important;
+        height: 30px;
+        margin: 0 10px 4px !important;
+        padding: 2px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-mode-folder-button[aria-pressed="true"] {
+        color: #ffffff !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-mode-panel {
+        min-height: 0;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-writing-surface {
+        min-height: 82px !important;
+        gap: 0 !important;
+        padding: 0 !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-editor {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        min-height: 82px;
+        gap: 4px !important;
+        padding: 6px 12px 2px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty :is(.creation-chat-editor textarea, .creation-chat-mention-editor) {
+        min-height: 52px !important;
+        padding: 0 !important;
+        font-size: 16px !important;
+        line-height: 1.55 !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-editor-input {
+        flex: 0 0 auto !important;
+        width: 100%;
+        height: 52px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-panel {
+        order: -1;
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-panel:not(.has-attachments),
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty :is(.creation-reference-add-slot, .creation-reference-panel-expand, .creation-reference-track-button) {
+        display: none !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty :is(.creation-reference-stack-shell, .creation-reference-track) {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        gap: 8px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-track {
+        padding: 2px 0;
+        cursor: default;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-stack-card {
+        display: block !important;
+        flex: 0 0 64px;
+        width: 64px;
+        height: 64px;
+        margin: 0 !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-card-content {
+        border-radius: 12px;
+        transform: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-card-remove {
+        top: 0;
+        right: 0;
+        width: 24px;
+        height: 24px;
+        opacity: 1;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-reference-card-remove::after {
+        content: "";
+        position: absolute;
+        inset: -8px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-dock {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        min-height: 50px !important;
+        gap: 6px !important;
+        padding: 6px 12px 10px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-controls {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 4px !important;
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        min-height: 0 !important;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-controls::-webkit-scrollbar {
+        display: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-controls > *,
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-controls .creation-chat-control {
+        order: 2;
+        flex: 0 0 auto;
+        min-height: 34px !important;
+        height: 34px !important;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-controls .creation-mobile-attach {
+        display: inline-flex;
+        order: 0;
+        flex: 0 0 34px !important;
+        min-width: 34px;
+        width: 34px;
+        justify-content: center;
+        padding: 0 !important;
+        border-radius: 999px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-controls > .creation-home-model-control {
+        order: 10;
+        margin-left: auto;
+        flex: 0 1 auto !important;
+        width: auto;
+        min-width: 0 !important;
+        max-width: 132px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-home-model-control .creation-model-picker {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 32px !important;
+        height: 32px !important;
+        justify-content: flex-start;
+        padding: 0 8px !important;
+        border-radius: 999px !important;
+        font-size: 11.5px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .canvas-model-picker-trigger-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.35;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .canvas-model-picker-label {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-prompt-optimizer-control > button,
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-prompt-optimizer-control > .workspace-responsive-popover-anchor > button {
+        min-width: 24px;
+        min-height: 34px;
+        padding-inline: 6px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-prompt-optimizer-control > button > span {
+        display: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty :is(.creation-preferences-control, .creation-generation-control) {
+        overflow: hidden;
+        padding-inline: 8px !important;
+        gap: 4px;
+        font-size: 11px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-preferences-control {
+        width: 34px;
+        padding: 0 !important;
+        justify-content: center;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-preferences-control > span {
+        display: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-generation-control > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty :is(.agent-permission-trigger, .creation-chat-control.is-duration) {
+        min-height: 34px !important;
+        height: 34px !important;
+        padding-inline: 6px !important;
+        font-size: 11px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .agent-permission-trigger {
+        width: 34px;
+        min-width: 34px;
+        padding: 0 !important;
+        justify-content: center;
+        border-radius: 999px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-stream-control {
+        padding-inline: 8px !important;
+        gap: 4px;
+        font-size: 11px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-thinking-inline {
+        display: flex;
+        flex: 0 0 100px;
+        align-items: center;
+        gap: 4px;
+        max-width: 100px;
+        min-width: 0;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-chat-controls .is-clear {
+        width: 34px;
+        padding: 0 !important;
+        justify-content: center;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .is-clear > span {
+        display: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-submit-wrap {
+        order: 0;
+        flex: 0 0 auto;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        margin-left: auto;
+        gap: 6px;
+        min-height: 34px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-submit-wrap :is(.creation-voice-trigger, .creation-submit, .agent-context-ring) {
+        flex: 0 0 34px;
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        min-height: 34px !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-submit-action {
+        width: 34px !important;
+        height: 34px !important;
+        border-radius: 999px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .creation-launchpad .creation-chat-composer.is-empty .creation-submit-cost {
+        display: none;
     }
 }

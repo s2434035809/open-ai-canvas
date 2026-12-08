@@ -188,3 +188,21 @@
         padding: var(--space-10) var(--space-6) var(--space-6);
     }
 }
+
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) body:has(.app-product-workspace) .auth-dialog .ant-modal-close {
+        width: 40px;
+        height: 40px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) body:has(.app-product-workspace) .auth-dialog .ant-modal-close:focus:not(:focus-visible) {
+        outline: none;
+        box-shadow: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) body:has(.app-product-workspace) .auth-dialog .ant-modal-close:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+        box-shadow: none;
+    }
+}

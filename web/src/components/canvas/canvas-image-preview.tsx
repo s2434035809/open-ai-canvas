@@ -11,6 +11,7 @@ type CanvasImagePreviewProps = {
     storageKey?: string;
     alt?: string;
     title?: string;
+    zIndex?: number;
     onClose: () => void;
 };
 
@@ -18,7 +19,7 @@ const INITIAL_ZOOM = { scale: 1, x: 0, y: 0 };
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 
-export function CanvasImagePreview({ src = "", storageKey, alt: altProp, title, onClose }: CanvasImagePreviewProps) {
+export function CanvasImagePreview({ src = "", storageKey, alt: altProp, title, zIndex, onClose }: CanvasImagePreviewProps) {
     const { t } = useTranslation();
     const alt = altProp ?? t("canvasB.common.image");
     const [open, setOpen] = useState(true);
@@ -106,6 +107,7 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, title, 
     return (
         <AppModal
             open={open}
+            zIndex={zIndex}
             flush
             title={title || alt}
             closable={{ "aria-label": t("canvasB.mention.closeImagePreview") }}

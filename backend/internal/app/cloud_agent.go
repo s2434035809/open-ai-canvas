@@ -98,6 +98,7 @@ type CloudAgentCreationMediaChoice struct {
 	SelectionMode   string                        `json:"selectionMode,omitempty"`
 	ParameterMode   string                        `json:"parameterMode"`
 	Size            string                        `json:"size,omitempty"`
+	ImageResolution string                        `json:"imageResolution,omitempty"`
 	Quality         string                        `json:"quality,omitempty"`
 	DurationSeconds int                           `json:"durationSeconds,omitempty"`
 	Count           int                           `json:"count,omitempty"`
@@ -361,8 +362,11 @@ func validateCloudAgentRequest(req *CloudAgentRequest) error {
 	if err := validateCloudAgentCreationContext(req); err != nil {
 		return err
 	}
-	if req.Surface != "creation" && (len(req.Attachments) > 0 || req.AttachmentMode != "" || req.MediaSettings != nil) {
-		return BadAuthRequest("画布 Agent 不接受 creation 素材和媒体设置")
+	if req.Surface != "creation" && (len(req.Attachments) > 0 || req.AttachmentMode != "") {
+		return BadAuthRequest("画布 Agent 不接受 creation 素材")
+	}
+	if req.Surface == "canvas" && req.CanvasID == "" && req.MediaSettings != nil {
+		return BadAuthRequest("媒体生成设置需要绑定画布")
 	}
 	if req.AttachmentMode != "" && req.AttachmentMode != "inherit" && req.AttachmentMode != "replace" && req.AttachmentMode != "append" {
 		return BadAuthRequest("素材模式必须是 inherit、replace 或 append")
@@ -704,10 +708,10 @@ func (s *Service) CreateCloudAgentRun(userID string, req CloudAgentRequest, pare
 			if (selection.LogicalModelID == "") == (selection.ChannelID == "" || selection.ChannelModelKey == "") || (selection.LogicalModelID != "" && (selection.ChannelID != "" || selection.ChannelModelKey != "")) {
 				return nil, BadAuthRequest("媒体执行模型选择无效")
 			}
-			if choice.ParameterMode == "auto" && (choice.Size != "" || choice.Quality != "" || choice.DurationSeconds != 0 || choice.Count != 0) {
+			if choice.ParameterMode == "auto" && (choice.Size != "" || choice.ImageResolution != "" || choice.Quality != "" || choice.DurationSeconds != 0 || choice.Count != 0) {
 				return nil, BadAuthRequest("自动媒体参数不能同时设置手动约束")
 			}
-			if choice.Count < 0 || choice.Count > 10 || choice.DurationSeconds < 0 || choice.DurationSeconds > 600 || (item.mode == "image" && choice.DurationSeconds != 0) || (item.mode == "video" && choice.Count != 0) {
+			if choice.Count < 0 || choice.Count > 10 || choice.DurationSeconds < 0 || choice.DurationSeconds > 600 || (item.mode == "image" && choice.DurationSeconds != 0) || (item.mode == "video" && (choice.Count != 0 || choice.ImageResolution != "")) {
 				return nil, BadAuthRequest("媒体数量或时长约束无效")
 			}
 			if _, err := s.cloudAgentMediaModelName(cloudAgentMediaArgs{Mode: item.mode, LogicalModelID: selection.LogicalModelID, ChannelID: selection.ChannelID, ChannelModelKey: selection.ChannelModelKey}); err != nil {

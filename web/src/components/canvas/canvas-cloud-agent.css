@@ -1510,9 +1510,9 @@
     }
 }
 
-/* Agent 浮窗高于普通画布层，模型菜单必须叠在对话窗之上；菜单本身与全站二级选择器同一套。 */
+/* 模型菜单挂在 body，与小影的其他子浮层共用置顶层级。 */
 .agent-model-picker-popover {
-    z-index: calc(var(--z-modal-overlay) + 1000) !important;
+    z-index: var(--z-agent-overlay) !important;
 }
 
 /* Flex 子页必须允许收缩，长模型名和 Skill 文案不能决定窗口宽度。 */
@@ -3041,14 +3041,25 @@ summary.agent-tool-step:hover {
 
 .canvas-agent-launcher-media > .canvas-agent-keyed-video,
 .canvas-agent-launcher-media > .canvas-agent-launcher-poster {
+    transition: opacity var(--motion-dur-base) var(--motion-ease-out);
+}
+
+.canvas-agent-launcher-media:not(.is-builtin-avatar) > .canvas-agent-keyed-video,
+.canvas-agent-launcher-media:not(.is-builtin-avatar) > .canvas-agent-launcher-poster {
     border-radius: 12px;
     transform: scale(1.18);
-    transition: opacity var(--motion-dur-base) var(--motion-ease-out);
 }
 
 .canvas-agent-launcher-poster {
     position: absolute;
     inset: 0;
+}
+
+.canvas-agent-launcher-compact-avatar {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
 }
 
 .canvas-agent-launcher-media.is-loading > .canvas-agent-keyed-video,
@@ -3170,7 +3181,8 @@ summary.agent-tool-step:hover {
     box-shadow: 0 8px 22px color-mix(in srgb, var(--foreground) 10%, transparent);
 }
 
-.canvas-agent-launcher.is-collapsed .canvas-agent-launcher-status {
+.canvas-agent-launcher.is-collapsed .canvas-agent-launcher-status,
+.canvas-agent-launcher.is-mobile-home .canvas-agent-launcher-status {
     top: 2px;
     right: 2px;
 }

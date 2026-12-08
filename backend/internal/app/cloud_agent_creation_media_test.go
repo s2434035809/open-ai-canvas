@@ -128,6 +128,66 @@ func TestCreationMediaRejectsUnlistedAttachment(t *testing.T) {
 	}
 }
 
+func TestCreationImageManualResolutionAndQualityArePassedSeparately(t *testing.T) {
+	s, db, _ := agentMediaFixture(t)
+	installCreationParallelImageModel(t, db)
+	req := creationAgentRequest()
+	req.IdempotencyKey = "creation-image-resolution"
+	req.MediaSettings = &CloudAgentCreationMedia{Image: &CloudAgentCreationMediaChoice{
+		Selection:     CloudAgentMediaModelSelection{ChannelID: "channel", ChannelModelKey: "image-test"},
+		ParameterMode: "manual", Size: "2048x2048", ImageResolution: "2k", Quality: "high",
+	}}
+	root, err := s.CreateCloudAgentRun("user", req, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.repo.CloudAgent("user", root.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := cloudAgentDecode(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, _, err := s.prepareCloudAgentMedia(run, &state, agentMediaCall(cloudAgentMediaArgs{Mode: "image", Prompt: "生成图片"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, ok := request.Input["config"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing image task config: %#v", request.Input["config"])
+	}
+	if got := stringValue(config["imageResolution"]); got != "2k" {
+		t.Fatalf("imageResolution = %q, want 2k (config=%#v)", got, config)
+	}
+	if got := stringValue(config["quality"]); got != "high" {
+		t.Fatalf("quality = %q, want high (config=%#v)", got, config)
+	}
+}
+
+func TestCreationMediaRejectsImageResolutionOutsideImageManualMode(t *testing.T) {
+	s, db, _ := agentMediaFixture(t)
+	installCreationParallelImageModel(t, db)
+	tests := []struct {
+		name  string
+		media *CloudAgentCreationMedia
+		want  string
+	}{
+		{name: "auto image", media: &CloudAgentCreationMedia{Image: &CloudAgentCreationMediaChoice{Selection: CloudAgentMediaModelSelection{ChannelID: "channel", ChannelModelKey: "image-test"}, ParameterMode: "auto", ImageResolution: "2k"}}, want: "自动媒体参数不能同时设置手动约束"},
+		{name: "video", media: &CloudAgentCreationMedia{Video: &CloudAgentCreationMediaChoice{Selection: CloudAgentMediaModelSelection{ChannelID: "channel", ChannelModelKey: "seedance-test"}, ParameterMode: "manual", ImageResolution: "2k"}}, want: "媒体数量或时长约束无效"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := creationAgentRequest()
+			req.IdempotencyKey = "creation-invalid-image-resolution-" + tc.name
+			req.MediaSettings = tc.media
+			if _, err := s.CreateCloudAgentRun("user", req, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 func TestCreationMediaAutoModeHonorsGenerationBudget(t *testing.T) {
 	s, db, _ := agentMediaFixture(t)
 	choice := CloudAgentCreationMediaChoice{Selection: CloudAgentMediaModelSelection{ChannelID: "channel", ChannelModelKey: "seedance-test"}, ParameterMode: "auto"}

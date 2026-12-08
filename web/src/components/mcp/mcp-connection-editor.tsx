@@ -12,12 +12,14 @@ export function MCPConnectionEditor({
     scope,
     connection: initialConnection,
     template,
+    zIndex,
     onClose,
     onSaved,
 }: {
     scope: MCPManagementScope;
     connection?: MCPConnection;
     template?: MCPServerTemplate;
+    zIndex?: number;
     onClose: () => void;
     onSaved: (connection: MCPConnection) => void;
 }) {
@@ -127,6 +129,7 @@ export function MCPConnectionEditor({
     return (
         <AppModal
             open
+            zIndex={zIndex}
             title={connection ? "配置 MCP 连接" : template ? `安装 ${template.name}` : "添加 MCP 连接"}
             width={1120}
             centered

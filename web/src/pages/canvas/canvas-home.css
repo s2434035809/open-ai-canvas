@@ -1,0 +1,1206 @@
+.canvas-home-mobile-copy,
+.canvas-home-filter-label {
+    display: none;
+}
+
+.canvas-home-page .canvas-home-mode-track {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    margin-bottom: var(--space-4);
+    padding: var(--space-1);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--user-surface-muted) 82%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    backdrop-filter: blur(16px) saturate(135%);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--user-ink) 5%, transparent);
+}
+
+html.dark .canvas-home-page .canvas-home-mode-track {
+    border-color: color-mix(in srgb, var(--user-border-strong) 78%, transparent);
+    background: color-mix(in srgb, var(--user-page-bg) 62%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--user-ink) 5%, transparent);
+}
+
+.canvas-home-page .canvas-home-mode-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 36px;
+    padding: var(--space-2) var(--space-4);
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    line-height: var(--lh-heading);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        color var(--motion-dur-fast) var(--motion-ease-out),
+        background-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-home-page .canvas-home-mode-button:not(.is-active):hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.canvas-home-page .canvas-home-mode-button.is-active {
+    background-image: var(--miora-pill-active-bg);
+    color: var(--miora-pill-active-ink);
+    box-shadow: var(--miora-pill-active-shadow);
+}
+
+.canvas-home-page .canvas-home-mode-button svg,
+.canvas-home-page .canvas-home-control svg,
+.canvas-home-page .canvas-home-library-actions svg {
+    flex-shrink: 0;
+    width: var(--space-4);
+    height: var(--space-4);
+}
+
+.canvas-home-page .canvas-home-composer {
+    --canvas-home-glass-bg: rgba(255, 255, 255, 0.78);
+    --canvas-home-glass-border: rgba(0, 0, 0, 0.1);
+    --canvas-home-glass-filter: blur(20px);
+    --canvas-home-glass-shadow: 0 16px 40px -18px rgba(0, 0, 0, 0.2);
+    --canvas-home-glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    --canvas-home-tab-width: 88px;
+    --canvas-home-tab-gap: 4px;
+    --canvas-home-tab-offset: 0px;
+    position: relative;
+    z-index: 1;
+    padding: var(--space-5);
+    border-radius: 20px;
+    border: 1px solid var(--canvas-home-glass-border);
+    background: var(--canvas-home-glass-bg);
+    -webkit-backdrop-filter: var(--canvas-home-glass-filter);
+    backdrop-filter: var(--canvas-home-glass-filter);
+    box-shadow: var(--canvas-home-glass-shadow), var(--canvas-home-glass-inset);
+    transition:
+        border-color var(--motion-dur-fast) var(--motion-ease-out),
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        box-shadow var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+html.dark .canvas-home-page .canvas-home-composer {
+    --canvas-home-glass-bg: rgba(34, 34, 38, 0.46);
+    --canvas-home-glass-border: rgba(255, 255, 255, 0.13);
+    --canvas-home-glass-filter: blur(24px) saturate(140%);
+    --canvas-home-glass-shadow: 0 20px 48px -16px rgba(0, 0, 0, 0.52);
+    --canvas-home-glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    border-color: var(--canvas-home-glass-border) !important;
+    background: var(--canvas-home-glass-bg) !important;
+    -webkit-backdrop-filter: var(--canvas-home-glass-filter) !important;
+    backdrop-filter: var(--canvas-home-glass-filter) !important;
+    box-shadow: var(--canvas-home-glass-shadow), var(--canvas-home-glass-inset) !important;
+}
+
+.canvas-home-page .canvas-home-composer:focus-within,
+.canvas-home-page .canvas-home-composer.is-dragging,
+html.dark .canvas-home-page .canvas-home-composer:focus-within,
+html.dark .canvas-home-page .canvas-home-composer.is-dragging {
+    --canvas-home-glass-border: var(--control-focus-ring);
+    border-color: var(--canvas-home-glass-border) !important;
+}
+
+.canvas-home-page .canvas-home-composer.is-dragging {
+    background: color-mix(in srgb, var(--control-selected-bg) 24%, var(--miora-composer-bg));
+}
+
+/* The tab ends where the main glass starts; the border mask opens that join
+   without layering two translucent backgrounds over the same pixels. */
+.canvas-home-page .canvas-home-asset-tabs {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(100% + 1px);
+    left: -1px;
+    display: flex;
+    align-items: flex-end;
+    gap: var(--canvas-home-tab-gap);
+    width: max-content;
+    max-width: 100%;
+    height: 48px;
+}
+
+.canvas-home-page .canvas-home-asset-tab {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 var(--canvas-home-tab-width);
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    width: var(--canvas-home-tab-width);
+    min-width: 0;
+    min-height: 48px;
+    padding: var(--space-3) var(--space-2);
+    border: 1px solid transparent;
+    border-bottom-color: transparent;
+    border-radius: 14px 14px 0 0;
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+    line-height: var(--lh-heading);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        color var(--motion-dur-fast) var(--motion-ease-out),
+        border-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-home-page .canvas-home-asset-tab:hover:not(.is-active) {
+    color: var(--user-ink);
+    background: color-mix(in srgb, var(--user-ink) 5%, transparent);
+}
+
+.canvas-home-page .canvas-home-asset-tab.is-active {
+    z-index: 3;
+    border-color: var(--canvas-home-glass-border);
+    border-bottom-color: transparent;
+    background: var(--canvas-home-glass-bg);
+    -webkit-backdrop-filter: var(--canvas-home-glass-filter);
+    backdrop-filter: var(--canvas-home-glass-filter);
+    color: var(--user-ink);
+    box-shadow: var(--canvas-home-glass-inset);
+}
+
+.canvas-home-page .canvas-home-asset-tab > svg {
+    width: var(--space-4);
+    height: var(--space-4);
+    flex-shrink: 0;
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-mode,
+html.dark .canvas-home-page .canvas-home-composer.is-asset-mode {
+    margin-top: 48px;
+    border-color: transparent !important;
+    box-shadow: var(--canvas-home-glass-shadow) !important;
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-mode::before {
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--canvas-home-glass-border);
+    border-radius: inherit;
+    content: "";
+    pointer-events: none;
+    -webkit-mask:
+        linear-gradient(#fff 0 0),
+        linear-gradient(#fff 0 0) var(--canvas-home-tab-offset) 0 / var(--canvas-home-tab-width) 1px no-repeat;
+    mask:
+        linear-gradient(#fff 0 0),
+        linear-gradient(#fff 0 0) var(--canvas-home-tab-offset) 0 / var(--canvas-home-tab-width) 1px no-repeat;
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-image {
+    border-top-left-radius: 0;
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-video {
+    --canvas-home-tab-offset: calc(var(--canvas-home-tab-width) + var(--canvas-home-tab-gap));
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-audio {
+    --canvas-home-tab-offset: calc((var(--canvas-home-tab-width) + var(--canvas-home-tab-gap)) * 2);
+}
+
+.canvas-home-page .canvas-home-composer:has(.canvas-home-skill-menu) {
+    z-index: var(--z-dropdown);
+}
+
+.canvas-home-page .canvas-home-composer-main {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-5);
+    min-width: 0;
+    min-height: 112px;
+}
+
+.canvas-home-page .canvas-home-reference-upload {
+    display: inline-flex;
+    flex: 0 0 var(--space-16);
+    align-items: center;
+    justify-content: center;
+    height: var(--space-20);
+    margin: var(--space-2) 0 var(--space-2) var(--space-1);
+    border: 1px dashed var(--user-border-strong);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--user-surface-muted) 68%, transparent);
+    color: var(--user-ink-muted);
+    cursor: pointer;
+    transform: rotate(-5deg);
+    transition:
+        transform var(--motion-dur-base) var(--motion-ease-out),
+        background-color var(--motion-dur-fast) var(--motion-ease-out),
+        border-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-home-page .canvas-home-reference-upload > svg {
+    width: var(--space-6);
+    height: var(--space-6);
+    stroke-width: 1.5;
+}
+
+.canvas-home-page .canvas-home-reference-upload:hover,
+.canvas-home-page .canvas-home-reference-upload:focus-visible {
+    border-color: var(--control-focus-ring);
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+    transform: rotate(0deg);
+}
+
+.canvas-home-page .canvas-home-editor-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.canvas-home-page .canvas-home-editor {
+    display: block;
+    width: 100%;
+    min-height: 112px;
+    max-height: 320px;
+    margin: 0;
+    padding: var(--space-2) 0;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--user-ink);
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    resize: vertical;
+}
+
+.canvas-home-page .canvas-home-editor::placeholder {
+    color: transparent;
+}
+
+.canvas-home-page .canvas-home-placeholder {
+    position: absolute;
+    inset: var(--space-2) 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    color: var(--user-ink-soft);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    pointer-events: none;
+}
+
+.canvas-home-page .canvas-home-placeholder > span {
+    min-width: 0;
+}
+
+.canvas-home-page .canvas-home-placeholder kbd {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--space-7);
+    min-height: var(--space-6);
+    padding-inline: var(--space-2);
+    border: 1px solid var(--user-border-strong);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--user-surface-muted) 68%, transparent);
+    color: var(--user-ink-muted);
+    font-family: inherit;
+    font-size: var(--fs-label);
+    line-height: var(--lh-heading);
+}
+
+.canvas-home-page .canvas-home-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-top: var(--space-3);
+}
+
+.canvas-home-page .canvas-home-attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 216px;
+    min-width: 0;
+    min-height: var(--space-10);
+    padding: var(--space-1);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+}
+
+.canvas-home-page .canvas-home-attachment > img {
+    flex-shrink: 0;
+    width: var(--space-8);
+    height: var(--space-8);
+    border-radius: var(--r-xs);
+    object-fit: contain;
+}
+
+.canvas-home-page .canvas-home-attachment > svg {
+    flex-shrink: 0;
+    width: var(--space-5);
+    height: var(--space-5);
+    margin-left: var(--space-1);
+}
+
+.canvas-home-page .canvas-home-attachment-name {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--fs-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-home-page .canvas-home-attachment-remove {
+    display: inline-flex;
+    flex: 0 0 var(--space-7);
+    align-items: center;
+    justify-content: center;
+    width: var(--space-7);
+    height: var(--space-7);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--user-ink-muted);
+    cursor: pointer;
+}
+
+.canvas-home-page .canvas-home-attachment-remove:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.canvas-home-page .canvas-home-attachment-remove svg {
+    width: var(--space-3);
+    height: var(--space-3);
+}
+
+.canvas-home-page .canvas-home-skill-menu {
+    position: absolute;
+    z-index: var(--z-dropdown);
+    top: calc(100% + var(--space-2));
+    right: 0;
+    left: 0;
+    max-height: 272px;
+    overflow-y: auto;
+    padding: var(--space-1);
+    border: 1px solid var(--user-border-strong);
+    border-radius: var(--r-lg);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    box-shadow: var(--elevation-overlay);
+}
+
+.canvas-home-page .canvas-home-skill-menu > :is([role="status"], [role="alert"]) {
+    padding: var(--space-3);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+    line-height: var(--lh-body);
+}
+
+.canvas-home-page .canvas-home-skill-option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    width: 100%;
+    min-width: 0;
+    padding: var(--space-3);
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--user-ink);
+    text-align: left;
+    cursor: pointer;
+}
+
+.canvas-home-page .canvas-home-skill-option:hover,
+.canvas-home-page .canvas-home-skill-option.is-active {
+    background: var(--control-selected-bg);
+    color: var(--control-selected-fg);
+}
+
+.canvas-home-page .canvas-home-skill-option > svg {
+    flex-shrink: 0;
+    width: var(--space-4);
+    height: var(--space-4);
+    margin-top: var(--space-half);
+}
+
+.canvas-home-page .canvas-home-skill-option > span {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.canvas-home-page .canvas-home-skill-option strong {
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.canvas-home-page .canvas-home-skill-option small {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: var(--lh-body);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.canvas-home-page .canvas-home-composer .miora-studio-composer-bar {
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border: 0;
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-bar {
+    align-items: center;
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-left {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-right {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+.canvas-home-page .canvas-home-composer .miora-studio-composer-left,
+.canvas-home-page .canvas-home-composer .miora-studio-composer-right {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    min-width: 0;
+}
+
+.canvas-home-page .canvas-home-composer .miora-studio-composer-right {
+    margin-left: auto;
+}
+
+.canvas-home-page .canvas-home-composer .miora-studio-composer-right:has(> .voice-recording-inline) {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.canvas-home-page .canvas-home-composer .miora-studio-composer-right > .voice-recording-inline {
+    min-width: 0;
+    flex: 1 1 160px;
+}
+
+.canvas-home-page .canvas-home-control {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 36px;
+    height: 36px;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+    line-height: var(--lh-heading);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        color var(--motion-dur-fast) var(--motion-ease-out),
+        background-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-home-page .canvas-home-control:hover:not(:disabled) {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.canvas-home-page .canvas-home-model {
+    flex: 0 1 auto;
+    max-width: 208px;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+}
+
+.canvas-home-page .canvas-home-model > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.canvas-home-page .canvas-home-asset-model,
+.canvas-home-page .canvas-home-asset-parameters {
+    max-width: 260px;
+    min-width: 0;
+    gap: var(--space-2);
+}
+
+.canvas-home-page .canvas-home-asset-model-control {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 52%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.canvas-home-page .canvas-home-asset-model-control:disabled {
+    opacity: 0.6;
+}
+
+.canvas-home-page .canvas-home-asset-model > span,
+.canvas-home-page .canvas-home-asset-parameters > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.canvas-home-page .canvas-composer-model-picker.canvas-home-asset-model,
+.canvas-home-config-row .canvas-composer-model-picker.canvas-home-config-model {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 36px;
+    min-height: 36px;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--user-ink);
+    box-shadow: none;
+}
+
+.canvas-home-page .canvas-composer-model-picker.canvas-home-asset-model:hover,
+.canvas-home-config-row .canvas-composer-model-picker.canvas-home-config-model:hover {
+    background: var(--user-surface-hover);
+}
+
+:is(.canvas-home-asset-model, .canvas-home-config-model) .canvas-model-picker-trigger-secondary,
+:is(.canvas-home-asset-model, .canvas-home-config-model) .model-picker-availability {
+    display: none;
+}
+
+.canvas-home-page .canvas-home-no-model {
+    min-width: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    overflow-wrap: anywhere;
+}
+
+.canvas-home-page .canvas-home-asset-parameters {
+    border: 1px solid var(--user-border);
+    background: color-mix(in srgb, var(--user-surface-muted) 64%, transparent);
+    color: var(--user-ink-muted);
+}
+
+.canvas-home-page .canvas-home-asset-model > svg:first-child,
+.canvas-home-page .canvas-home-asset-parameters > svg:first-child {
+    width: var(--space-4);
+    height: var(--space-4);
+}
+
+.canvas-home-page .canvas-home-permission > svg:first-child {
+    width: var(--space-4);
+    height: var(--space-4);
+}
+
+.canvas-home-page .canvas-home-model > svg:last-child,
+.canvas-home-page .canvas-home-permission > svg:last-child {
+    width: var(--space-3);
+    height: var(--space-3);
+}
+
+.canvas-home-page .canvas-home-voice {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    padding: 0;
+    color: var(--user-ink-muted);
+    box-shadow: none;
+}
+
+.canvas-home-page .canvas-home-optimize {
+    height: 36px;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+    font-size: var(--fs-caption);
+}
+
+.canvas-home-page .canvas-home-send {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-10);
+    min-width: var(--space-10);
+    height: var(--space-10);
+    margin-left: var(--space-1);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-full);
+    background: var(--button-primary-bg);
+    color: var(--button-primary-fg);
+    cursor: pointer;
+    transition: background-color var(--motion-dur-fast) var(--motion-ease-out);
+}
+
+.canvas-home-page .canvas-home-send:hover:not(:disabled) {
+    background: var(--button-primary-hover-bg);
+    color: var(--button-primary-fg);
+}
+
+.canvas-home-page .canvas-home-send:active:not(:disabled) {
+    background: var(--button-primary-active-bg);
+}
+
+.canvas-home-page .canvas-home-send svg {
+    width: var(--space-5);
+    height: var(--space-5);
+}
+
+.canvas-home-page .canvas-home-send:disabled {
+    background: var(--user-surface-muted);
+    color: var(--user-ink-soft);
+}
+
+/* Configuration popovers are rendered in a portal; constrain their surface to
+   the viewport while keeping their stacking order above the starter cards. */
+.ant-popover.canvas-home-config-popover {
+    z-index: var(--z-dialog-popover);
+    max-width: calc(100vw - var(--space-6));
+}
+
+.ant-popover.canvas-home-config-popover .canvas-home-config-surface {
+    box-sizing: border-box;
+    max-width: calc(100vw - var(--space-6));
+    padding: var(--space-4);
+    border: 1px solid var(--user-border-strong);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--user-surface-raised) 78%, transparent);
+    color: var(--user-ink);
+    box-shadow: var(--elevation-overlay);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+}
+
+.canvas-home-config-content {
+    box-sizing: border-box;
+    display: grid;
+    gap: var(--space-3);
+    width: min(328px, calc(100vw - 56px));
+    max-height: min(520px, 70dvh);
+    overflow-y: auto;
+    color: var(--user-ink);
+}
+
+.canvas-home-config-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-width: 0;
+}
+
+.canvas-home-config-row > :first-child {
+    flex: 0 0 auto;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+}
+
+.canvas-home-config-row > :last-child {
+    min-width: 0;
+}
+
+.canvas-home-config-model-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    max-width: calc(100% - 56px);
+}
+
+.canvas-home-model-reset {
+    display: inline-flex;
+    flex: 0 0 var(--space-7);
+    align-items: center;
+    justify-content: center;
+    width: var(--space-7);
+    height: var(--space-7);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--user-ink-muted);
+    cursor: pointer;
+}
+
+.canvas-home-model-reset:hover {
+    background: var(--user-surface-hover);
+    color: var(--user-ink);
+}
+
+.canvas-home-model-reset svg {
+    width: var(--space-3);
+    height: var(--space-3);
+}
+
+.canvas-home-parameter-group {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--fs-caption);
+}
+
+.canvas-home-parameter-group > span {
+    color: var(--user-ink-muted);
+}
+
+.canvas-home-parameter-group > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.canvas-home-parameter-group button {
+    min-width: var(--space-12);
+    min-height: 36px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--user-ink-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.canvas-home-parameter-group button[aria-pressed="true"] {
+    border-color: var(--control-selected-border);
+    background: var(--control-selected-bg);
+    color: var(--control-selected-fg);
+}
+
+.canvas-home-parameter-note {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: var(--lh-body);
+}
+
+.canvas-home-parameters-content .image-size-picker {
+    min-width: 0;
+}
+
+.canvas-home-config-divider {
+    height: 1px;
+    margin-block: var(--space-1);
+    background: var(--user-border);
+}
+
+.canvas-home-config-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+}
+
+.canvas-home-config-segmented {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border-radius: var(--r-full);
+    background: var(--user-surface-muted);
+}
+
+.canvas-home-config-segmented > button {
+    min-height: var(--space-7);
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--user-ink-muted);
+    font: inherit;
+    font-size: var(--fs-caption);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.canvas-home-config-segmented > button[aria-pressed="true"] {
+    background: var(--user-surface);
+    color: var(--user-ink);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--user-ink) 10%, transparent);
+}
+
+.canvas-home-config-popover :is(select, [role="combobox"]) {
+    max-width: 100%;
+}
+
+.canvas-home-page :is(.canvas-home-control, .canvas-home-mode-button, .canvas-home-reference-upload, .canvas-home-send):disabled {
+    cursor: not-allowed;
+}
+
+.canvas-home-page :is(.canvas-home-mode-button, .canvas-home-asset-tab, .canvas-home-reference-upload, .canvas-home-control, .canvas-home-send, .canvas-home-attachment-remove, .canvas-home-skill-option):focus-visible,
+.canvas-home-config-popover :is(button, [role="combobox"]):focus-visible {
+    outline: 2px solid var(--control-focus-ring);
+    outline-offset: var(--space-half);
+}
+
+.canvas-home-page .miora-studio-quick-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: var(--miora-studio-composer-width);
+    max-width: var(--miora-composer-max);
+    margin-top: var(--space-4);
+}
+
+.canvas-home-page .miora-studio-quick-card {
+    min-width: 0;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--r-lg);
+}
+
+.canvas-home-page .miora-studio-quick-card:hover {
+    background: var(--user-surface-hover);
+    box-shadow: none;
+    transform: none;
+}
+
+.canvas-home-page .miora-studio-quick-thumb {
+    flex-shrink: 0;
+    width: var(--space-8);
+    height: var(--space-8);
+    border-radius: var(--r-md);
+}
+
+.canvas-home-page .miora-studio-quick-copy {
+    min-width: 0;
+}
+
+.canvas-home-page .miora-studio-quick-copy > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.canvas-home-page .miora-studio-quick-copy strong {
+    font-size: var(--fs-ui);
+}
+
+.canvas-home-page .miora-studio-quick-copy span {
+    font-size: var(--fs-label);
+}
+
+.canvas-home-page .miora-studio-tab-bar {
+    align-items: center;
+}
+
+.canvas-home-page .canvas-home-library-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+    padding-bottom: var(--space-2);
+}
+
+.canvas-home-page .canvas-home-library-actions > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 36px;
+    padding-inline: var(--space-3);
+    border-radius: var(--r-md);
+    font-size: var(--fs-ui);
+    white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+    .canvas-home-page .miora-studio-quick-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .canvas-home-page .miora-studio-composer-left .miora-studio-pill-btn,
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .canvas-home-page .canvas-home-assets {
+        width: 38px;
+        height: 38px;
+        min-height: 38px;
+        padding: 0 !important;
+        border-radius: 999px;
+        background: var(--user-surface-muted);
+        justify-content: center;
+    }
+
+    .canvas-home-page > .miora-studio-shell {
+        padding-top: var(--space-6) !important;
+    }
+
+    .canvas-home-page .miora-studio-hero {
+        padding: 0;
+        margin-bottom: var(--space-6);
+    }
+
+    .canvas-home-page .miora-studio-hero-copy {
+        min-height: 0;
+        margin-bottom: var(--space-4);
+    }
+
+    .canvas-home-page .miora-studio-title {
+        margin: 0 !important;
+        font-size: var(--fs-title) !important;
+        font-weight: 600 !important;
+        line-height: var(--lh-heading) !important;
+        letter-spacing: var(--ls-title) !important;
+    }
+
+    .canvas-home-page .canvas-home-desktop-copy,
+    .canvas-home-page .miora-studio-subtitle,
+    .canvas-home-page .miora-studio-pills {
+        display: none;
+    }
+
+    .canvas-home-page .canvas-home-mobile-copy {
+        display: inline;
+    }
+
+    .canvas-home-page .canvas-home-mode-button {
+        min-height: var(--space-10);
+    }
+
+    .canvas-home-page .canvas-home-composer {
+        width: 100%;
+        max-width: 100%;
+        padding: var(--space-4);
+    }
+
+    .canvas-home-page .canvas-home-composer.is-asset-mode {
+        --canvas-home-tab-width: 76px;
+    }
+
+    .canvas-home-page .canvas-home-composer-main {
+        gap: var(--space-3);
+        min-height: 120px;
+    }
+
+    .canvas-home-page .canvas-home-reference-upload {
+        flex-basis: var(--space-12);
+        height: var(--space-16);
+        margin-left: 0;
+    }
+
+    .canvas-home-page .canvas-home-editor {
+        min-height: 120px;
+        font-size: var(--fs-heading);
+    }
+
+    .canvas-home-page .canvas-home-placeholder {
+        font-size: var(--fs-heading);
+    }
+
+    .canvas-home-page .canvas-home-control {
+        min-width: var(--space-10);
+        height: var(--space-10);
+        padding-inline: var(--space-2);
+    }
+
+    .canvas-home-page .canvas-home-voice {
+        width: var(--space-10) !important;
+        min-width: var(--space-10) !important;
+        height: var(--space-10) !important;
+    }
+
+    .canvas-home-page .canvas-home-model {
+        max-width: 160px;
+    }
+
+    .canvas-home-page .canvas-home-asset-model,
+    .canvas-home-page .canvas-home-asset-parameters {
+        max-width: 100%;
+    }
+
+    .canvas-home-page .canvas-composer-model-picker.canvas-home-asset-model,
+    .canvas-home-config-row .canvas-composer-model-picker.canvas-home-config-model,
+    .canvas-home-config-segmented > button,
+    .canvas-home-model-reset,
+    .canvas-home-parameter-group button {
+        min-height: var(--space-10);
+    }
+
+    .canvas-home-config-content {
+        max-height: 65dvh;
+    }
+
+    .canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-bar {
+        align-items: flex-start;
+    }
+
+    .canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-left {
+        flex: 1 1 100%;
+        width: 100%;
+        gap: var(--space-1);
+    }
+
+    .canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-right {
+        flex: 0 0 auto;
+        width: auto;
+        margin-left: auto;
+    }
+
+    .canvas-home-page .canvas-home-attachment-remove {
+        flex-basis: var(--space-8);
+        width: var(--space-8);
+        height: var(--space-8);
+    }
+
+    .canvas-home-page .miora-studio-quick-row {
+        width: 100%;
+    }
+
+    .canvas-home-page .miora-studio-quick-card {
+        min-height: var(--space-16);
+    }
+
+    .canvas-home-page .canvas-home-tool-label {
+        display: none;
+    }
+
+    .canvas-home-page .canvas-home-library-actions {
+        gap: var(--space-1);
+    }
+
+    .canvas-home-page .canvas-home-library-actions > button {
+        min-height: var(--space-10);
+        gap: var(--space-1);
+        padding-inline: var(--space-2);
+        font-size: var(--fs-caption);
+    }
+
+    .canvas-home-page .miora-studio-section {
+        margin-top: 0;
+    }
+
+    .canvas-home-page .miora-studio-tab-bar {
+        margin-bottom: var(--space-3);
+    }
+
+    .canvas-home-page .canvas-home-filter-label {
+        display: block;
+        max-width: 50%;
+        margin-left: auto;
+        overflow: hidden;
+        color: var(--user-ink-muted);
+        font-size: var(--fs-ui);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .canvas-home-page .miora-studio-controls {
+        display: block;
+        margin-bottom: var(--space-4);
+    }
+
+    .canvas-home-page .miora-studio-tools {
+        flex-wrap: nowrap;
+        width: 100%;
+        gap: var(--space-2);
+    }
+
+    .canvas-home-page .miora-studio-tools .list-search-field {
+        flex: 1;
+        width: 0;
+        min-width: 0;
+    }
+
+    .canvas-home-page .list-search-field .ant-input {
+        font-size: var(--fs-heading);
+    }
+
+    .canvas-home-page .miora-studio-tools .canvas-home-tool-button {
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        padding-inline: 0;
+    }
+
+    .canvas-home-page .canvas-home-tool-button.is-filtered {
+        background: var(--control-selected-bg);
+        color: var(--control-selected-fg);
+        box-shadow: inset 0 0 0 1px var(--control-selected-border);
+    }
+}
+
+@media (max-width: 480px) {
+    .canvas-home-page .canvas-home-composer .miora-studio-composer-right {
+        justify-content: flex-end;
+        width: 100%;
+    }
+
+    .canvas-home-page .canvas-home-model {
+        max-width: none;
+        margin-right: auto;
+    }
+
+    .canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-right {
+        width: auto;
+    }
+
+    .canvas-home-page .canvas-home-asset-model,
+    .canvas-home-page .canvas-home-asset-parameters {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .canvas-home-page .canvas-home-composer.is-asset-mode .miora-studio-composer-left {
+        flex-wrap: wrap;
+    }
+
+    .canvas-home-page .miora-studio-tab-bar {
+        flex-wrap: wrap;
+        gap: var(--space-2);
+    }
+
+    .canvas-home-page .canvas-home-library-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-home-page :is(.canvas-home-mode-button, .canvas-home-asset-tab, .canvas-home-reference-upload, .canvas-home-composer, .canvas-home-control, .canvas-home-send) {
+        transition: none;
+    }
+
+    .canvas-home-page .canvas-home-reference-upload {
+        transform: none;
+    }
+}

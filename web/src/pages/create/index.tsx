@@ -157,6 +157,7 @@ import { appendCreationReference, creationAttachmentFromResult, type CreationRef
 import { declaredInspirationSources } from "@/lib/inspirations/catalog";
 import { fillablePrompt } from "@/lib/inspirations/resolve";
 import { CreationRecentCanvases } from "./creation-recent-canvases";
+import { CreationMobileClosingFooter } from "./creation-mobile-closing-footer";
 import { expandSmartCreationPlan, projectSmartCreationBatch, runSmartCreationSchedule } from "./smart-creation-runtime";
 import { createCreationSubmitGate, createCreationSubmitGateRelease, withCreationSubmitGate } from "./creation-submit-gate";
 import { creationVideoConfig, creationVideoSettings } from "./creation-generation-config";
@@ -3145,7 +3146,7 @@ export default function CreatePage() {
         if (isEmpty) {
             // Keep the original editor in flow: changing its height here feeds
             // scroll anchoring back into this handler and causes flicker.
-            const bottom = launchpadRef.current?.getBoundingClientRect().bottom;
+            const bottom = launchpadRef.current?.querySelector(".creation-composer-stage")?.getBoundingClientRect().bottom;
             if (bottom === undefined) return;
             const remaining = bottom - container.getBoundingClientRect().top;
             if (remaining < -16) setLaunchpadCondensed(true);
@@ -3367,12 +3368,12 @@ export default function CreatePage() {
                                 <div className="miora-home-banner" aria-hidden="true">
                                     <div className="miora-home-banner-shape is-light">
                                         {homeReducedMotion ? (
-                                            <img className="miora-home-banner-video" src="/studio/aklio-home-fishing-dawn-8s-v2.jpg" alt="" />
+                                            <img className="miora-home-banner-video" src="/studio/aklio-home-fishing-dawn-8s-v2.jpg?v=2" alt="" />
                                         ) : (
                                             <video
                                                 className="miora-home-banner-video"
-                                                src="/studio/aklio-home-fishing-dawn-8s-v2.mp4"
-                                                poster="/studio/aklio-home-fishing-dawn-8s-v2.jpg"
+                                                src="/studio/aklio-home-fishing-dawn-8s-v2.mp4?v=2"
+                                                poster="/studio/aklio-home-fishing-dawn-8s-v2.jpg?v=2"
                                                 autoPlay
                                                 loop
                                                 muted
@@ -3384,12 +3385,12 @@ export default function CreatePage() {
                                     </div>
                                     <div className="miora-home-banner-shape is-dark">
                                         {homeReducedMotion ? (
-                                            <img className="miora-home-banner-video" src="/studio/aklio-home-fishing-night-8s-v2.jpg" alt="" />
+                                            <img className="miora-home-banner-video" src="/studio/aklio-home-fishing-night-8s-v2.jpg?v=2" alt="" />
                                         ) : (
                                             <video
                                                 className="miora-home-banner-video"
-                                                src="/studio/aklio-home-fishing-night-8s-v2.mp4"
-                                                poster="/studio/aklio-home-fishing-night-8s-v2.jpg"
+                                                src="/studio/aklio-home-fishing-night-8s-v2.mp4?v=2"
+                                                poster="/studio/aklio-home-fishing-night-8s-v2.jpg?v=2"
                                                 autoPlay
                                                 loop
                                                 muted
@@ -3461,6 +3462,21 @@ export default function CreatePage() {
                                 ) : null}
                             </Suspense>
                             {!workspaceTeamId && <PersonalSpaceCreditOverview />}
+                            {!workspaceTeamId ? (
+                                <CreationMobileClosingFooter
+                                    scrollRef={threadScrollRef}
+                                    condensed={launchpadCondensed}
+                                    prompt={prompt}
+                                    onPromptChange={setPrompt}
+                                    inputDisabled={busy || referenceReplacementBusy || referencePasteBusy || referenceDropBusy}
+                                    submitDisabled={!creationHasInput(mode, prompt, attachments) || busy || referenceReplacementBusy || referencePasteBusy || referenceDropBusy || canStopAgent || Boolean(mode === "agent" && agentInputError)}
+                                    onSubmit={composerProps.onSubmit}
+                                    onStart={() => (userId ? startPrompt(mode, prompt) : openAuth({ preferDialog: true }))}
+                                    onOpenHistory={openHistory}
+                                    showSources={inspirationSourcesVisible && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations"))}
+                                    reducedMotion={Boolean(reducedMotion)}
+                                />
+                            ) : null}
                             {inspirationSourcesVisible && (effectiveHomeHallMode === "inspirations" || (effectiveHomeHallMode === "both" && bothActiveHall === "inspirations")) ? (
                                 <div className="creation-source-notice">
                                     <details>

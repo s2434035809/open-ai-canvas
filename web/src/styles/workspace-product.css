@@ -2424,9 +2424,6 @@ html.dark:not([data-skin="longying-ink"]) .app-user-workspace .app-workspace-nav
         padding: 8px 8px 8px 16px;
         border-radius: 16px;
     }
-    .creation-floating-prompt input {
-        font-size: 14px;
-    }
     .creation-floating-prompt button {
         width: 40px;
         height: 40px;
@@ -3155,5 +3152,187 @@ html.dark:not([data-skin="longying-ink"]) .creation-aurora-orb {
 @media (max-width: 900px) {
     .app-product-workspace .plugins-page .plugins-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 1023px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        --miora-drawer-cta-bg: #18181b;
+        --miora-drawer-cta-ink: #ffffff;
+    }
+
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        --miora-drawer-cta-bg: #f4f4f5;
+        --miora-drawer-cta-ink: #18181b;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar {
+        width: 250px !important;
+        max-width: calc(100vw - 48px);
+        flex-basis: 250px !important;
+        background: var(--miora-sidebar-bg) !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar-nav {
+        min-width: 0;
+        background: var(--miora-sidebar-bg);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .app-workspace-sidebar-brand-row:not(.is-collapsed) {
+        min-height: 58px !important;
+        padding-top: calc(10px + env(safe-area-inset-top)) !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .app-workspace-brand-toggle {
+        width: 40px !important;
+        min-width: 40px;
+        height: 40px !important;
+        flex: 0 0 40px;
+        border-radius: 10px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .app-workspace-sidebar-brand-button {
+        min-height: 40px !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-search-box {
+        height: 40px;
+        padding-right: 0;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-search-box input {
+        font-size: 16px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-search-clear {
+        width: 40px;
+        height: 40px;
+        background: transparent;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .app-workspace-nav-link:not(.is-collapsed),
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar :is(.app-workspace-nav-group-toggle, .workspace-history-item, .app-workspace-sidebar-storage) {
+        min-height: 40px !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"])
+        .app-product-workspace
+        .app-workspace-sidebar
+        :is(.workspace-history-all, .workspace-history-more, .app-workspace-sidebar-checkin-claim, .app-workspace-sidebar-storage.is-error button) {
+        display: inline-flex;
+        min-width: 40px;
+        min-height: 40px;
+        align-items: center;
+        justify-content: center;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-studio-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+        padding: 4px 0 8px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-studio-tile {
+        min-width: 40px;
+        min-height: 64px;
+        gap: 6px;
+        padding: 6px 0;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-studio-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-studio-label {
+        max-width: 100%;
+        padding-inline: 0;
+        color: var(--user-ink-muted);
+        font-size: 11px;
+    }
+
+    html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-studio-tile[data-studio-slot="0"] .miora-sidebar-studio-icon {
+        color: #7c3aed;
+    }
+
+    html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-studio-tile[data-studio-slot="1"] .miora-sidebar-studio-icon {
+        color: #c2410c;
+    }
+
+    html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-studio-tile[data-studio-slot="2"] .miora-sidebar-studio-icon {
+        color: #2563eb;
+    }
+
+    html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-studio-tile[data-studio-slot="3"] .miora-sidebar-studio-icon {
+        color: #047857;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar-footer {
+        padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+        background: var(--miora-sidebar-bg);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-guest-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-login {
+        height: 40px;
+        justify-content: center;
+        border-radius: 999px;
+        background: var(--miora-drawer-cta-bg);
+        color: var(--miora-drawer-cta-ink);
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-login .app-workspace-sidebar-profile-avatar {
+        display: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .miora-sidebar-theme-toggle {
+        display: inline-flex;
+        width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--user-border);
+        border-radius: 10px;
+        background: var(--user-surface);
+        color: var(--user-ink);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-sidebar-theme-toggle svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar-profile-row {
+        gap: 8px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar-profile-row .app-workspace-sidebar-profile {
+        min-width: 0;
+        color: var(--user-ink);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar :is(.miora-sidebar-theme-toggle, .miora-sidebar-login):focus-visible {
+        outline: 2px solid var(--control-focus-ring);
+        outline-offset: 3px;
+    }
+}
+
+@media (max-width: 1023px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-shell .app-workspace-sidebar.is-mobile-expanded {
+        width: 250px !important;
+        max-width: min(250px, calc(100vw - 48px));
+        flex-basis: 250px !important;
     }
 }

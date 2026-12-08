@@ -6,7 +6,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { Switch } from "@/components/ui/base/switch";
 import { saveMCPTemplate, type MCPParameter, type MCPServerTemplate, type MCPServerTemplateInput, type MCPTransport } from "@/services/api/agent-mcp";
 
-export function MCPTemplateEditor({ template, onClose, onSaved }: { template?: MCPServerTemplate; onClose: () => void; onSaved: () => void }) {
+export function MCPTemplateEditor({ template, onClose, onSaved, zIndex }: { template?: MCPServerTemplate; onClose: () => void; onSaved: () => void; zIndex?: number }) {
     const { message } = App.useApp();
     const fieldId = useId();
     const [draft, setDraft] = useState<MCPServerTemplateInput>(() => ({
@@ -67,6 +67,7 @@ export function MCPTemplateEditor({ template, onClose, onSaved }: { template?: M
     return (
         <AppModal
             open
+            zIndex={zIndex}
             title={template ? "编辑 MCP 市场条目" : "添加 MCP 市场条目"}
             width={720}
             okText="保存"

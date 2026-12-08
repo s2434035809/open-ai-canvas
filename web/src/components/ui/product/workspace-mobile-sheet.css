@@ -1,0 +1,108 @@
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        & .workspace-mobile-sheet-root {
+            --mobile-sheet-surface: var(--user-surface);
+            --model-picker-ink: var(--user-ink);
+            --model-picker-surface: var(--mobile-sheet-surface);
+            --creation-text: var(--user-ink);
+            --creation-muted: var(--user-ink-muted);
+            --creation-border: var(--user-border);
+            --creation-surface-muted: var(--user-surface-muted);
+            --control-selected-bg: var(--user-control-pressed);
+            --control-selected-fg: var(--user-ink);
+            color: var(--user-ink);
+        }
+
+        & .workspace-mobile-sheet-mask {
+            background: rgb(0 0 0 / 40%);
+        }
+
+        & .workspace-mobile-sheet-surface {
+            max-height: 78dvh;
+            overflow: hidden;
+            border: 1px solid var(--user-border);
+            border-bottom: 0;
+            border-radius: 20px 20px 0 0;
+            background: var(--mobile-sheet-surface);
+            color: var(--user-ink);
+            box-shadow: 0 -12px 48px rgb(0 0 0 / 12%);
+        }
+
+        & .workspace-mobile-sheet-header {
+            position: relative;
+            flex: 0 0 auto;
+            gap: 16px;
+            min-height: 72px;
+            padding: 24px 16px 8px 20px;
+            border-bottom: 1px solid var(--user-border);
+            background: transparent;
+        }
+
+        & .workspace-mobile-sheet-header::before {
+            content: "";
+            position: absolute;
+            top: 9px;
+            left: calc(50% - 18px);
+            width: 36px;
+            height: 4px;
+            border-radius: 999px;
+            background: var(--user-border-strong);
+        }
+
+        & .workspace-mobile-sheet-title {
+            flex: 1;
+            min-width: 0;
+            color: var(--user-ink);
+            font-size: 16px;
+            font-weight: 650;
+            line-height: 24px;
+        }
+
+        & .workspace-mobile-sheet-close {
+            display: grid;
+            flex: 0 0 40px;
+            width: 40px;
+            min-width: 40px;
+            height: 40px;
+            margin: 0 0 0 auto;
+            padding: 0;
+            place-items: center;
+            border-radius: 12px;
+            color: var(--user-ink-muted);
+        }
+
+        & .workspace-mobile-sheet-close:focus:not(:focus-visible) {
+            outline: none;
+            box-shadow: none;
+        }
+
+        & .workspace-mobile-sheet-close:focus-visible {
+            outline: 2px solid var(--ring);
+            outline-offset: 2px;
+            box-shadow: none;
+        }
+
+        & .workspace-mobile-sheet-body {
+            min-height: 0;
+            overflow-x: hidden;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        & .workspace-mobile-sheet-scroll {
+            max-height: calc(78dvh - 72px);
+            overflow-x: hidden;
+            overflow-y: auto;
+            padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+            overscroll-behavior: contain;
+        }
+
+        & .workspace-mobile-sheet-scroll :is(button, summary, input, select) {
+            min-height: 40px;
+        }
+
+        & .workspace-mobile-sheet-scroll :is(input, textarea, select) {
+            font-size: 16px !important;
+        }
+    }
+}

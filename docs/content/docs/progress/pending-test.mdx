@@ -6520,3 +6520,193 @@ URL 使用归属校验后的资源访问地址，本地存储也可签发厂商�
 - 三处可见暗色视频均为 8 秒、`readyState: 4`、循环开启、`paused: false`、无媒体错误；两次采样的播放时间均有变化。亮色对照保持原共享羽化。首页仍为 840×360px、x=650／y=-112；两工作台视频仍为 960×540px、x=956／y=0。
 - 证据目录：`.local/cache/ui-refinement-20261205/dark-scene-transition/`。最终暗色截图为 `home-dark-after.jpg`、`art-dark-after.jpg`、`ecommerce-dark-after.jpg`；亮色对照为各页 `*-light-after.jpg`。`verification.json` 记录主题、视口、实际蒙版、几何及播放采样，`before/` 保留本轮开工备份。
 - 两份 CSS 相对本轮备份的窄差异审查通过，`git diff --no-index --check` 无空白错误。本轮仅做 CSS 过渡与真实页面复验，未重跑历史 31 项专项、全量 build／typecheck／lint；窄桌面、手机、其他浏览器、完整逐帧与长期播放性能未覆盖，未提交收费生成或部署生产。
+
+## 模型渠道站点 Logo 同步（2026-12-06）
+
+- 已实现：参照 `akai77.xyz` 的站点 Logo 实现，同步 78api 国际站／国内站、智能体 Code、影策中转、LowSeek、WeNex／WeNew、Magpie、yuxibox。一级分组展示站点 Logo，二级模型保留原品牌图标及已有同名模型消歧；参考实现提交为 `fa61821308c7e19cd775cbcf1323ffd3ddc414c0`。
+- 已验证：隔离工作区执行模型分组、模型 Logo、Logo 目录、目录恢复交互四份专项，共 21 项通过、0 项失败、775 次断言；UI lint、真实 `tsc --noEmit` 与 Vite 发布构建通过。构建资源另核对 533 份 public 文件与 29 份贡献者头像，SHA-256 均一致。
+- 已验证：Dev13000 与新站均已在真实 Chrome 查看浅／暗主题模型菜单；新站视口为 1920×846，实际可见的文本渠道分组为 78api 国际站、78api 国内站、影策中转站、Magpie、Muse。两枚 78api 图片均已加载、原始尺寸 64×64，二级 DeepSeek／Zhipu 品牌图标保留；其余新增站点的依据为源码比对与专项测试，未声称逐项完成真实菜单验收。
+- 已验证：从「选择文本模型」按钮按 Enter 打开菜单，再按 Escape 关闭，焦点仍在该按钮；鼠标点击打开路径的焦点为 BODY，本轮未将其记作焦点恢复通过。收尾已关闭菜单，恢复暗色主题与视频生成模式；可见夜景视频已就绪、正在播放且无媒体错误，隐藏日景暂停，控制台最终未见 error／warn。
+- 已发布并核验：新站首页及 14 个入口资源共 15 项均返回 HTTP 200，SHA-256 与本轮 dist 一致；服务器磁盘、运行容器与回环 HTTP 的同 15 项也全部匹配。发布前后均为 13 个容器，仅新站 Web 的容器 ID、镜像和启动时间改变，其余 12 个容器的全部已有基线字段一致；没有发布前基线的创建时间与重启次数未作比较。
+- 已验证：首页真实引用的浅／暗视频与封面共四项 HEAD 均为 200，两段 MP4 支持字节范围请求。此前 Python-urllib 探测的 403 已通过 User-Agent 对照定位为 Cloudflare 边缘 1010；正常浏览器及 curl 请求通过，未修改边缘规则。
+- 本轮证据目录：`.local/cache/station-logo-sync-20261206/`。`dev-light.jpg`／`dev-dark.jpg`、`live-light.jpg`／`live-dark.jpg` 保留本地与线上截图；`live-browser-verification.json`、`station-logo-live-verification-final.json`、`build-verification-final.json`、`tests-final.log`、`lint-final.log` 记录交互、资源、构建与自动检查结果；`before/` 与 `before-manifest.json` 保留开工备份。首页及技能页三份原有修改已按开工 SHA-256 核对未变。
+- [ ] 手机端、其他浏览器及收费生成未覆盖；本轮未切换到其他模型或提交生成任务，尚需用户确认最终视觉效果。
+- [ ] 补充「普通分组名称、多个品牌 → NewAPI」分支的独立用例。
+- [ ] 新站点用例继续补齐完整二级标签、`渠道ID::modelKey` 映射及对应选择／报价路径断言；已有相关回归通过不代表这些新增组合均已覆盖。
+- [ ] 既有边界：跨渠道同时出现相同 `modelKey` 与相同渠道标签时仍可能重名，本轮未引入或扩展处理。
+
+
+## Dev13000 技能页与 Flow 猫头鹰验收（2026-12-06）
+
+- 已实现：技能卡片改为右侧单封面的紧凑布局，保留真实封面优先与按 URL 记录的加载失败状态；初始每页 24 项，搜索、筛选与详情入口沿用现有流程。全局内置 Agent 改为猫头鹰，保留手动收起圆球、个人上传包与 Live2D。
+- 已接入：七段 Google Flow 原始视频统一构建为 `/doll/owl/` 下的九个资源文件，包含七段 480×432、24fps、8 秒、无声 H.264 视频、透明 WebP 封面与 manifest；九个 Agent 状态使用对应动作。构建源为 `scripts/build-agent-owl-assets.mjs`，原始素材与输出逐帧边界核对未发现主体触边或裁切；正式文件与 staging 的 SHA-256 一致，九项 HTTP 读取均为 200。
+- 已验证自动化：技能页专项 6 项通过、0 失败、134 次断言；五组 Agent／外观专项 32 项通过、0 失败、192 次断言；AgentLauncher 真实 DOM 覆盖 7 个用例、110 次断言，包装测试通过。覆盖内置资源、状态切换、窄屏、48px 收起入口、上传包、Live2D 及隐藏时保持挂载。
+- 已完成真实 Chrome 验收：桌面 1920×790 明／暗主题、390×844 窄视口，猫头鹰主体完整且比例正常；窄视口文档与内容宽度均为 390px，无横向溢出。技能页已检查「我创建的」、搜索、Enter 打开详情、Escape 关闭并恢复焦点；Agent 入口已检查打开／关闭面板、48×48 收起／展开与拖动。
+- 已完成九状态实际预览，视频就绪并持续推进，无媒体错误；思考动作自然循环从 7.9859 秒回到 0.0188 秒，接缝前后截图未见明显跳变，不宣称严格无缝。页面已恢复 `/skills`、暗色主题、展开猫头鹰，临时窄视口覆盖已撤销。
+- 现存限制：全量 typecheck 仍只有与改前基线相同的 `src/services/audio-stem.worker.ts(2,22): TS2307 Cannot find module 'onnxruntime-web/wasm'`。打开 Agent 面板时可见既有「Agent 对话历史格式无效」提示，本轮未更改历史数据、未发送对话，不能据此认定完整 Agent 对话链路通过。
+- 证据目录：`.local/cache/skills-owl-20261206/`；真实页面记录为 `browser-final/final-browser-proof.json`，最终桌面图为 `browser-final/skills-owl-dark-final.jpg`，明暗与窄视口截图同目录；媒体报告及明暗联系图位于 `qa/final/`。390px 检查为 Chrome 响应式视口，未覆盖 iOS／Android 真机、其他浏览器及长期播放性能。本轮未保存后台配置、未部署生产、未提交或推送，也未执行推送前全套检查。
+
+
+## 手机端同步适配与桌面回归（2026-12-06）
+
+- 已实现：首页与工作台在宽度 ≤760px 时使用 24px 页面边距，≤380px 时使用 16px；首页场景改为正常文档流中的全宽 16:9 展示，收紧多余顶部留白。视频、图片、文本、Agent 四种模式的标签、输入区与控制项适配窄屏；长输入、底部浮动输入条与安全区域同步处理。
+- 已实现：工作台手机 frame 使用可用全宽，修复电商页面双重收窄；技能页同步修正 shell、搜索与工具区宽度。保留已完成的站点 Logo、技能真实封面优先展示、单图封面与网格 fallback 去重等成果。
+- 已实现：美术／创意画板 `/art` 的工具、更多工具与 masonry 在手机端使用两列。参考／技能菜单按手机视口限制宽高并可滚动，子菜单改为正常文档流单列，工具栏与底栏允许换行；桌面 hover 限定为支持 hover 的宽屏设备，触屏通过点击明确切换技能与连接器子菜单，并补齐展开状态与关联标识。
+- 已实现：模型选择弹窗在手机端按页面边距定位并限制宽度；360px 视口实际左侧 16px、宽 328px，避免 portal 沿用桌面定位后越出屏幕。
+- 已验证：Dev13000 真实 Chrome 首页浅色模式覆盖 360／375／390／430×844 四种视口与四种生成模式，共 16 组合，页面 `scrollWidth` 均等于视口宽。另检查 360px 下短输入、六行输入、模型菜单与浮动输入条；这 16 组合没有被计作全主题矩阵。
+- 已验证：Dev13000 的 `/art`、`/ecommerce`、`/skills` 覆盖 360×780 与 1440×900 两种视口的亮／暗主题，共 12 组合，均无页面横向溢出；路由回归报告另含首页浅色的手机／桌面对照。真实 Chrome 还完成 390px 暗色技能长菜单滚动、底部与连接器菜单检查。
+- 已验证：首页手机亮／暗主题分别检查可见视频就绪、播放时间推进及隐藏视频暂停。两主题可见视频均 `readyState: 4`、无媒体错误；浅色采样时间约 0.474→0.513 秒，暗色约 0.764→0.818 秒。本项只证明此次实际播放采样，不替代长期播放性能测试。
+- 已验证：冻结 dist 在独立本地预览 `localhost:13080` 覆盖 390×844 暗色首页四模式及 `/art`、`/ecommerce`、`/skills`，均无页面横向溢出；电商此次进入工作空间，实际标题为「未命名商品」，未将其记为 landing 验收。
+- 已验证：首轮 10 份相关专项为 50 pass／0 fail／1090 次断言，包含手机交互、模型分组与 Logo、目录恢复、输入区布局、美术视觉及电商恢复路径；电商测试 wrapper 内部另外报告 48 pass，不与外层数量重复相加。
+- 已验证：最终增量 5 份专项为 10 pass／0 fail／198 次断言，覆盖技能用户访问、手机交互、模型目录恢复、模型选择样式源与美术视觉。技能访问 fixture 按当前真实入口做最小断言更新，保留访问权限验证；该批与首轮存在重复专项，不合并声称为 60 个独立用例。
+- 已验证：相关 ESLint、最终增量 ESLint、完整 host `tsc --noEmit --incremental false` 与差异空白检查均通过。此前 Docker typecheck 曾因内存限制退出 137，最终采用 host 完整 typecheck 通过；未将退出 137 的尝试记作验证成功。
+- 已构建：冻结源码在原生 Docker `linux/arm64`、Node 22.23.3、Vite 8.1.5、TypeScript 7.0.2 下执行 `vite build --base=/` 成功，退出 0、耗时 30.997 秒，版本 `1.9.1-aklio`。复用现有只读依赖卷，无依赖安装；构建容器网络关闭、源码与依赖只读，未进入或重启 Dev 容器。
+- 已核对：最终 dist 共 2350 文件、274607837 字节；入口 `index.html` 的 SHA-256 为 `e673a64c2f7a306e5fb0f64bfcbac18db0605b093375fbbfeae52294f20cc957`。主入口为 `/assets/index-DTyn2x1r.js`，首页 14 项本地资源引用全部存在；533／533 份 public 文件与 29／29 份贡献者头像的 SHA-256 一致，4 份依赖的 backend JSON 关键字符串均进入产物。
+- 已核对：13 份任务文件在主树、隔离树与冻结清单间内容一致；隔离树 9 份非任务 tracked 文件保持 HEAD。主树另一个任务的画布外观／偏好／管理页及文档修改均保留，未纳入本次源码构建；未跟踪的 `scripts/build-agent-owl-assets.mjs` 与 `web/public/doll/owl/` 9 份资源也未同步至隔离树或本次 dist。
+- 本轮 Dev 与本地预览证据目录：`.local/cache/mobile-miora-20261206/`。`home-responsive-matrix.json`、`route-regression-matrix.json`、`light-video-time-progression.json`、`dark-video-time-progression.json`、`dist-preview-matrix.json`、`dist-preview-routes.json` 记录实际视口、主题、几何与媒体采样；对应截图保留在同目录。`closeout-readonly-scope.json` 记录最终只读范围核对及全部 2350 份产物路径、尺寸与 SHA 校验通过。
+- 本轮隔离测试与构建报告目录：`/Users/a7/.codex/worktrees/yingce-station-logos-20261206/open-ai-canvas/.local/cache/mobile-miora-verify/20261207T033139Z/`。`mobile-build-verification-final.json`、`dist-manifest.json`、`docker-build.json`／`.log`、`tests.log`、`incremental-tests.log`、相关 lint 与 host typecheck 报告保留实际结果；原 dist 完整保存在该目录的 `dist-before-build-20261207T035327Z/`。
+- 已发布：有效批次 `20261207T040326Z` 仅更新新站 `aklio.akai77.xyz` 的 `aklio` 项目 Web；线上镜像为 `aklio-web:mobile-miora-20261207T040326Z`，容器 `aklio-web-1` 为 `running`／`healthy`、镜像平台为 `linux/amd64`。发布报告与发布前基线逐一核对，12 个非目标容器 ID 保持一致，其中包括旧生产 `yingce-web-1`；`.env` 除本次 Web 镜像行之外的字节 SHA 保持一致，旧生产 `akai77.xyz` 未执行发布。
+- 已核对：新站服务器磁盘入口、镜像内发布入口与服务器回环 HTTP 入口的 SHA-256 均为本次冻结值 `e673a64c2f7a306e5fb0f64bfcbac18db0605b093375fbbfeae52294f20cc957`。公网首页及其 14 个入口资源共 15 项均返回 HTTP 200，大小与 SHA-256 全部匹配冻结 dist；此公网检查范围为这 15 项，不代表全部 2350 文件逐项在线验收。
+- 已核对：线上浅／暗两段 MP4 的 HEAD 为 200，Range 为 206 且前 1024 字节 SHA 匹配；两张 JPEG 的 Range 被 CDN 忽略、返回完整 HTTP 200 响应，完整响应大小与冻结文件 SHA 全部匹配，因此按完整图片校验通过。原严格探测将 JPEG 未返回 206 记为失败的原始报告保留，`live-assets-interpretation.json` 明确记录解释与最终通过结果；`/inspirations/seedance.json` 返回 200 且可解析为 JSON。
+- 发布前远端备份目录为 `/opt/aklio/hotfixes/mobile-miora-20261207T040326Z/`，包含 `env.before`、Compose／入口脚本备份及 `web-data.tar`；该数据归档为 336209920 字节，SHA-256 为 `786dde3ce1c87af465ee7bd5b5434d9ca7472f08b6487710edfb14b444b284b4`。保留镜像标签为 `aklio-web:rollback-mobile-miora-20261207T040326Z`，本轮回滚入口为 `/opt/aklio/hotfixes/mobile-miora-20261207T040326Z/rollback.sh`；本轮未执行回滚。
+- 线上发布与资源证据位于 `.local/cache/mobile-miora-20261206/20261207T040326Z/` 的 `backup-1796616335268097000.json`、`stage-archive-1796616435372289000.json`、`build-1796616455851654000.json`、`deploy-1796616512572473000.json`，以及上级目录的 `release-session-20261207T040326Z.json`、`live-assets-final.json` 与 `live-assets-interpretation.json`。更早的 `release-session.json` 指向本地准备失败批次，不作为本次发布完成证据。
+- 已完成线上真实 Chrome 验收：首页暗色覆盖 360／390／430×844 三种视口与视频、图片、文本、Agent 四模式，浅色覆盖 390×844 四模式，共 16 组合，页面 `scrollWidth` 均等于视口宽。`/art`、`/ecommerce`、`/skills` 分别覆盖 390×844 与 1440×900 的浅／暗主题，共 12 组合，另检查首页 1440×900 浅／暗对照；上述 14 条路由记录均无横向溢出。公网电商此次为真实 landing，标题为「让灵感变成流量赋能电商增长」，创作面板存在；原有示例输入保持未清除、未提交。
+- 已完成线上交互验收：390px 模型弹窗左侧 24px、宽 342px，返回、渠道切换与长列表滚动正常；首页六行输入、清空恢复、侧栏展开／关闭均完成。创意画板技能菜单通过手机视口中的点击展开、长列表滚动与关闭检查，连接器菜单通过点击展开与关闭检查（本次列表无需长滚动）；子菜单为正常文档流，技能父菜单宽 318px、`overflow-y: auto`，子菜单宽 304px，未横向越界。这些桌面 Chrome 操作不作为真机触控证明。
+- 已完成线上媒体采样：390×844 时可见首页视频为 390×219.375px，保持 16:9；浅色播放时间采样为 1.6733→7.9403 秒，暗色为 4.1714→0.4754 秒，两主题的播放时间均有变化；未将暗色回绕采样写成时间单调增长。两主题可见视频均 `readyState: 4`、`paused: false`、无媒体错误，隐藏主题视频暂停；本项不代表长期性能或逐帧无缝验证。
+- 线上浏览器证据：同目录 `online-interaction-regression.json` 保留首页 16 组合、菜单几何与交互范围；`online-route-regression.json` 保留 14 条路由记录；`online-light-video-progression.json`／`online-dark-video-progression.json` 保留两主题采样。截图包含 `online-home-dark-390-final.jpg`、`online-home-light-390.jpg`、`online-home-{light,dark}-1440.jpg`、`online-model-picker-light-390.jpg`、`online-home-multiline-light-390.jpg` 及 `online-{art,ecommerce,skills}-{light,dark}-{390,1440}.jpg`；已实际查看受影响手机与桌面页面。收尾恢复线上首页暗色、主输入框为空，撤销临时视口覆盖，保留新站页面。
+- [ ] iPhone／Android 真机、Safari／其他浏览器引擎、真实软键盘与触控体验未覆盖；本轮浏览器验证为桌面 Chrome 调整手机视口，不能等同真机验收。
+- [ ] 本轮未提交收费生成，未验证生成、报价、扣费、上传与完整业务链路；其他未列出的路由、长期媒体播放与用户最终视觉确认仍待后续验收。已有站点 Logo 小节列出的新增站点二级标签／选择报价组合与同名边界继续保留，不由本轮手机验证代替。
+
+## 新站 Flow 猫头鹰全局 Agent 发布与验收（2026-12-07）
+
+- 已发布：将 Google Flow 素材制作的猫头鹰全局 Agent 动画合入实际站点 `https://aklio.akai77.xyz`。本轮使用独立工作区 `/Users/a7/.codex/worktrees/yingce-skills-owl-20261207/open-ai-canvas`，以已上线的手机适配、站点 Logo 与技能紧凑布局冻结包为基线，仅叠加 6 份猫头鹰相关源码及 9 份媒体资源；技能紧凑布局原已上线，本轮保留而未重复应用布局补丁。
+- 已实现：默认形象使用 `/doll/owl`，按 idle／queued／running／等待确认或输入／completed／failed／cancelled 状态切换对应素材，保留 48px 收起入口、自定义上传包与 Live2D 能力。七段视频为 480×432、24fps、8 秒、无声 H.264，透明 poster 为 320×288；本轮未重新生成或重编码素材、未提交收费生成。
+- 已验证：独立工作区相关专项为 33 pass／0 fail／193 次断言；真实 launcher DOM 专项内部 7 pass、外层 wrapper 通过，不与前述数量合并。完整 host typecheck 与正式生产 build 均退出 0；本地正式 dist 在真实 Chrome 的 1920×790 明暗主题、390×844 暗色视口完成播放、面板、收起展开和技能搜索详情检查，未观察到页面横向溢出。本小节的成功记录不改写上方历史轮次未部署或检查受阻的事实。
+- 已发布：有效批次 `owl-20261207T092305Z` 仅更新 Compose 项目 `aklio` 的 `web` 服务，镜像为 `aklio-web:mobile-miora-owl-20261207T092305Z`；`aklio-web-1` 为 `running`／`healthy`、镜像平台为 `linux/amd64`。12 个非目标容器完整 ID 保持一致，`.env` 除 Web 镜像行之外的字节哈希保持一致，Compose、入口、inspiration 文件及镜像契约哈希未变，发布锁已释放。
+- 已核对：冻结 dist、镜像、服务器磁盘与回环 HTTP 入口 SHA-256 均为 `c2b5d909d704e6665a27d7d73d28e6b74c095571df21c1f49ac4833720717c49`。公网 9 份猫头鹰资源与 14 份入口引用资源全部 HTTP 200，大小与 SHA-256 精确匹配；公网根 HTML 为 200，原始 SHA 不同，逐段比较唯一差异为 Cloudflare 插入的 367 字符 analytics beacon，未将其记为原始 HTML SHA 一致。
+- 已完成线上真实 Chrome 验收：从首页侧栏进入 `/skills`，1920×790 暗／浅主题均保留紧凑卡片，猫头鹰主体与脚部完整、比例正常。可见 idle 视频 `readyState: 4`、`paused: false`、无媒体错误，多次播放时间采样变化，包含正常循环回绕；Agent 工作台打开／关闭、48×48px 收起入口与展开恢复动画均正常，未提交 Agent 消息或任务。
+- 已完成线上窄屏与技能交互验收：390×844 浅色下无页面横向溢出，猫头鹰 canvas 为 320×288、显示约 133×120px，实际边界为 x=237 至 370、y=540 至 660，完整位于视口内且视频继续播放。搜索 `photo-revival`、打开真实技能详情和读取 `SKILL.md`、关闭详情、清空搜索均通过。最终恢复 1920×790 浅色、展开猫头鹰并关闭面板，控制台 error／warn 为空；本轮浏览器截图仅在 CUA 内目视检查，未落盘保存。
+- 已知限制：直接输入 `/skills` 仍出现旧路由问题，浏览器为 `ERR_EMPTY_RESPONSE`，HTTP 探测跟随重定向后为 502；源站该路径为 301，首页为 200。旧 nginx 的真实 `/skills` 静态目录与 SPA 路由冲突，本轮发布器只替换 dist，未修改 nginx，也未合入其他聊天的候选路由补丁。从首页侧栏进入技能页的路径已实际验证通过；原始 `public-assets-verification.json` 中 `passed: false` 保持原样，最终报告分别记录资源通过与该路由限制。
+- 本轮证据目录：`.local/cache/skills-owl-release-20261207/`。`local-build-verification.json`、`local-browser-verification.json`、`online-browser-verification.json` 与 `release-verification-final.json` 记录构建、实际浏览器验收及汇总；`release/postdeploy-readonly.json` 和 `release/owl-20261207T092305Z/` 内 backup／build／deploy 报告记录发布、健康与保留边界。原始公网失败报告及 `public-entry-response.html`、`origin-routes-readonly.txt` 一并保留，独立只读复核确认发布证据一致。
+- 发布前备份位于 `/opt/aklio/hotfixes/mobile-miora-owl-20261207T092305Z/`，数据归档为 355635200 字节、SHA-256 为 `a77dc17fe991509822946cd0d820b73b39c82a4af3d0a3f7492d424df4c7ddf7`；保留镜像 `aklio-web:rollback-mobile-miora-owl-20261207T092305Z`，回滚入口为同目录 `rollback.sh`。本轮未执行回滚。
+- [ ] 直接 `/skills` 路由仍待独立修复；iPhone／Android 真机、Safari／其他浏览器引擎、长期播放性能未覆盖。非 idle 状态映射由 DOM 专项覆盖，未通过真实付费任务逐态验收；生成、扣费及完整业务链路未覆盖，不据此宣称整站全部通过。
+
+## Miora 参考完整对比、手机适配复验与公网路由修复（2026-12-07）
+
+- 本轮按用户提供的 `https://miora.design/` 对照首页、创意画板、电商、技能、连接器与首页内灵感大厅的布局、断点、输入、菜单、滚动及媒体表现。参考站与修复前线上保留九尺寸历史基线，最终本地检查及公网复验分别记录；不将参考站的内容、模型或业务能力当作本站已实现功能。详细逐页差异、尺寸表、截图与证据边界见 `.local/cache/mobile-miora-full-compare-20261207/final-comparison-report.md`。
+- 已修复：手机浮动输入条、灵感搜索、技能搜索与连接器搜索的目标文本输入字号统一为 16px；移除灵感搜索固定 398px 宽度造成的窄屏右裁。连接器手机导航改为单行不压缩布局，调整间距及左侧留白；技能选择器与分页仍分别为 13px、12px，不宣称全部控件均为 16px。
+- 已修复：美术页顶部栏恢复正常相对布局并收紧 main 顶部留白，消除横屏滚动时的叠字；同时回归桌面布局。普通工作台首页在宽度 ≤760px 时使用 48px Agent 收起入口与独立位置记录，保留拖动、上传包、Live2D 和已有位置存储行为；猫头鹰媒体资源与另一聊天的已完成成果合并后重新构建。
+- 设计保留：首页黑色猫头鹰、小船与视频／图片／文本／Agent 四模式继续使用；宽度 ≤760px 的首页 Hero 为完整 16:9、`object-fit: contain`，761px 起沿用桌面规则，844×390 横屏不记作手机 Hero contain。主体没有新增拉伸或裁切，顶部没有新增渐隐。
+- 最终公网首页暗色实际覆盖 320×568、360×780、390×844、430×932、760×900、761×900、844×390、1024×768、1440×900 九种 Chrome 视口；浅色覆盖 390×844 与 1440×900。另在 390×844 检查四模式、六行输入的 DOM 内容、侧栏与媒体时间变化；六行内容存在不等于截图六行同时可见。九尺寸首页部分采样早于最后一次连接器 nginx 修补，两批使用同一份 dist／index，报告保留采样与发布时间边界。
+- 最终公网 `/art`、电商 landing 与 `/connectors` 的浅／暗主题均检查 390×844 与 1440×900；美术另检查 320px 模型菜单及 844×390 技能菜单展开、滚动与底部可达。电商浅色最终采用已关闭账户浮层的 `online-final-ecommerce-light-clean-*` 证据，保留原示例文案且未提交生成。技能公网证据包括暗色 320px 顶部与 390px 列表、浅色 390px／1440px 及手机列表滚动，不将该覆盖写成所有页面均通过九尺寸全主题矩阵。
+- 已复验真实搜索与恢复：连接器 `github` 命中 1 个正式连接器，清空后恢复 11 个正式连接器及推荐；技能检索命中 1 项「世界观构建」，清空后恢复 858 个探索技能、每页 24 项；灵感大厅「动漫冒险者角色设定图」命中 1 条，清空后恢复 1606 条。技能与灵感无结果时有空态；连接器无结果只显示空列表，缺少空态提示，作为未修不足保留。最终浅色灵感手机列表与技能手机／桌面截图均已补齐并目视检查；底部浮动输入条会遮挡部分当前可视卡片，但列表仍可继续滚动。
+- 代码验证分批记录：主批 12 份专项为 48 pass／0 fail／4759 次断言，完整 TypeScript、相关 ESLint 与双树差异检查通过。猫头鹰融合批为 21 pass／1 fail／119 次断言，失败是 `web/test/agent-live2d-lifecycle.test.ts:10` 的既有源码正则要求 `return <>` 后立即出现 AgentLauncher，与 HEAD 已有 portal 条件不兼容；该测试及相关 panel 均保留既有 HEAD 内容，未修改无关测试来消除失败。真实 launcher DOM wrapper 为 1 pass／0 fail／3 次断言，内部覆盖 8 个场景，不另算 8 pass；媒体解码、Canvas2D 与 Live2D 引擎隔离范围另记。批次不重复相加，`validationAllPassed: false` 保留。
+- 最终前端 build 退出 0、耗时 57.713 秒，完成于 `2026-12-07T09:44:34Z`，构建期间冻结源码未变。dist 为 2359 文件、277374140 字节，入口 SHA-256 为 `f43b2e20a8f2e08e887f58099e8db71d79b149ad62af35cef669ab31b6319673`，归档 SHA-256 为 `b1dba1de52d3f4a53d148e1160c5bbe85127d18216bccd4019d14c9ab1d2e1d1`；归档体积不与内容总字节混用。
+- 发布与修复历史：首发 `mobile-owl-20261207T094942Z` 的 `/connectors` 返回 301 并指向内部 3000 端口，原始失败证据保留于 `owl-mobile-release/`。随后从 nginx 源头新增 `/connectors` 与 `/connectors/` 的精确 SPA 规则，仅新增 8 行，复用同一 dist／归档而未重复编译前端，完成补发 `connectors-route-20261207T100710Z`。上一节所记直接 `/skills` 失败也已由本轮精确路由规则及公网直接导航复验解决，旧失败记录不删除。
+- 最终发布仅更新新站 `aklio` 项目 Web；镜像为 `aklio-web:mobile-miora-connectors-route-20261207T100710Z`，容器状态 `running`／`healthy`。源站与公网各 15／15 个路由直接返回 HTTP 200、无 Location，未跟随重定向；各 40／40 份静态资源原始响应 SHA 匹配，含全部 11 份连接器图片。最终 dist、远端宿主文件与镜像内 2359／2359 份目标文件 SHA 一致，镜像内完整文件集合与 manifest 一致；本地、候选及运行中 nginx 语法通过，运行配置与源文件逐字相同。
+- 独立只读审计重新解析保存的原始记录、归档、HTTP 响应及哈希，52／52 项证据检查通过；发布边界 12／12 项检查通过，12 个非目标容器身份与已有配置哈希保持一致。该审计证明已保存证据内部一致，不冒充由审计代理重新执行远端或浏览器；也不扩展为数据库内容、全部挂载内容或完整业务流程已验收。198 字节 locale warning 原始 stderr 保留，未记为 stderr 为空。
+- 发布证据：`.local/cache/mobile-miora-full-compare-20261207/connectors-route-release/RELEASE-VERIFICATION.md`、`post-deploy-http-summary.json` 及 `independent-evidence-audit/connectors-route-release-audit.{json,md}`；源码检查位于 `final-source-checks/`，融合与构建检查位于 `owl-integration-build/`，最终公网截图与测量为 `online-final-*`。初次失败、过渡截图和旧发布证据均保留，最终结论使用报告指定的 settled／clean 证据；浏览器已撤销临时视口覆盖并保留浅色技能页。发布前备份及回滚入口有记录，本轮未执行或测试回滚。
+- [ ] 已知遗留：连接器缺少无结果提示；打开 Agent 仍可见既有「Agent 对话历史格式无效」，完整 Agent 对话未通过；融合批 1 项既有静态正则测试失败仍在。以上不由 HTTP、资源、截图或 DOM 专项通过代替。
+- [ ] 本轮为桌面 Chrome 调整响应式视口，未覆盖 iPhone／Android 真机、Safari／其他引擎、真实触控、软键盘、低带宽与长期播放性能；未提交收费生成、上传、OAuth、购买、安装、收藏或加入操作，生成／报价／扣费及其他未列出的业务链路未验。仍需用户最终视觉确认，不宣称整站全部通过；未提交或推送代码，未修改后端、账号、密钥与数据库。
+
+## 手机画布首页精简与生产复验（2026-12-07）
+
+- 已按 Miora 的手机信息层级精简 `/canvas` 首页：宽度 ≤760px 时改用短标题「从一张画布开始」，隐藏长副标题、四张重复快捷卡和项目快捷 pills，将创建区收为单层输入框，导入、历史、排序与项目筛选收成图标入口；筛选后仍显示当前项目标签。桌面保留原布局，文本框 placeholder 与可访问性说明有小幅调整。
+- 本轮页面源码仅涉及 `web/src/pages/canvas/index.tsx` 与新增的 `canvas-home.css`。独立审阅确认 28 个事件 handler 与 render 前业务逻辑保持，未改猫头鹰素材、比例、位置或 mask，也未改共享媒体样式。主树与隔离树两份页面源码 SHA 一致，其他任务的已有修改保留。
+- 已完成本地真实路由的 320／390／430／760／761／1440 宽度检查，并覆盖明暗主题及搜索、筛选、排序、历史入口；生产 Chrome 响应式视口另完成 390×844 与 430×932 的明暗主题截图检查，两宽度均无页面横向溢出。输入字号为 16px，排序与筛选按钮均为 40×40px。
+- 已完成生产交互：搜索「一只猫」返回 1 项，清空恢复 18 项；按名称排序后恢复最近更新；项目筛选显示当前标签与真实空状态，重置恢复全部；历史抽屉打开／关闭正常。本轮未创建、删除、上传画布或提交收费生成，历史记录内容与完整画布编辑链路不在此次验收范围。
+- 生产明暗场景均可见猫头鹰完整主体；可见视频 `readyState: 4`、`paused: false`、无媒体错误，两次播放时间采样均有变化。收尾恢复浅色、空搜索、最近更新、全部画布，关闭侧栏与浮层，并撤销浏览器临时视口覆盖。
+- 最终 Vite build 退出 0，耗时 18.24 秒，dist 共 2360 文件，入口 SHA-256 为 `d8e6b73b23f7f6876545a51ec13e01688575daa77c0dccfa3d78d5e57c18a40a`。相关专项为 26 pass／2 fail，两项 skills 静态断言失败均在改前 BASE 源码重现；未改无关测试。此次 typecheck 未获得完整结果，保存的日志为空，不能记作类型检查通过；现有持久化证据不足以独立确认退出原因。
+- 已发布至 `https://aklio.akai77.xyz/canvas`，发布 run 为 `canvas-mobile-simplify-20261207T120000Z`，仅替换新站 Web，容器 `running`／`healthy`。独立发布后只读复核确认 16 个稳定配置字段与 12 个非目标容器记录不变；镜像、磁盘及源站 HTTP 的入口 SHA 一致。`/canvas`、`/skills`、`/connectors` 从 Mac 与生产主机各直接返回 200、无 Location；16 个公网入口与画布 JS／CSS 资源 SHA 与本轮 dist 一致。
+- 发布备份与未执行的回滚入口为 `/opt/aklio/hotfixes/mobile-miora-canvas-mobile-simplify-20261207T120000Z/rollback.sh`。本轮证据位于 `/Users/a7/Documents/ChatGPT/影策/open-ai-canvas/.local/cache/canvas-mobile-simplify-20261207/`，包括 `online-final-{light,dark}-{390,430}.jpg`、`online-interaction-verification.json`、`release/postdeploy-review.{json,md}`、构建与测试原始日志；两份历史不同的进度文档分别备份、分别追加，未互相覆盖。
+- [ ] 本轮未覆盖 iPhone／Android 真机、Safari／其他浏览器引擎、真实触控与软键盘、全部语言、低带宽或长期播放性能；两项既有测试失败与此次未通过的 typecheck 仍明确保留。未提交／推送代码，未修改后端、账号、密钥或数据库；最终视觉仍待用户确认。
+
+## Dev13000 小影入口定位与收起形象修复（2026-12-07）
+
+- 已定位并修复：猫头鹰入口与浮动面板原先分别记录位置，点击打开没有同步入口坐标；现在打开时读取当前入口的实际命中区域，按所在象限向屏幕内展开，并保留面板尺寸与视口边界限制。动画原点同步到入口；手机紧凑面板与用户选择的画布停靠继续使用原布局，关闭后重开不会因关闭态的 `dock.active` 为 false 而丢失停靠。
+- 已定位并修复：收起分支原先直接渲染旧版 `AgentOrb`，所以点击左上角按钮后变成圆球；内置形象现在收为 48×48px 的小猫头鹰，图片使用 `object-fit: contain`，不裁切或拉伸。个人上传包与 Live2D 的原有行为保留。
+- 已修复：面板退出动画即时禁用指针事件，避免关闭后快速重开时退场面板挡住点击。真实页面快速重开成功；命中采样时旧面板已移出 DOM，因此不将该采样描述为测到了仍存在的退出面板 `pointer-events: none`。
+- 已完成真实 Chrome 页面检查：1920×790 深色浮窗从猫头鹰附近展开、关闭恢复入口；收起为小猫头鹰、拖动后就近打开、面板拖动后关闭重开重新贴入口，以及浅色紧凑入口开合。真实画布关闭前后均保持右侧停靠，实际位置为 left 1500／top 0、尺寸 420×790px。
+- 已完成 390×844 浅色响应式视口检查：面板 left 0／top 8、宽 390／高 836px，页面宽度 390px，无横向溢出。截图通过浏览器工具目视检查，未保存截图文件；精简 DOM 测量保存在 `.local/tmp/agent-launcher-fix-20261207/browser-verification.json`。验收期间其他任务触发过 Vite 整页重载，中途失效采样未计作通过；收尾撤销临时视口，恢复 1920×790、深色、大猫头鹰及关闭面板状态。
+- 自动检查分批记录：最终布局与入口位置两份专项共 34 pass／0 fail／149 次断言，相关 panel ESLint 与目标差异空白检查通过。此前四份专项为 37 pass／1 fail；唯一失败为既有 Live2D 源码正则要求 `return <>` 后立即出现 AgentLauncher，与改前已有 portal 分支不兼容，备份与当前均重现，未修改无关断言。批次存在重复，不合并累计。
+- 本次完整 typecheck 未通过：`src/services/audio-stem.worker.ts(2,22): TS2307 Cannot find module 'onnxruntime-web/wasm'`；未安装依赖、未进行全量构建。原始测试、lint 与类型检查日志保留在 `.local/tmp/agent-launcher-fix-20261207/isolated/`，改前八份目标文件保存在同任务目录的 `before/`。本次只修复本地 Dev13000，未发布生产、未提交／推送、未重启日常服务，未改后端、账号、密钥或数据库。
+- [ ] iPhone／Android 真机、Safari、真实触控及软键盘未覆盖；页面仍显示既有「Agent 对话历史格式无效」提示，本轮未清除历史、未发送消息或提交收费任务，开合与布局通过不代表完整 Agent 对话业务链路通过。
+
+## 手机创作首页 Miora 六模块重设计（2026-12-07）
+
+- 已实现：创作首页在 <1024px 时移除顶部占位，保留非创作子页保护；手机 Hero 改为 256px 全宽画面与底部渐隐，恢复两侧 slogan，侧栏与历史入口改为顶部悬浮按钮。≤767px 使用浅色 `#EFEFF1`／深色 `#0C0C0C` 画布；样式限定产品工作区并排除 `longying-ink`、`yunhe-xianguan` 两套皮肤。
+- 已实现：输入卡片上叠 Hero、压缩模式入口，附件改为工具栏回形针与有内容时才显示的缩略条；手机模型名移除冗余渠道前缀。模型、Agent 偏好及图视频参数复用移动 Bottom Sheet，包含遮罩、拖拽提示条、安全区和 78dvh 内部滚动；输入字号与目标控件触控尺寸同步处理。
+- 已实现：手机首页依次展示六个技能 pills、可滚动「最近上新」与严格 2×2 Studio 卡片；上新区使用真实近期画布与功能入口，受功能开关控制。桌面 Bento 保留。
+- 已实现：「热门创作」收为搜索／筛选入口与 pills，保留高级筛选、新建及管理能力；手机画廊采用两列可变比例瀑布流，缩略图提前 320px 加载并提供 shimmer 与带标题的错误占位。手机首页分页改为渐隐探索按钮逐批展开，桌面分页保留。
+- 已实现：新增结束 CTA、两列页脚与素材来源折叠区；快捷输入条共享首页草稿，支持悬浮、原位展开与页脚前停靠，Escape／外部点击可收起，尊重减少动态效果设置。手机导航抽屉宽 250px，Studio 四列图标与访客登录／主题操作独立布局。
+- 已验证：最终冻结源码在 `.local/tmp/mobile-miora-verify/web/` 执行 `bun run build` 退出 0，包含 `tsc --noEmit` 与 Vite；16756 模块完成打包，Vite 阶段 29.14 秒。保留已有大分包、动态导入与浏览器兼容 externalization 警告，未将警告记为构建失败；本轮没有改动主工作区依赖或锁文件。
+- 已验证：16 份专项共 93 项测试，92 pass／1 fail／702 次断言；失败为 `create-home-navigation.test.tsx:114` 的源码正则要求两个带首页意图的 Link，当前与任务开始备份均只有一个，收起品牌入口原本已是按钮，未修改无关导航或断言来消除失败。新增浮动输入／页脚测试的 15 项均通过，覆盖停靠边界、安全区、展开与共享草稿、禁用提交、Escape、外部点击、皮肤／断点切换及卸载清理；图像专项同时检查真实 load／error 状态变化。批次不重复累计。
+- 已核对：18 份本轮源码／测试文件与最终构建快照逐一 SHA-256 一致，差异空白检查通过。原有未提交修改及未跟踪资源保留；本记录在原文备份后追加，没有覆盖既有验收与发布历史。日志及哈希报告分别为 `.local/tmp/mobile-miora-verify/final-build.log`、`final-tests.log`、`final-source-integrity.json`。
+- [ ] 未在浏览器验证：用于真实本地路由的独立无头 Chrome 命令在启动前被权限系统拒绝，返回 `approval request failed`，没有产生本轮截图。390×844／375×667 的实际无溢出、明暗视觉、抽屉／Sheet 几何、视频构图、浮动条不遮页脚及桌面／画布编辑器／后台回归仍待浏览器验收；不能由构建、DOM 测试或历史截图推定本轮已达 1:1 视觉一致。
+- [ ] iPhone／Android 真机、Safari、软键盘与完整生成业务链路未覆盖。本轮仅修改本地前端与待验收记录，未部署生产、未提交／推送，未修改后端、账号、密钥或数据库。
+
+## Dev13000 加载 Logo 猫头鹰替换（2026-12-07）
+
+- 已实现：全屏与切页加载的内置 Logo 统一复用 `/logo-aklio-owl.png?v=3`，去掉旧黑色底框，以透明背景和 `object-fit: contain` 完整展示猫头鹰；切页 Logo 的内层框固定为 32×32px，避免图片本征尺寸撑开布局。自定义品牌 Logo、外观解析门控、加载时间线、防闪延时、扫光和减少动态效果设置保持原行为。
+- 已验证：4 份相关专项共 30 pass／0 fail／161 次断言，覆盖切页加载、图标中性启动、外观与应用启动流程；相关 ESLint、TSX 格式检查及目标差异空白检查通过。两份最终源码与隔离验证副本的 SHA-256 一致，本轮未执行全量 build／typecheck。
+- 已完成真实 Chrome 验收：1920×846 桌面浅／暗主题全屏加载、暗色切页加载及 390×844 浅色手机响应式视口均显示新猫头鹰；主体完整、比例正常，手机视口无页面横向溢出。收尾恢复原对话页面、深色主题与桌面视口，未发送消息或更改小影开合状态。
+- 验证证据位于 `.local/tmp/loader-owl-20261207/`：`loader-light-desktop.jpg`、`loader-light-phone.jpg`、`loader-dark-desktop-detail.jpg` 保存实际加载截图，`phone-metrics.json`、`dark-desktop-metrics.json` 保存测量；`isolated/verification-results.json` 与同目录日志保存自动检查结果。改前源码与进度文档备份保留在 `before/`，本小节追加前的进度文档另存为 `before/pending-test.pre-closeout.mdx`。
+- [ ] 手机检查为桌面 Chrome 模拟视口，未覆盖 iPhone／Android 真机、Safari、真实触控或软键盘。本轮仅在本地 13000 生效，未发布生产、未提交／推送、未重启服务或提交生成任务，未修改后端、账号、密钥或数据库。
+
+## Dev13000 加载英文 Logo 调整（2026-12-07）
+
+- 已按用户最新要求，将上一节的猫头鹰加载 Logo 改为现有英文 Aklio AI Studio 字标；全屏与切页共用同一组件，浅色使用 `/logo-aklio-light.png`，深色使用 `/logo-aklio-dark.png`。全屏内置框为 160×80px，切页内置框为 96×48px，以透明背景和 `object-fit: contain` 保持完整比例。自定义品牌、外观解析门控与既有加载动效沿用原逻辑。
+- 已验证：隔离目录中的 4 份相关专项共 30 pass／0 fail／161 次断言；局部 ESLint、最终 TSX 格式及目标差异空白检查通过。两份最终源码与隔离副本 SHA-256 一致；最后仅调整 JSX 换行，专项与 ESLint 没有重复累计。本轮未执行全量 build／typecheck。
+- 已完成真实 Chrome 验收：1920×846 桌面浅／暗主题及 390×844 浅色手机响应式视口的全屏加载均显示英文 Logo，图片已完整加载，主题素材正确，手机加载页宽度为 390px，无横向溢出。切页组件的品牌与尺寸合同已复审并由相关专项覆盖；本次跳转 `/skills` 结束较快，未捕捉到可见切页加载状态，不计作本轮切页浏览器验收。
+- 本轮截图与 DOM 测量保存在 `.local/tmp/loader-wordmark-20261207/`，包括 `loader-dark-desktop.jpg`、`loader-light-desktop.jpg`、`loader-light-phone.jpg` 及对应 metrics JSON；自动检查见 `isolated/verification-results.json` 与同目录日志。改前源码和进度文档保存在 `before/`，追加前文档另存 `before/pending-test.pre-closeout.mdx`。
+- [ ] 手机检查为桌面 Chrome 模拟视口，未覆盖真机、Safari、真实触控或软键盘。收尾已恢复原对话页面、深色主题和默认桌面视口；本轮仅在本地 13000 生效，未部署生产、未提交／推送、未重启服务或提交生成任务，未修改后端、账号、密钥或数据库。
+
+## 手机工作台 Miora V2 对齐待验收
+
+- 已实现：通过产品工作区限定的移动样式统一自由画布、短剧、创意画板、电商的顶部留白、羽化 Hero、标题、输入卡、快捷网格及工具栏；技能页使用左右分栏卡片，连接器使用单列预览卡，素材、任务和插件页统一手机边距与工具栏。新增样式限定小于 1024px／不大于 767px，并排除 `longying-ink`、`yunhe-xianguan`；画布编辑器与后台不进入产品工作区作用域。桌面与受保护皮肤尚未做本轮浏览器回归。
+- 已实现：首页空输入区收紧为两行控件网格，未测量上下文环在手机空态隐藏，思考滑块增加短标签；抽屉在电商关闭时补齐资产库入口，浮动输入条提高表面不透明度并隐藏键盘提示，热门创作使用两列错落骨架和缺失封面占位，上新滚动区增加右侧渐隐。
+- 已实现：共享手机 Sheet 样式由组件直接加载；创意画板添加／模型菜单在手机使用 Sheet，修正技能子菜单残留的桌面最大宽度约束与模型标签深色底，保持桌面菜单路径。短剧空态收为手机提示卡，电商落地页保留折叠选项并使用两列营销应用预览；关闭按钮区分程序焦点与键盘可见焦点。
+- 已验证：最终隔离快照执行 `cd web && CANVAS_PACKAGED_INSPIRATIONS=1 bun run build`，退出 0，包含 `tsc --noEmit` 与 Vite 构建，Vite 阶段 25.24 秒。存在大分包、动态导入及 Node 模块浏览器外置警告，未记作错误。
+- 已验证：21 份相关专项共 127 pass／0 fail／1050 次断言，覆盖浮动页脚、封面加载及空来源、模型与 Sheet 样式合同、首页布局、手机布局交互、技能权限、连接器、电商及创意画板资源／行为。17 份本轮源码与最终隔离快照 SHA-256 一致，`git diff --check` 通过；未用源码断言替代实际布局测量。
+- 日志、改前备份、差异和哈希报告位于 `.local/tmp/miora-mobile-v2-20261207/`；构建与测试日志为 `verify/final-build.log`、`verify/final-tests.log`，一致性报告为 `final-source-integrity.json`。本轮仅修改本地前端与待验收记录，保留已有未提交工作，未部署生产、未提交／推送，未修改后端、账号、密钥或数据库。
+- [ ] **未在浏览器验证**：浏览器访问主机不可用，独立验收服务的启动审批返回 `approval request failed`，未生成本轮真实路由截图。390×844 明暗主题、输入卡实际高度、滚动／菜单开合、横向溢出、参考图逐项对比，以及桌面／编辑器／后台／受保护皮肤回归仍未完成；当前不能认定已达到 1:1 视觉一致。
+- [ ] iPhone／Android 真机、Safari、软键盘与完整生成业务链路未覆盖。
+
+## Aklio 英文加载 Logo 线上核验（2026-12-07）
+
+- 已确认：`https://aklio.akai77.xyz` 的现有最新镜像 `aklio-web:mobile-miora-v2-20261207T165912Z` 已包含英文 Aklio AI Studio 加载 Logo。镜像内 `/opt/canvas-release` 与本地 `web/dist` 各 2363 份文件逐文件 SHA-256 完全一致，新增、缺失与内容差异均为零；本轮未再次构建、上传、切换镜像或重启服务。
+- 已核对：公网主入口 JS、应用启动 JS／CSS 与 `logo-aklio-dark.png`、`logo-aklio-light.png` 共 5 份关键资源均返回 HTTP 200，响应字节 SHA-256 与本地构建一致。镜像、服务器磁盘与回环 HTTP 的入口 SHA-256 一致；公网 HTML 可能含 CDN 注入内容，本轮未将公网 HTML 原始哈希计为全量一致依据。
+- 已完成真实线上 Chrome 验收：1920×846 浅色桌面与 390×844 深色手机视口的全屏加载均显示对应主题英文 Logo，图片完整加载并保持比例；手机 Logo 完整位于视口内。加载结束后首页正常显示「和Aklio聊聊创作想法」，全屏加载层退出。收尾恢复原深色主题与默认桌面视口，未提交消息或生成任务。
+- 已核对：`aklio-web-1` 为 `running`／`healthy`，镜像与容器 ID、12 个非目标容器 ID、环境与 Compose 配置及其他发布基线字段均保持不变；无发布锁。Host updater 服务正常运行，最近操作为已结束的 `ready` 状态，无更新或回滚错误，当前未执行更新。
+- 证据目录为 `.local/tmp/aklio-loader-release-20261207/`：`existing-release-comparison.json`、`server-image-manifest.txt`、`public-critical-assets-final.json`、`final-inspect.json` 与 `updater-status-filtered.json` 保存文件比对及运行状态；`online-loader-light.jpg`、`online-loader-mobile-dark.jpg` 及对应 JSON 保存实际加载画面与测量。追加前文档保存在 `before/pending-test.pre-online-closeout.mdx`。
+- [ ] 本轮未捕捉到可见切页加载状态，不计作线上切页动画验收；手机检查使用桌面 Chrome 调整视口，未覆盖 iPhone／Android 真机、Safari、真实触控、软键盘或完整生成业务链路。本小节仅补充英文加载 Logo 的线上核验，不代替上方其他任务的待验收项。
+
+## Dev13000 自由画布对话启动待验收
+
+- 已实现：`/canvas` 页首改为可直接发起 Agent 创作的智能输入框，提供「影视创作／影视资产」模式、各自的占位与 Tab 示例、随模式切换的起手卡片；资产模式提交时附加设定引导，对话显示保留用户原话。空白画布仍可一键进入，ZIP 导入与创作历史移至「我的画布」工具区。
+- 已实现：本地图片／视频／音频选择、拖入、粘贴图片、附件移除与懒加载资产库；`/`／`、` 技能候选接入真实已添加技能与访问权限，支持键盘选取和输入法组词保护。执行权限、已配置文本模型、提示词优化插件和现有语音转写按钮接入真实调用，未启用插件时明确提示。
+- 已实现：发送后创建草稿画布，通过按画布 ID 单次消费的内存 handoff 传递启动意图；画布加载后等待本地文件与资产插入，收集节点 ID，再打开 Agent 并自动提交。StrictMode 重入与重复 prefill 有专项覆盖；插入失败时保留可编辑提示词、权限、模型及已插入参考，不以成功自动提交掩盖失败。
+- 已实现：首轮请求直接使用本次选择的权限与模型，附件节点进入本轮请求；有画布参考时仅为该次请求补齐画布上下文，使参考可被 Agent 读取，不修改用户已保存的上下文范围。标题提炼清除技能 token、整理空白并限制长度，附件独立提交也可获得画布标题。
+- 已验证：最终隔离快照执行 `bun run typecheck` 退出 0；15 份相关专项共 79 pass／0 fail／279 次断言，覆盖 handoff、真实首页组件交互、Agent prefill／outbox、草稿持久化、技能、上传与资产选择等路径。组件 wrapper 内另有首页 7 项与面板 40 项场景，不与外层 79 项重复累计。`git diff --check` 通过；14 份核对文件与验证快照一致，62 份无关文件的已记录内容哈希未变，其中 `studio-subpages-miora.css` 仅核对、未由本任务修改。
+- 证据目录：`.local/tmp/canvas-home-launch-20261207/`。最终日志为 `typecheck-final-context.log`、`final-related-tests-context.log` 与 `panel-context-regression.log`；一致性记录为 `final-source-integrity.json`。本轮只修改本地前端、相邻测试及本待验收小节，保留已有未提交改动，未部署、提交或推送，未修改后端、账号、密钥或数据库。
+- [ ] **未在浏览器验证**：浏览器操作未获批准；参考图片也未能读取，因此未进行参考图逐项对照，不宣称达到 1:1 视觉一致。13000 真实路由的明暗主题、手机宽度与横向溢出、菜单／弹窗几何、触控和软键盘仍待验收，自动检查不代替这些页面检查。
+- [ ] 真实上游 Agent 对话／生成、实际媒体上传与资源读取、麦克风授权及硬件转写、iPhone／Android 真机和 Safari 未覆盖；当前完成的是实现与自动化集成验证，完整运行链路仍需实际应用验收。
+
+## 自由画布首页第二轮模型与资产配置待验收
+
+- 已实现：影视创作使用真实 `ModelPicker` 的 Agent 与多模态配置浮层，按渠道分组展示模型真实名称，支持自动／自定义及恢复自动；影视资产改为图片／视频／音频文件夹标签，配套当前模态模型与动态参数浮层。图片档位、比例、张数和视频画质、比例、时长读取模型能力，图片独立分辨率、quality 映射档位与直接 quality 档位均保留。配置浮层通过 Portal 展示，并修复触发按钮与 Popover 重复切换导致打开即关闭的问题。
+- 已实现：Tab 键帽移到占位文字左侧，执行权限显示对应手势／自动执行／对话图标；输入框与激活文件夹标签共享暗亮磨砂背景及边框，接缝处不叠加两层半透明背景。模式激活态使用现有品牌胶囊 token，手机断点收紧模型／参数控件并限制浮层宽高。
+- 已实现：影视创作启动意图携带独立 Agent 模型与图片／视频 `mediaSettings`；受管模型保留逻辑模型或渠道模型选择，参数模式为自动。影视资产按图片／视频／音频分别保留模态和具体模型；图片／视频以手动参数模式传递尺寸或比例、分辨率、质量、数量或时长。没有受管模型映射的本地模型仍保留选择与手动参数，并通过启动提示词传递，不阻塞进入画布。
+- 已实现：资产启动提示词按当前模态明确可复用资产的制作目标，写入已选模型与手动参数；音频使用声音内容、音色、节奏与使用场景引导，视频使用镜头、动作与时间连续性引导。Agent 对话展示继续保留用户原话，手动恢复失败上传后也保留本次选择，后续普通消息不沿用首页的媒体参数。
+- 已实现：后端允许已绑定画布的 canvas 请求携带图片／视频媒体设置，真实任务应用固定受管模型和手动规格。图片数量贯穿生成合同、任务配置、审批与冻结重试，审批编辑优先于首页参数；creation 套图与独立调用组仍保持每个交付项一张。已同步 OpenAPI 和 HTTP API 文档，无数据库结构调整。
+- 已验证：最终独立快照执行 `bun run typecheck` 退出 0；首页组件、handoff、Agent 面板同步、Agent 请求与模型分组五文件同批测试为 42 pass／0 fail／148 次断言。首页真实组件内部另有 15 pass／0 fail／286 次断言，面板 wrapper 内另有 41 pass／0 fail，不与外层 42 项重复累计。覆盖真实两级模型选择、自动／自定义及外部关闭、三模态标签、手动参数与两类 4K 质量映射、本地模型降级、Tab／技能／输入法、附件／优化／语音／单次提交，以及 handoff 单次消费、StrictMode、上传失败恢复与下一轮隔离。
+- 验证证据：`.local/tmp/canvas-home-round2/launch-validation/` 中的 `typecheck-unified.log`、`all-targeted-unified.log`、`composer-harness-unified.log` 与 `unified-validation-integrity.json`。完整 2742 份前端源码、测试、配置及共享 JSON 与最终验证快照的文件列表和 SHA-256 一致；预存 dirty 文件在本轮范围外的哈希变化为 0。未部署、提交或推送，未重启已有开发服务。
+- [ ] 当前环境没有可用 Go／gofmt，新增后端真实调用链与审批／重试测试仅完成静态审阅，Go 编译、测试和 gofmt 尚未运行。真实上游 Agent 对用户选择模型与参数的遵从、图片／视频／音频的实际生成与资源落盘仍需应用验收；音频当前没有 `AgentMediaChoice` API 字段，通过启动提示词传递所选音频模型与制作目标。最新参考截图未能读取，浏览器工具也不可用，真实路由明暗主题、玻璃接缝、手机尺寸和触控几何尚未完成视觉验收，自动测试不代替这些检查。
+
+## 全局小影置顶层级待验收（2026-12-08）
+
+- 已实现：全局小影悬浮球与展开面板通过 Portal 挂载到 `document.body`；指定 `launcherHost` 时保留内嵌入口，面板仍挂到 body。`/art` 保留全局入口，仅 `/plugins/design` 使用独立小影时隐藏全局入口；电商页和设置页桌面端恢复入口，移动端紧凑视口继续隐藏。
+- 已实现：新增全局 Agent 层级 token：launcher `1600`、toggle `1601`、panel `1610`、内部 overlay `1660`、内部 modal `1700`、全局 message/notification `1850`、max `2000`。面板内 AntD 弹出层继承 `zIndexPopupBase: 1660`（Dropdown 实际层级为 1710）；面板触发的素材选择、技能库与技能推荐弹窗均传入 `zIndex: 1700`。
+- 已补测试：新增 `agent-global-elevation` 专项覆盖 token 顺序、Portal、页面入口策略、主题继承、真实 Dropdown、停靠布局和快捷键；扩展 launcher 生命周期与模型选择测试，并核对记忆、MCP、引用及预览等相关浮层的层级传递。
+- 自动验证：隔离副本 `bun run typecheck` 与 `bun run lint` 通过；54 个 Agent／Cloud Agent 及相关浮层测试文件共 381 pass／0 fail／1935 次断言。详细日志保存在 `.local/tmp/global-agent-elevation-20261208/agent-cloud-tests-final.log`。
+- [ ] 尚未做真实浏览器的视觉与交互验收；菜单、弹窗和 Toast 在不同页面及主题下的实机叠层表现仍待浏览器确认。自动化结果不代替该项验收。

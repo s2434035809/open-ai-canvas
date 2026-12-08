@@ -7,7 +7,7 @@ import { aceternityMotion } from "@/lib/aceternity-motion";
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Dropdown, message, Popover } from "antd";
+import { Button, Dropdown, message } from "antd";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -29,6 +29,7 @@ import {
     MessageSquareText,
     Minimize2,
     Orbit,
+    Paperclip,
     Plus,
     SlidersHorizontal,
     Sparkles,
@@ -46,6 +47,7 @@ import { VoiceRecordingButton } from "@/components/conversation/voice-recording-
 import { HoverBorderGradient } from "@/components/ui/aceternity/hover-border-gradient";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
 import { ModelPicker } from "@/components/model-picker";
+import { useWorkspaceMobileSheet, WorkspaceResponsivePopover } from "@/components/ui/product/workspace-mobile-sheet";
 import { AgentContextRing, AgentPermissionControl } from "@/components/canvas/canvas-cloud-agent-panel-parts";
 import type { AgentContextUsageView } from "@/lib/canvas/agent-context-usage";
 import type { AgentOutputPreference, AgentPermissionMode } from "@/services/api/agent";
@@ -288,6 +290,7 @@ function clampCreationPromptHeight(height: number) {
 
 export function CreationComposer(props: ComposerProps) {
     const { t } = useTranslation();
+    const mobileSheetContainer = useWorkspaceMobileSheet(props.variant === "empty", props.composerFocusRef);
     const [referenceDragOver, setReferenceDragOver] = useState(false);
     const [previewUrl, setPreviewUrl] = useState("");
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
@@ -477,7 +480,10 @@ export function CreationComposer(props: ComposerProps) {
             ),
         [props.attachments],
     );
-    const visibleAttachments = useMemo(() => (referenceFilter === "all" ? props.attachments : props.attachments.filter((attachment) => creationAttachmentKind(attachment) === referenceFilter)), [props.attachments, referenceFilter]);
+    const visibleAttachments = useMemo(
+        () => (mobileSheetContainer || referenceFilter === "all" ? props.attachments : props.attachments.filter((attachment) => creationAttachmentKind(attachment) === referenceFilter)),
+        [mobileSheetContainer, props.attachments, referenceFilter],
+    );
     const imageSettingsSupported = props.imageProfile.size.parameter !== "none" || props.imageProfile.quality.supported || imageBatchLimit > 1;
     const updateTrackScrollState = useCallback(() => {
         const track = attachmentTrackRef.current;
@@ -649,7 +655,7 @@ export function CreationComposer(props: ComposerProps) {
                         />
                     </div>
                     {props.attachments.length || referencesSupported ? (
-                        <div className={`creation-reference-panel${trackState.isExpanded ? " is-expanded" : ""}`} aria-busy={interactionBusy}>
+                        <div className={`creation-reference-panel${trackState.isExpanded ? " is-expanded" : ""}${props.attachments.length ? " has-attachments" : ""}`} aria-busy={interactionBusy}>
                             {trackState.isExpanded ? (
                                 <div className="creation-reference-panel-header">
                                     <div className="creation-reference-filter-tabs" role="group" aria-label="筛选参考内容">
@@ -772,9 +778,16 @@ export function CreationComposer(props: ComposerProps) {
             </div>
             <footer className="creation-chat-dock">
                 <div className="creation-chat-controls">
+                    {referencesSupported ? (
+                        <Tooltip title={addReferenceLabel}>
+                            <button type="button" className="creation-chat-control creation-mobile-attach" onClick={props.onOpenLibrary} disabled={interactionBusy || !canAddMoreReferences} aria-label={addReferenceLabel}>
+                                <Paperclip aria-hidden="true" />
+                            </button>
+                        </Tooltip>
+                    ) : null}
                     {!workspaceTeamId ? <ModePicker mode={props.mode} variant={props.variant} onModeChange={props.onModeChange} /> : null}
                     {canOptimizePrompt ? (
-                        <div className="creation-chat-control" style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+                        <div className="creation-chat-control creation-prompt-optimizer-control" style={{ padding: 0, gap: 0, overflow: "hidden" }}>
                             <Tooltip title={`直接优化提示词（当前模型：${modelOptionName(effectiveOptimizerModel) || "默认文本模型"}）`}>
                                 <button
                                     type="button"
@@ -795,22 +808,20 @@ export function CreationComposer(props: ComposerProps) {
                                     aria-busy={optimizingPrompt}
                                     disabled={props.smartCreationActive || interactionBusy || optimizingPrompt}
                                 >
-                                    {optimizingPrompt ? (
-                                        <LoaderCircle size={14} style={{ width: 14, height: 14, flexShrink: 0 }} className="animate-spin" />
-                                    ) : (
-                                        <WandSparkles size={14} style={{ width: 14, height: 14, flexShrink: 0 }} />
-                                    )}
+                                    {optimizingPrompt ? <LoaderCircle size={14} style={{ width: 14, height: 14, flexShrink: 0 }} className="animate-spin" /> : <WandSparkles size={14} style={{ width: 14, height: 14, flexShrink: 0 }} />}
                                     <span>{optimizingPrompt ? "优化中" : "优化"}</span>
                                 </button>
                             </Tooltip>
                             <span style={{ width: 1, height: 14, background: "var(--user-border-strong)", opacity: 0.7 }} aria-hidden="true" />
-                            <Popover
+                            <WorkspaceResponsivePopover
+                                mobileSheet={props.variant === "empty"}
+                                sheetTitle="提示词优化设置"
                                 open={optimizerPopoverOpen}
                                 onOpenChange={setOptimizerPopoverOpen}
                                 trigger="click"
                                 placement="topLeft"
                                 content={
-                                    <div style={{ width: 268, display: "flex", flexDirection: "column", gap: 10, padding: "2px 0" }}>
+                                    <div className="creation-optimizer-settings" style={{ width: 268, display: "flex", flexDirection: "column", gap: 10, padding: "2px 0" }}>
                                         <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                                             <span style={{ fontSize: 12, fontWeight: 600, color: "var(--user-ink)" }}>优化提示词模型</span>
                                             <ModelPicker
@@ -822,6 +833,7 @@ export function CreationComposer(props: ComposerProps) {
                                                 showSelectedPrice={false}
                                                 showOptionPrices={false}
                                                 variant="creation"
+                                                mobileSheet={props.variant === "empty"}
                                             />
                                         </div>
                                         <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -875,7 +887,7 @@ export function CreationComposer(props: ComposerProps) {
                                 >
                                     <ChevronDown style={{ width: 13, height: 13 }} />
                                 </button>
-                            </Popover>
+                            </WorkspaceResponsivePopover>
                         </div>
                     ) : null}
                     <ModelPicker
@@ -889,6 +901,7 @@ export function CreationComposer(props: ComposerProps) {
                         showSelectedPrice={false}
                         showOptionPrices
                         variant="creation"
+                        mobileSheet={props.variant === "empty"}
                     />
                     {props.mode === "agent" ? (
                         <>
@@ -903,11 +916,13 @@ export function CreationComposer(props: ComposerProps) {
                             Agent 参数已接管
                         </span>
                     ) : null}
-                    {props.mode === "video" ? <DurationMenu profile={props.videoProfile} seconds={props.seconds} resolution={props.videoQuality} protocol={priceChannel.interfaceType} onChange={props.setSeconds} /> : null}
+                    {props.mode === "video" ? (
+                        <DurationMenu profile={props.videoProfile} seconds={props.seconds} resolution={props.videoQuality} protocol={priceChannel.interfaceType} onChange={props.setSeconds} mobileSheet={props.variant === "empty"} />
+                    ) : null}
                     {props.mode === "text" ? (
                         <>
                             <Tooltip title={interactionBusy ? "生成中，此开关将在下次发送时生效" : props.textStreaming ? "流式输出已开启" : "流式输出已关闭"}>
-                                <button type="button" className="creation-chat-control" aria-pressed={props.textStreaming} disabled={interactionBusy} onClick={() => props.setTextStreaming(!props.textStreaming)}>
+                                <button type="button" className="creation-chat-control creation-stream-control" aria-pressed={props.textStreaming} disabled={interactionBusy} onClick={() => props.setTextStreaming(!props.textStreaming)}>
                                     <Waves />
                                     <span>流式</span>
                                     {props.textStreaming ? <span className="size-1.5 rounded-full bg-blue-400 shrink-0 shadow-sm" /> : null}
@@ -925,7 +940,11 @@ export function CreationComposer(props: ComposerProps) {
                             <span>{routeQuote?.estimated ? `预估:${formattedCredits}` : formattedCredits}</span>
                         </span>
                     ) : null}
-                    {props.mode === "agent" ? <AgentContextRing view={props.agentContextView} surface="creation" iconOnly /> : null}
+                    {props.mode === "agent" ? (
+                        <span className={props.variant === "empty" && (props.agentContextView.phase === "idle" || props.agentContextView.phase === "unknown") ? "creation-context-unmeasured" : undefined}>
+                            <AgentContextRing view={props.agentContextView} surface="creation" iconOnly />
+                        </span>
+                    ) : null}
                     <VoiceRecordingButton className="creation-voice-trigger" disabled={interactionBusy} onTranscribed={(text) => props.setPrompt(props.prompt.trim() ? `${props.prompt} ${text}` : text)} />
                     {canStop ? (
                         <Button type="text" className="creation-submit is-icon-only" disabled={stopping || props.busy} onClick={props.onStop} aria-label={stopping ? "正在停止" : "停止生成"} title={stopping ? "正在停止" : "停止生成"}>
@@ -1174,7 +1193,9 @@ function AgentExecutionSettings(props: ComposerProps) {
     const syncStatus = useCreationPreferencesStore((state) => state.syncStatus);
     const boundedNumber = (value: string, fallback: number, max: number) => Math.max(0, Math.min(max, Number.isFinite(Number(value)) ? Number(value) : fallback));
     return (
-        <Popover
+        <WorkspaceResponsivePopover
+            mobileSheet={props.variant === "empty"}
+            sheetTitle="Agent 创作偏好"
             open={open}
             onOpenChange={setOpen}
             trigger="click"
@@ -1217,6 +1238,7 @@ function AgentExecutionSettings(props: ComposerProps) {
                             showSelectedPrice={false}
                             showOptionPrices
                             variant="creation"
+                            mobileSheet={props.variant === "empty"}
                         />
                     </section>
                     <section>
@@ -1232,6 +1254,7 @@ function AgentExecutionSettings(props: ComposerProps) {
                             showSelectedPrice={false}
                             showOptionPrices
                             variant="creation"
+                            mobileSheet={props.variant === "empty"}
                         />
                     </section>
                     <section>
@@ -1335,11 +1358,11 @@ function AgentExecutionSettings(props: ComposerProps) {
                 </div>
             }
         >
-            <button type="button" className="creation-chat-control" aria-label="Agent 创作偏好" aria-expanded={open}>
+            <button type="button" className="creation-chat-control creation-preferences-control" aria-label="Agent 创作偏好" aria-expanded={open}>
                 <SlidersHorizontal />
                 <span>偏好</span>
             </button>
-        </Popover>
+        </WorkspaceResponsivePopover>
     );
 }
 
@@ -1481,7 +1504,9 @@ function GenerationSettingsMenu(props: ComposerProps) {
             </div>
         );
     return (
-        <Popover
+        <WorkspaceResponsivePopover
+            mobileSheet={props.variant === "empty"}
+            sheetTitle={props.mode === "video" ? "视频参数" : "图片参数"}
             open={open}
             onOpenChange={setOpen}
             trigger="click"
@@ -1490,12 +1515,12 @@ function GenerationSettingsMenu(props: ComposerProps) {
             classNames={{ root: "creation-control-popover", container: "creation-control-popover-surface", content: "creation-control-popover-content" }}
             content={panel}
         >
-            <button type="button" className="creation-chat-control" aria-label={`生成设置：${summary}`}>
+            <button type="button" className="creation-chat-control creation-generation-control" aria-label={`生成设置：${summary}`}>
                 <SlidersHorizontal />
                 <span>{summary}</span>
                 <ChevronDown className={open ? "is-open" : ""} />
             </button>
-        </Popover>
+        </WorkspaceResponsivePopover>
     );
 }
 
@@ -1516,12 +1541,13 @@ function ThinkingControl({ levels, value, resolvedLevel, onChange, disabled }: {
     if (!levels.length) return null;
     return (
         <div className="creation-thinking-inline">
+            <span className="creation-thinking-mobile-label">思考强度</span>
             <ThinkingLevelSlider levels={levels} value={value} resolvedLevel={resolvedLevel} onChange={onChange} disabled={disabled} />
         </div>
     );
 }
 
-function DurationMenu({ profile, seconds, resolution, onChange, protocol }: { profile: VideoCapabilityConfig; seconds: string; resolution: string; onChange: (value: string) => void; protocol?: string }) {
+function DurationMenu({ profile, seconds, resolution, onChange, protocol, mobileSheet = false }: { profile: VideoCapabilityConfig; seconds: string; resolution: string; onChange: (value: string) => void; protocol?: string; mobileSheet?: boolean }) {
     const [open, setOpen] = useState(false);
     const duration = videoDurationConfigForResolution(profile, resolution);
     const value = Number(normalizeVideoValue(profile, { seconds, resolution }, protocol).seconds);
@@ -1567,7 +1593,9 @@ function DurationMenu({ profile, seconds, resolution, onChange, protocol }: { pr
             </div>
         );
     return (
-        <Popover
+        <WorkspaceResponsivePopover
+            mobileSheet={mobileSheet}
+            sheetTitle="视频时长"
             open={open}
             onOpenChange={setOpen}
             trigger="click"
@@ -1589,7 +1617,7 @@ function DurationMenu({ profile, seconds, resolution, onChange, protocol }: { pr
                 <span>{value}s</span>
                 <ChevronDown className={open ? "is-open" : ""} />
             </button>
-        </Popover>
+        </WorkspaceResponsivePopover>
     );
 }
 

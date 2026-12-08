@@ -1246,6 +1246,10 @@
     }
 }
 @media (max-width: 760px) {
+    .ecs-composer .ecs-prompt textarea.ant-input {
+        font-size: 16px;
+    }
+
     .ecs-shell.is-landing,
     .ecs-shell.is-workbench {
         grid-template-columns: minmax(0, 1fr);
@@ -1326,6 +1330,199 @@
 /* Studio Aurora material for commerce composition controls. */
 :root:not([data-skin="longying-ink"]) .app-workspace-shell.is-spatial .ecs-shell {
     background: transparent;
+}
+
+/* The landing backdrop is the first child, so reset the generic first-child
+   layout before arranging the mobile composer and its two control rows. */
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace .ecs-shell.is-workbench {
+        padding-top: 58px !important;
+        padding-inline: 16px !important;
+
+        & .ecs-head-actions {
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            min-width: 0;
+            max-width: 100%;
+            scrollbar-width: none;
+            gap: 8px;
+            padding-right: 8px;
+            box-sizing: border-box;
+        }
+
+        & .ecs-head-actions > * {
+            flex-shrink: 0;
+        }
+
+        & :is(.ecs-settings-row, .ecs-spec-grid, .ecs-setting-grid) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        & :is(.ecs-settings-row, .ecs-spec-grid, .ecs-setting-grid) > *,
+        & :is(.ecs-settings-row, .ecs-spec-grid, .ecs-setting-grid) :is(.ant-select, .canvas-model-picker-trigger, .ecs-select-row) {
+            min-width: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        & .ecs-footer {
+            gap: 6px;
+            padding: 10px 12px;
+        }
+
+        & .ecs-submit {
+            padding-inline: 12px !important;
+            font-size: 13px !important;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        & .ecommerce-plan-button {
+            padding-inline: 10px !important;
+            font-size: 12.5px !important;
+            flex-shrink: 0;
+        }
+
+        & .ecs-estimate {
+            min-width: 0;
+            flex: 1 1 auto;
+            overflow: hidden;
+        }
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace .ecs-page.is-landing-page {
+        & > .miora-studio-page-backdrop {
+            position: absolute !important;
+            inset: 0 0 auto !important;
+            z-index: 0;
+            display: block;
+            flex: none;
+            width: 100%;
+            height: 220px !important;
+            min-height: 0 !important;
+            padding: 0 !important;
+            pointer-events: none;
+        }
+
+        & > .miora-studio-page-backdrop .miora-studio-hero-media {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center right;
+        }
+
+        & .ecs-shell.is-landing {
+            row-gap: 10px;
+        }
+
+        & .ecs-shell.is-landing .ecs-page-head {
+            min-height: 0 !important;
+            padding-top: 0 !important;
+            margin-bottom: 14px !important;
+        }
+
+        & .ecs-composer {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 10px !important;
+            padding: 14px !important;
+            border-radius: 20px !important;
+            overflow: hidden !important;
+        }
+
+        & .ecs-composer-scroll {
+            display: flex !important;
+            flex-direction: column !important;
+            flex-wrap: nowrap !important;
+            align-items: stretch !important;
+            gap: 10px !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            padding: 0;
+            overflow: visible;
+        }
+
+        & .ecs-prompt {
+            order: 0 !important;
+            width: 100% !important;
+            flex: none !important;
+            padding: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+        }
+
+        & .ecs-prompt textarea.ant-input {
+            min-height: 68px !important;
+            padding: 0 !important;
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+        }
+
+        & .ecs-landing-option-bar {
+            order: 1 !important;
+            display: flex !important;
+            flex-wrap: nowrap !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            overflow-x: auto !important;
+            gap: 6px !important;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+        }
+
+        & .ecs-landing-option-bar > button {
+            flex: 0 0 auto !important;
+            min-height: 32px !important;
+            height: 32px !important;
+            padding: 0 11px !important;
+            font-size: 12px !important;
+            white-space: nowrap;
+        }
+
+        & .ecs-footer {
+            order: 2 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            width: 100% !important;
+            margin: 0;
+            padding: 6px 0 0 !important;
+            border-top: 1px solid var(--user-border) !important;
+        }
+
+        & .ecs-head-actions {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            overflow-x: auto;
+            gap: 8px;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            scrollbar-width: none;
+        }
+
+        & .ecs-head-actions > button {
+            flex: 0 0 auto;
+            height: 34px;
+            padding: 0 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        & .ecs-landing-application-preview {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            object-fit: cover;
+            background: var(--user-surface-muted);
+        }
+    }
 }
 :root:not([data-skin="longying-ink"]) .app-workspace-shell.is-spatial :is(.ecs-composer, .commerce-output-batch, .commerce-flow, .commerce-delivery, .commerce-output-empty) {
     border: 1px solid color-mix(in srgb, var(--user-border) 72%, transparent);

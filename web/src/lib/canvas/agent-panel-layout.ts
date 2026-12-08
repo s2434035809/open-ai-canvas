@@ -1,4 +1,5 @@
 export type AgentPanelLayout = { left: number; top: number; width: number; height: number };
+export type AgentPanelAnchor = Pick<DOMRectReadOnly, "left" | "top" | "width" | "height">;
 export type AgentPanelViewport = { width: number; height: number };
 export type AgentPanelGesture = "move" | "north" | "west" | "northwest";
 
@@ -40,6 +41,15 @@ export function defaultAgentPanelLayout(viewport: AgentPanelViewport): AgentPane
     const width = 420;
     const height = viewport.height - DEFAULT_TOP - MARGIN;
     return clampAgentPanelLayout({ width, height, left: viewport.width - width - MARGIN, top: DEFAULT_TOP }, viewport);
+}
+
+export function anchorAgentPanelLayout(layout: AgentPanelLayout, anchor: AgentPanelAnchor, viewport: AgentPanelViewport): AgentPanelLayout {
+    const size = clampAgentPanelLayout(layout, viewport);
+    return clampAgentPanelLayout({
+        ...size,
+        left: anchor.left + anchor.width / 2 < viewport.width / 2 ? anchor.left : anchor.left + anchor.width - size.width,
+        top: anchor.top + anchor.height / 2 < viewport.height / 2 ? anchor.top : anchor.top + anchor.height - size.height,
+    }, viewport);
 }
 
 export function changeAgentPanelLayout(start: AgentPanelLayout, gesture: AgentPanelGesture, dx: number, dy: number, viewport: AgentPanelViewport): AgentPanelLayout {

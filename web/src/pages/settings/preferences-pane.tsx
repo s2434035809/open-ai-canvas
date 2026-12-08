@@ -90,7 +90,7 @@ export function PreferencesPane() {
                                     onChange={(avatar: PersonalAppearancePreferences["avatar"]) => updateAppearance({ avatar })}
                                     options={[
                                         { value: "site", label: t("personalAppearance.site") },
-                                        { value: "classic", label: t("personalAppearance.whale") },
+                                        { value: "classic", label: t("personalAppearance.owl") },
                                         { value: "orb", label: t("personalAppearance.orb") },
                                         ...(preferences.customAvatar ? [{ value: "custom", label: t("personalAvatar.custom") }] : []),
                                     ]}

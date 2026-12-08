@@ -5,7 +5,7 @@
 // 停止、失败、拒绝、Agent 提问、刷新页面后整条队列暂停，必须由用户点「继续发送」恢复：
 // 每条排队消息都是一轮新的计费，不能在用户没看着的时候自动续发。
 
-import type { AgentPermissionMode, AgentReasoningMode, AgentRun } from "@/services/api/agent";
+import type { AgentPermissionMode, AgentReasoningMode, AgentRun, AgentRunMediaSettings } from "@/services/api/agent";
 import { canvasResourceMentionToken, type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
 import { agentPageContextKey, isAgentPageContext, type AgentPageContext } from "@/lib/agent-page-context";
 
@@ -28,6 +28,9 @@ export type AgentRunSettings = {
     maxCredits: string;
     maxGenerationTasks: string;
     maxVideoSeconds: string;
+    mediaSettings?: AgentRunMediaSettings;
+    assetMediaKind?: "image" | "video" | "audio";
+    assetModel?: string;
 };
 
 export type AgentOutboxItemStatus = "queued" | "editing" | "interjecting" | "dispatching" | "failed";
@@ -323,8 +326,24 @@ function isRunSettings(value: unknown): value is AgentRunSettings {
         stringArray(settings.contextScope) &&
         typeof settings.maxCredits === "string" &&
         typeof settings.maxGenerationTasks === "string" &&
-        typeof settings.maxVideoSeconds === "string"
+        typeof settings.maxVideoSeconds === "string" &&
+        (settings.assetMediaKind === undefined || ["image", "video", "audio"].includes(settings.assetMediaKind)) &&
+        (settings.assetModel === undefined || typeof settings.assetModel === "string") &&
+        (settings.mediaSettings === undefined || isAgentRunMediaSettings(settings.mediaSettings))
     );
+}
+
+function isAgentRunMediaSettings(value: unknown): value is AgentRunMediaSettings {
+    if (!value || typeof value !== "object") return false;
+    const settings = value as Partial<AgentRunMediaSettings>;
+    return ["image", "video"].every((kind) => {
+        const choice = settings[kind as "image" | "video"];
+        if (choice === undefined) return true;
+        if (!choice || typeof choice !== "object" || !choice.selection || typeof choice.selection !== "object") return false;
+        const selection = choice.selection;
+        const validSelection = typeof selection.logicalModelId === "string" || (typeof selection.channelId === "string" && typeof selection.channelModelKey === "string");
+        return validSelection && ["auto", "manual"].includes(choice.parameterMode) && (choice.selectionMode === undefined || ["preferred", "fixed"].includes(choice.selectionMode));
+    });
 }
 
 function isOutboxItem(value: unknown): value is AgentOutboxItem {

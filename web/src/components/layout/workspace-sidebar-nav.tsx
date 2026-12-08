@@ -1,5 +1,27 @@
 import { Popover } from "antd";
-import { Brain, Brush, ChevronRight, ChevronsUpDown, CircleUserRound, History as HistoryIcon, Image as ImageIcon, Infinity as InfinityIcon, Package, Palette, PanelLeftClose, PanelLeftOpen, Plug, Puzzle, Search, ShoppingBag, Users, UsersRound, Video, Wallet, X } from "lucide-react";
+import {
+    Brain,
+    Brush,
+    ChevronRight,
+    ChevronsUpDown,
+    CircleUserRound,
+    History as HistoryIcon,
+    Image as ImageIcon,
+    Infinity as InfinityIcon,
+    Package,
+    Palette,
+    PanelLeftClose,
+    PanelLeftOpen,
+    Plug,
+    Puzzle,
+    Search,
+    ShoppingBag,
+    Users,
+    UsersRound,
+    Video,
+    Wallet,
+    X,
+} from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
@@ -10,9 +32,12 @@ import { AuthLoginLink } from "@/components/auth/auth-login-link";
 import { BrandLogoFrame } from "@/components/brand/brand-logo";
 import { UserAvatar } from "@/components/layout/user-avatar";
 import { UserGroupAvatarRing } from "@/components/layout/user-group-badge";
+import { AnimatedThemeToggler } from "@/components/ui/animated-theme-toggler";
 import { Kbd } from "@/components/ui/base/kbd";
 import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-tools";
 import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useEffectiveSkin } from "@/stores/use-appearance-preferences-store";
 import { aceternityMotion } from "@/lib/aceternity-motion";
 import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isArtBoardPath, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
@@ -21,6 +46,7 @@ import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store"
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { usePluginStore } from "@/stores/use-plugin-store";
+import { useThemeStore } from "@/stores/use-theme-store";
 import { WorkspaceAccountCard } from "./workspace-account-card";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
 import { WorkspaceSidebarStorageMeter } from "./workspace-sidebar-storage-meter";
@@ -110,15 +136,21 @@ function WorkspaceSidebarProfile({ collapsed, user }: { collapsed: boolean; user
     const profileName = user?.displayName || user?.username || t("shell.guest");
     const profileMeta = user?.email || (user ? `@${user.username}` : "");
     const teamId = teamIdFromPath(useLocation().pathname);
+    const theme = useThemeStore((state) => state.theme);
+    const setTheme = useThemeStore((state) => state.setTheme);
+    const themeToggle = <AnimatedThemeToggler className="miora-sidebar-theme-toggle hidden" theme={theme} onThemeChange={setTheme} aria-label={t("shell.toggleTheme")} aria-pressed={theme === "dark"} title={t("shell.toggleTheme")} />;
 
     if (!user) {
         return (
-            <AuthLoginLink className={cn("app-workspace-sidebar-profile", collapsed && "is-collapsed")} aria-label={t("shell.login")} title={t("shell.login")}>
-                <span className="app-workspace-sidebar-profile-avatar">
-                    <CircleUserRound aria-hidden />
-                </span>
-                {!collapsed ? <span>{t("shell.login")}</span> : null}
-            </AuthLoginLink>
+            <div className="miora-sidebar-guest-row contents">
+                <AuthLoginLink className={cn("app-workspace-sidebar-profile miora-sidebar-login", collapsed && "is-collapsed")} aria-label={t("shell.login")} title={t("shell.login")}>
+                    <span className="app-workspace-sidebar-profile-avatar">
+                        <CircleUserRound aria-hidden />
+                    </span>
+                    {!collapsed ? <span>{t("shell.login")}</span> : null}
+                </AuthLoginLink>
+                {themeToggle}
+            </div>
         );
     }
 
@@ -151,6 +183,7 @@ function WorkspaceSidebarProfile({ collapsed, user }: { collapsed: boolean; user
                         {!collapsed ? <ChevronsUpDown className="app-workspace-sidebar-profile-toggle" aria-hidden /> : null}
                     </button>
                 </Popover>
+                {themeToggle}
             </div>
         </div>
     );
@@ -172,13 +205,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                         </button>
                     </>
                 ) : (
-                    <button
-                        type="button"
-                        onClick={onExpand}
-                        className="app-workspace-sidebar-brand-button group"
-                        aria-label={t("shell.expandSidebarMenu")}
-                        title="展开侧边栏"
-                    >
+                    <button type="button" onClick={onExpand} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.expandSidebarMenu")} title="展开侧边栏">
                         {appearance.logoConfigured ? (
                             <BrandLogoFrame
                                 className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
@@ -366,6 +393,8 @@ function NavItem({
 }
 
 function NavGroup({ group, activeId, onNavigate, onOpenSearch, onLogout, collapsed }: { group: WorkspaceNavGroup; activeId: string; onNavigate: () => void; onOpenSearch: () => void; onLogout: () => void; collapsed: boolean }) {
+    const mobile = useMediaQuery("(max-width: 1023px)");
+    const skin = useEffectiveSkin().id;
     const hasActive = group.items.some((item) => item.id === activeId || (item.id === "settings" && activeId.startsWith("settings:")));
     const [isOpen, setIsOpen] = useState(true);
 
@@ -375,13 +404,16 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, onLogout, collaps
     }, [hasActive]);
 
     const isStudioMiniGrid = group.kind === "studio" && !collapsed;
-    const miniItems = isStudioMiniGrid ? group.items : [];
+    const miniItems = isStudioMiniGrid ? [...group.items] : [];
+    if (isStudioMiniGrid && mobile && skin !== "longying-ink" && skin !== "yunhe-xianguan" && !miniItems.some((item) => item.id === "ecommerce")) {
+        miniItems.push({ id: "assets", title: "资产库", icon: Package, to: "/assets" });
+    }
     const restItems = isStudioMiniGrid ? [] : group.items;
 
     const content = (
         <div className="flex flex-col gap-1">
             {isStudioMiniGrid ? (
-                <div className="miora-sidebar-studio-grid">
+                <div className="miora-sidebar-studio-grid" style={mobile && skin !== "longying-ink" && skin !== "yunhe-xianguan" ? { gridTemplateColumns: `repeat(${miniItems.length}, minmax(0, 1fr))` } : undefined}>
                     {miniItems.map((item, idx) => {
                         const Icon = item.icon;
                         const isActive = activeId === item.id;

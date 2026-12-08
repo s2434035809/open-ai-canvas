@@ -7804,7 +7804,7 @@ components:
       type: object
       additionalProperties: false
       required: [selection, parameterMode]
-      description: auto 不接受手动参数；manual 按所选模型能力校验。count 仅用于图片，durationSeconds 仅用于视频。
+      description: auto 不接受手动参数；manual 按所选模型能力校验。count 与 imageResolution 仅用于图片，durationSeconds 仅用于视频。
       properties:
         selection:
           type: object
@@ -7817,6 +7817,7 @@ components:
         parameterMode: { type: string, enum: [auto, manual] }
         selectionMode: { type: string, enum: [preferred, fixed], default: preferred, description: "优先使用或固定前台型号；兼容切换保留素材与规格，不能扩大已授权费用。" }
         size: { type: string }
+        imageResolution: { type: string, description: 仅图片模型使用；与 quality 独立，按模型能力校验 }
         quality: { type: string }
         durationSeconds: { type: integer, minimum: 0, maximum: 600 }
         count: { type: integer, minimum: 0, maximum: 10 }
@@ -8035,7 +8036,7 @@ components:
         mediaSettings:
           type: object
           additionalProperties: false
-          description: 仅 creation 场景可用
+          description: creation 或已绑定画布的 canvas 场景可用；不会扩大执行权限和预算。canvas 生成应用所选受管模型与手动参数，审批后以已批准的规格为准。
           properties:
             image:
               $ref: "#/components/schemas/CloudAgentCreationMediaChoice"

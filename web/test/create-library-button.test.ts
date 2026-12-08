@@ -20,7 +20,7 @@ function readCreateWorkspaceSource() {
 }
 
 describe("creation library button", () => {
-    test("keeps library selection in the reference area instead of the bottom dock", () => {
+    test("preserves the desktop reference entry and reuses its action for the mobile paperclip", () => {
         const source = readCreateWorkspaceSource();
         const dockStart = source.indexOf('<footer className="creation-chat-dock">');
         const dockEnd = source.indexOf("</footer>", dockStart);
@@ -29,13 +29,18 @@ describe("creation library button", () => {
         expect(dockEnd).toBeGreaterThan(dockStart);
         const dockSource = compactSource(source.slice(dockStart, dockEnd));
         const modePickerIndex = dockSource.indexOf("<ModePicker mode={props.mode}");
+        const referenceButton = source.match(/<button\b[^>]*className="creation-reference-add-button"[^>]*>[\s\S]*?<\/button>/)?.[0] || "";
+        const mobileButton = dockSource.match(/<button\b[^>]*className="creation-chat-control creation-mobile-attach"[^>]*>[\s\S]*?<\/button>/)?.[0] || "";
 
         expect(modePickerIndex).toBeGreaterThanOrEqual(0);
         expect(source).not.toContain("creation-composer-mode-row");
-        expect(dockSource).not.toContain('aria-label="打开素材库选择参考内容"');
-        expect(dockSource).not.toContain('aria-label="从本机上传附件"');
-        expect(source).toContain("onClick={props.onOpenLibrary}");
-        expect(source).toContain("creation-reference-add-button");
+        for (const button of [referenceButton, mobileButton]) {
+            expect(button).toContain("onClick={props.onOpenLibrary}");
+            expect(button).toContain("disabled={interactionBusy || !canAddMoreReferences}");
+            expect(button).toContain("aria-label={addReferenceLabel}");
+        }
+        expect(referenceButton).toContain("<Plus");
+        expect(mobileButton).toContain("<Paperclip");
         expect(compactSource(source)).toContain('showSelectedPrice={false} showOptionPrices variant="creation"');
         expect(source).toContain("creation-submit-cost");
     });

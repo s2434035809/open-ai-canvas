@@ -1,7 +1,7 @@
 // @ 引用候选菜单：分组列表或画廊网格、侧边大图预览、方向键导航与定位。
 
 import { type CanvasResourceReference } from "@/lib/canvas/canvas-resource-references";
-import { Fragment, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type CSSProperties, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { type AssetCategory } from "@/stores/use-asset-store";
 import { ASSET_CATEGORY_LABELS } from "@/lib/asset-category";
 import { moveMentionMenuIndex, type MentionMenuDirection } from "@/lib/canvas/canvas-mention-menu-navigation";
@@ -63,9 +63,11 @@ export function MentionMenu({
     onClose,
     onSelect,
     labels,
+    zIndex,
 }: {
     /** 非画布场景（如图片区域）复用菜单时替换分组名和搜索提示。 */
     labels?: { connected?: string; search?: string };
+    zIndex?: CSSProperties["zIndex"];
     anchor: HTMLElement;
     connectedReferences: CanvasResourceReference[];
     assetReferences: CanvasResourceReference[];
@@ -279,7 +281,7 @@ export function MentionMenu({
             data-canvas-resource-mention-menu="true"
             className={`canvas-resource-mention-menu pointer-events-auto fixed z-[var(--z-tooltip)] ${gallery ? "is-gallery" : ""}`}
             data-placement={position.showAbove ? "top" : "bottom"}
-            style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight, transform: position.showAbove ? "translateY(-100%)" : undefined }}
+            style={{ zIndex, left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight, transform: position.showAbove ? "translateY(-100%)" : undefined }}
             onPointerDown={stopCanvasInteraction}
             onMouseDown={stopCanvasInteraction}
             onClick={(event) => event.stopPropagation()}

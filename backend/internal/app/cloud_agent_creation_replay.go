@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"yingce/backend/internal/canvas/contract"
 	"yingce/backend/internal/model"
 	"yingce/backend/internal/repository"
 )
@@ -161,10 +162,11 @@ func (s *Service) prepareCloudAgentReplayBatch(run *model.CloudAgentExecution, s
 			cloudAgentReplayLogicalIntent(input)
 		}
 		media := &cloudAgentMediaPlan{Args: cloudAgentMediaArgs{Mode: mode, Prompt: original.Prompt, Title: firstNonEmpty(stringValue(metadata["title"]), "重试生成"), Size: stringValue(config["size"])}, CallID: call.ID, TaskID: cloudAgentCommerceRetryTaskID(run.UserID, id)}
-		if mode == "image" {
-			media.Args.Quality = stringValue(config["quality"])
-			media.Args.ImageResolution = stringValue(config["imageResolution"])
+		options, err := contract.OptionsFromTaskConfig(mode, config)
+		if err != nil {
+			return nil, err
 		}
+		applyCloudAgentMediaDraftOptions(&media.Args, options)
 		request := CreateTaskRequest{Type: original.Type, Operation: original.Operation, Prompt: original.Prompt, Model: original.Model, LogicalModelID: original.LogicalModelID, Input: input}
 		var choice *CloudAgentCreationMediaChoice
 		if state.Request.MediaSettings != nil {

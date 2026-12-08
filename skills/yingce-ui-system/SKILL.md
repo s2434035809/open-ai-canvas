@@ -23,6 +23,8 @@ description: 影策 UI 系统规范与可执行规则。写任何前端样式、
 | 动效 | 150–250ms | `--motion-dur-fast` 150、`--motion-dur-base` 200、`--motion-dur-slow` 250；进入 `--motion-ease-out`，退出 `--motion-ease-in` |
 | 层级 | `--z-page` < `--z-sticky` < `--z-dropdown` < `--z-drawer` < `--z-dialog` < `--z-toast` < antd Modal < `--z-dialog-popover` < `--z-tooltip` | 页面级浮层必须用 token |
 
+全局小影独立于页面层：页面与常规弹窗（最高 1500） < `--z-agent-launcher` 1600 < `--z-agent-launcher-toggle` 1601 < `--z-agent-panel` 1610 < `--z-agent-overlay` 1660 < `--z-agent-modal` 1700 < `--z-global-toast` 1850 < `--z-max` 2000。小影入口与展开面板挂在 body，内嵌入口仍挂在指定宿主。面板子浮层继承局部 AntD 层级；手工 Portal 与非 AntD 浮层显式使用对应 token。小影弹窗及其子浮层必须低于全局消息层；既有页面使用的 `--z-toast` 保持 500。
+
 嵌套圆角：内圆角 = 外圆角 − 内边距（16px 卡片 + 8px 内边距 → 内部媒体 8px）。
 
 ### 字号怎么分配

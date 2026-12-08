@@ -17,6 +17,7 @@ type CanvasAgentSkillLibraryModalProps = {
     platformCategory: string;
     onPlatformCategoryChange: (value: string) => void;
     open: boolean;
+    zIndex?: number;
     theme: CanvasTheme;
     installedSkills: Skill[];
     marketSkills: Skill[];
@@ -41,6 +42,7 @@ export function CanvasAgentSkillLibraryModal({
     platformCategory,
     onPlatformCategoryChange,
     open,
+    zIndex,
     theme,
     installedSkills,
     marketSkills,
@@ -162,6 +164,7 @@ export function CanvasAgentSkillLibraryModal({
         <AppModal
             rootClassName="canvas-agent-skill-library-modal"
             open={open}
+            zIndex={zIndex}
             title={null}
             footer={null}
             centered

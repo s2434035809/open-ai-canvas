@@ -611,6 +611,8 @@ export function AgentChatComposer({
                                 value={prompt}
                                 references={composerReferences}
                                 includeAssetLibrary={includeAssetLibrary}
+                                popupZIndex="var(--z-agent-overlay)"
+                                previewZIndex={1700}
                                 sendOnEnter={canSubmit ? "both" : false}
                                 disabled={disabled}
                                 onChange={handlePromptChange}
@@ -746,5 +748,5 @@ export function AgentChatComposer({
 }
 
 export function AgentImagePreview({ attachment, onClose }: { attachment: CloudAgentChatAttachment; onClose: () => void }) {
-    return <CanvasImagePreview src={attachment.url} alt={attachment.name} onClose={onClose} />;
+    return <CanvasImagePreview src={attachment.url} alt={attachment.name} zIndex={1700} onClose={onClose} />;
 }

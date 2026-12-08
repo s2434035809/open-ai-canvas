@@ -119,43 +119,20 @@ export default function DramaListPage() {
         <div className="miora-studio-page creation-scrollbar drama-library" {...dragProps}>
             {/* Full-bleed Page-Level Top-Right Video Backdrop (flush top & right on any viewport) */}
             <div className="miora-studio-page-backdrop" aria-hidden="true">
-                <video
-                    className="miora-studio-hero-media is-light"
-                    src="/studio/aklio-hero-drama.mp4"
-                    poster="/studio/aklio-hero-drama.jpg"
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    preload="auto"
-                    disablePictureInPicture
-                />
-                <video
-                    className="miora-studio-hero-media is-dark"
-                    src="/studio/aklio-hero-drama-dark.mp4"
-                    poster="/studio/aklio-hero-drama-dark.jpg"
-                    autoPlay
-                    loop
-                    muted
-                    playsInline
-                    preload="auto"
-                    disablePictureInPicture
-                />
+                <video className="miora-studio-hero-media is-light" src="/studio/aklio-hero-drama.mp4" poster="/studio/aklio-hero-drama.jpg" autoPlay loop muted playsInline preload="auto" disablePictureInPicture />
+                <video className="miora-studio-hero-media is-dark" src="/studio/aklio-hero-drama-dark.mp4" poster="/studio/aklio-hero-drama-dark.jpg" autoPlay loop muted playsInline preload="auto" disablePictureInPicture />
             </div>
 
             <div className="miora-studio-shell drama-root">
                 {/* Miora Film Studio Hero */}
                 <header className="miora-studio-hero">
-
                     <div className="miora-studio-hero-copy">
                         <h1 className="miora-studio-title">
                             想拍点啥？
                             <br />
                             <span className="is-accent">短剧制作一站搞定</span>
                         </h1>
-                        <p className="miora-studio-subtitle">
-                            从小说到角色、分镜与成片，一切皆可入镜。支持拖入 TXT / Markdown 自动改编合成成片。
-                        </p>
+                        <p className="miora-studio-subtitle">从小说到角色、分镜与成片，一切皆可入镜。支持拖入 TXT / Markdown 自动改编合成成片。</p>
                     </div>
 
                     {/* Centered Frosted Quick-Entry Composer */}
@@ -171,7 +148,7 @@ export default function DramaListPage() {
                                     openPasteFlow();
                                 }
                             }}
-                            placeholder="粘贴小说正文或写下你的短剧故事灵感，也可以直接把 TXT / Markdown 文件拖进页面..."
+                            placeholder="描述你的短剧故事灵感，或上传小说开始改编…"
                         />
                         <div className="miora-studio-composer-bar">
                             <div className="miora-studio-composer-left">
@@ -201,7 +178,7 @@ export default function DramaListPage() {
                             </span>
                             <span className="miora-studio-quick-copy">
                                 <strong>小说一键转短剧</strong>
-                                <span>上传 TXT / MD 自动拆集</span>
+                                <span>上传小说自动拆集</span>
                             </span>
                         </button>
                         <button type="button" className="miora-studio-quick-card" onClick={() => navigate("/projects/new?paste=1")}>
@@ -241,14 +218,7 @@ export default function DramaListPage() {
                                     const count = item.value === "all" ? total : counts[item.value] || 0;
                                     if (item.value !== "all" && !count && status !== item.value) return null;
                                     return (
-                                        <button
-                                            key={item.value}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={status === item.value}
-                                            className={`miora-studio-filter-pill${status === item.value ? " is-active" : ""}`}
-                                            onClick={() => setStatus(item.value)}
-                                        >
+                                        <button key={item.value} type="button" role="radio" aria-checked={status === item.value} className={`miora-studio-filter-pill${status === item.value ? " is-active" : ""}`} onClick={() => setStatus(item.value)}>
                                             <span>{item.label}</span>
                                             <span>{count}</span>
                                         </button>
@@ -273,7 +243,16 @@ export default function DramaListPage() {
                     ) : null}
 
                     {!total ? (
-                        <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
+                        <>
+                            <div className="drama-library-empty-desktop">
+                                <UploadHero onPick={() => fileRef.current?.click()} onPaste={() => navigate("/projects/new?paste=1")} />
+                            </div>
+                            <div className="drama-library-empty-mobile">
+                                <strong>你的第一部短剧，从这里开始</strong>
+                                <span>上传小说或粘贴正文，整理角色、剧本与分镜。</span>
+                                <Button onClick={() => fileRef.current?.click()}>上传小说</Button>
+                            </div>
+                        </>
                     ) : data?.items.length ? (
                         <>
                             <div className={`drama-library-grid ${query.isPlaceholderData ? "is-stale" : ""}`}>

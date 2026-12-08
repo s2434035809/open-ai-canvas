@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type KeyboardEvent } from "react";
-import { AGENT_PANEL_LAYOUT_KEY, changeAgentPanelLayout, clampAgentPanelLayout, defaultAgentPanelLayout, restoreAgentPanelLayout, type AgentPanelGesture, type AgentPanelLayout } from "@/lib/canvas/agent-panel-layout";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type KeyboardEvent } from "react";
+import { AGENT_PANEL_LAYOUT_KEY, anchorAgentPanelLayout, changeAgentPanelLayout, clampAgentPanelLayout, defaultAgentPanelLayout, restoreAgentPanelLayout, type AgentPanelAnchor, type AgentPanelGesture, type AgentPanelLayout } from "@/lib/canvas/agent-panel-layout";
 import { AGENT_DOCK_DEFAULT_WIDTH, clampAgentDockWidth } from "@/lib/canvas/agent-panel-dock";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 
@@ -9,9 +9,10 @@ const visibleViewport = () => ({ top: window.visualViewport?.offsetTop ?? 0, hei
 /** 停靠时只能拖左边缘调宽；浮动时可移动和从左上三个方向调整大小。 */
 type PanelGesture = AgentPanelGesture | "dock";
 
-export function useAgentPanelLayout(dock: { active: boolean; width: number } = { active: false, width: AGENT_DOCK_DEFAULT_WIDTH }) {
+export function useAgentPanelLayout(dock: { active: boolean; available: boolean; width: number } = { active: false, available: false, width: AGENT_DOCK_DEFAULT_WIDTH }) {
     const [compact, setCompact] = useState(() => window.innerWidth < 640);
     const [visible, setVisible] = useState(visibleViewport);
+    const [launcherAnchor, setLauncherAnchor] = useState<AgentPanelAnchor | null>(null);
     const [layout, setLayout] = useState(() => {
         try {
             return restoreAgentPanelLayout(localStorage.getItem(AGENT_PANEL_LAYOUT_KEY), viewport());
@@ -21,7 +22,14 @@ export function useAgentPanelLayout(dock: { active: boolean; width: number } = {
         }
     });
     const setDockWidth = useGlobalAgentStore((state) => state.setDockWidth);
+    const docked = useGlobalAgentStore((state) => state.dock.docked);
     const gestureRef = useRef<{ pointerId: number; kind: PanelGesture; x: number; y: number; start: AgentPanelLayout; dockWidth: number } | null>(null);
+    const placeAtLauncher = useCallback((anchor: AgentPanelAnchor) => {
+        if (compact || (dock.available && docked)) return;
+        setLauncherAnchor(anchor);
+        setLayout((current) => anchorAgentPanelLayout(current, anchor, viewport()));
+    }, [compact, dock.available, docked]);
+    const clearLauncherAnchor = useCallback(() => setLauncherAnchor(null), []);
 
     useEffect(() => {
         const resize = () => {
@@ -101,6 +109,9 @@ export function useAgentPanelLayout(dock: { active: boolean; width: number } = {
 
     return {
         style,
+        placeAtLauncher,
+        clearLauncherAnchor,
+        launcherOrigin: !compact && !dock.active && launcherAnchor ? `${launcherAnchor.left + launcherAnchor.width / 2 - layout.left}px ${launcherAnchor.top + launcherAnchor.height / 2 - layout.top}px` : undefined,
         reset: () => (dock.active ? setDockWidth(AGENT_DOCK_DEFAULT_WIDTH) : setLayout(defaultAgentPanelLayout(viewport()))),
         onResizeKeyDown,
         pointerHandlers: {

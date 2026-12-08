@@ -9,27 +9,36 @@ import (
 )
 
 func TestCreationModelContextIncludesSelectedCapabilitiesAndPrices(t *testing.T) {
-	s, _, _ := agentMediaFixture(t)
-	state := &cloudAgentRuntime{Request: creationAgentRequest()}
-	state.Request.MediaSettings = &CloudAgentCreationMedia{Video: &CloudAgentCreationMediaChoice{Selection: CloudAgentMediaModelSelection{ChannelID: "channel", ChannelModelKey: "seedance-test"}, ParameterMode: "auto"}}
-	canonical := canonicalAgentRequest{Messages: []map[string]any{{"role": "user", "content": "make a video"}}}
-	request, err := s.buildEnhancedPiRequest(context.Background(), EnhancedPiRequestParams{UserID: "user", RunID: "model-context", ModelID: "text-test", RuntimeState: state, Canonical: &canonical})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var facts map[string]any
-	if err := json.Unmarshal([]byte(strings.SplitN(request.TurnContext, "\n", 2)[1]), &facts); err != nil {
-		t.Fatal(err)
-	}
-	models, _ := facts["mediaModels"].(map[string]any)
-	video, _ := models["video"].(map[string]any)
-	if video["modelKey"] != "seedance-test" || video["capabilityConfig"] == nil || video["defaultOptions"] == nil || len(creationMaps(video["priceTiers"])) == 0 {
-		t.Fatalf("selected model's executable parameters and prices are missing: %#v", models)
-	}
-	for _, secret := range []string{"apiKey", "baseUrl", "authorization"} {
-		if strings.Contains(strings.ToLower(mustMarshal(models)), strings.ToLower(secret)) {
-			t.Fatalf("media context contains credential field %s", secret)
-		}
+	for _, surface := range []string{"creation", "canvas"} {
+		t.Run(surface, func(t *testing.T) {
+			s, _, _ := agentMediaFixture(t)
+			req := creationAgentRequest()
+			if surface == "canvas" {
+				req = agentTestRequest()
+				req.Surface = "canvas"
+			}
+			state := &cloudAgentRuntime{Request: req}
+			state.Request.MediaSettings = &CloudAgentCreationMedia{Video: &CloudAgentCreationMediaChoice{Selection: CloudAgentMediaModelSelection{ChannelID: "channel", ChannelModelKey: "seedance-test"}, ParameterMode: "auto"}}
+			canonical := canonicalAgentRequest{Messages: []map[string]any{{"role": "user", "content": "make a video"}}}
+			request, err := s.buildEnhancedPiRequest(context.Background(), EnhancedPiRequestParams{UserID: "user", RunID: "model-context", ModelID: "text-test", RuntimeState: state, Canonical: &canonical})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var facts map[string]any
+			if err := json.Unmarshal([]byte(strings.SplitN(request.TurnContext, "\n", 2)[1]), &facts); err != nil {
+				t.Fatal(err)
+			}
+			models, _ := facts["mediaModels"].(map[string]any)
+			video, _ := models["video"].(map[string]any)
+			if video["modelKey"] != "seedance-test" || video["capabilityConfig"] == nil || video["defaultOptions"] == nil || len(creationMaps(video["priceTiers"])) == 0 {
+				t.Fatalf("selected model's executable parameters and prices are missing: %#v", models)
+			}
+			for _, secret := range []string{"apiKey", "baseUrl", "authorization"} {
+				if strings.Contains(strings.ToLower(mustMarshal(models)), strings.ToLower(secret)) {
+					t.Fatalf("media context contains credential field %s", secret)
+				}
+			}
+		})
 	}
 }
 

@@ -3,7 +3,7 @@
 // 胶囊是 contentEditable 里命令式创建的 DOM，事件在编辑器上统一委托处理。预览卡挂到 body、使用 --z-tooltip，
 // 放大编辑弹窗（AntD Modal）里同样在最上层；卡片不接收指针、不抢焦点，不影响输入和拖放替换。
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Image as ImageIcon } from "lucide-react";
@@ -114,7 +114,7 @@ export function useMentionHoverPreview(references: CanvasResourceReference[]) {
 
 type CardLayout = { left: number; top: number; placement: "top" | "bottom" };
 
-export function MentionHoverPreview({ target }: { target: MentionHoverTarget }) {
+export function MentionHoverPreview({ target, zIndex }: { target: MentionHoverTarget; zIndex?: CSSProperties["zIndex"] }) {
     const { chip, reference } = target;
     const cardRef = useRef<HTMLDivElement | null>(null);
     const { t } = useTranslation();
@@ -144,7 +144,7 @@ export function MentionHoverPreview({ target }: { target: MentionHoverTarget }) 
 
     const caption = reference.title && reference.title !== reference.label ? reference.title : "";
     return createPortal(
-        <div ref={cardRef} aria-hidden className="canvas-mention-hover-preview ra-pop-in" data-placement={layout?.placement ?? "top"} style={{ left: layout?.left ?? 0, top: layout?.top ?? 0, visibility: layout ? "visible" : "hidden" }}>
+        <div ref={cardRef} aria-hidden className="canvas-mention-hover-preview ra-pop-in" data-placement={layout?.placement ?? "top"} style={{ zIndex, left: layout?.left ?? 0, top: layout?.top ?? 0, visibility: layout ? "visible" : "hidden" }}>
             <div className="canvas-mention-hover-preview-media">
                 {imageUrl && !mediaFailed ? (
                     <img src={imageUrl} alt="" draggable={false} onLoad={place} onError={() => setFailedUrl(imageUrl)} />

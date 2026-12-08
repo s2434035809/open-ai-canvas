@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { changeAgentPanelLayout, clampAgentPanelLayout, defaultAgentPanelLayout, restoreAgentPanelLayout } from "@/lib/canvas/agent-panel-layout";
+import { anchorAgentPanelLayout, changeAgentPanelLayout, clampAgentPanelLayout, defaultAgentPanelLayout, restoreAgentPanelLayout } from "@/lib/canvas/agent-panel-layout";
 import { agentErrorPresentation, agentSubmissionErrorTitle } from "@/lib/canvas/agent-error-presentation";
 import { ApiError } from "@/services/api/request";
 
@@ -11,6 +11,15 @@ const start = { left: 816, top: 68, width: 448, height: 720 };
 describe("Agent window layout", () => {
     it("restores the saved size and position", () => {
         expect(restoreAgentPanelLayout(JSON.stringify(start), viewport)).toEqual(start);
+    });
+    it("opens at the launcher instead of a stale saved corner while retaining window size", () => {
+        const saved = { left: 12, top: 12, width: 360, height: 420 };
+        expect(anchorAgentPanelLayout(saved, { left: 1700, top: 182, width: 80, height: 100 }, { width: 1920, height: 790 })).toEqual({ left: 1420, top: 182, width: 360, height: 420 });
+    });
+    it("grows inward from launchers on either side and clamps to the visible viewport", () => {
+        expect(anchorAgentPanelLayout(start, { left: 20, top: 20, width: 48, height: 48 }, viewport)).toEqual({ ...start, left: 20, top: 20 });
+        expect(anchorAgentPanelLayout(start, { left: 1200, top: 732, width: 48, height: 48 }, viewport)).toEqual({ ...start, left: 800, top: 60 });
+        expect(anchorAgentPanelLayout(start, { left: 1260, top: 790, width: 48, height: 48 }, viewport)).toEqual({ ...start, left: 820, top: 68 });
     });
     it("fills the height below the top bar by default", () => {
         const layout = restoreAgentPanelLayout(null, { width: 1024, height: 650 });

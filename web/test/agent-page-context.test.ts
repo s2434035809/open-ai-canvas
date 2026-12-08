@@ -103,3 +103,19 @@ describe("当前短剧页面目标", () => {
         expect(agentOutboxInterjectBlocker(queued.items[0], { ...context, run: { ...context.run, pageContext: undefined } })).toContain("分镜已变化");
     });
 });
+
+test("本地队列恢复保留首页资产模态与 Agent 媒体设置快照", () => {
+    const mediaSettings = {
+        image: { selection: { logicalModelId: "image-model" }, selectionMode: "fixed" as const, parameterMode: "manual" as const, size: "2K", quality: "high", count: 2 },
+        video: { selection: { channelId: "video-channel", channelModelKey: "video-model" }, selectionMode: "fixed" as const, parameterMode: "manual" as const, size: "1920x1080", quality: "1080P", durationSeconds: 5 },
+    };
+    const withMedia = {
+        ...queued,
+        items: [{
+            ...queued.items[0],
+            settings: { ...queued.items[0].settings, assetMediaKind: "video" as const, assetModel: "video-channel::video-model", mediaSettings },
+        }],
+    };
+    expect(parseAgentOutbox(JSON.parse(JSON.stringify(withMedia)))?.items[0].settings).toMatchObject({ assetMediaKind: "video", assetModel: "video-channel::video-model", mediaSettings });
+    expect(parseAgentOutbox({ ...withMedia, items: [{ ...withMedia.items[0], settings: { ...withMedia.items[0].settings, mediaSettings: { video: { selection: {}, parameterMode: "manual" } } } }] })).toBeNull();
+});

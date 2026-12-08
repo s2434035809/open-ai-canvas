@@ -104,6 +104,7 @@ export function CanvasAgentImageApprovalSettings({
                     showOptionPrices
                     placeholder={t("canvasA.approval.modelPlaceholder")}
                     popoverClassName="agent-model-picker-popover"
+                    popoverZIndex={1660}
                 />
             </div>
             {model ? (

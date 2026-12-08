@@ -35,7 +35,10 @@ import { useSyncProgressStore } from "@/stores/use-sync-progress-store";
 import { ensureCanvasNodeAsset } from "@/services/project-asset-sync";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import { trackSiteTrafficAction } from "@/services/site-traffic";
+import { deriveCanvasTitleFromPrompt, setCanvasLaunchHandoff, type CanvasLaunchHandoff } from "@/lib/canvas/canvas-launch-handoff";
+import { CanvasHomeComposer } from "./canvas-home-composer";
 import "@/styles/studio-subpages-miora.css";
+import "./canvas-home.css";
 
 const CanvasDeleteProjectsDialog = lazy(() => import("@/components/canvas/canvas-delete-projects-dialog").then((module) => ({ default: module.CanvasDeleteProjectsDialog })));
 
@@ -47,7 +50,6 @@ export default function CanvasPage() {
     const inputRef = useRef<HTMLInputElement>(null);
     const autoOpenRef = useRef(false);
     const [keyword, setKeyword] = useState("");
-    const [newCanvasName, setNewCanvasName] = useState("");
     const [sort, setSort] = useState<"updated" | "name" | "nodes">("updated");
     const [projectFilter, setProjectFilter] = useState("all");
     const loadMoreRef = useRef<HTMLDivElement>(null);
@@ -118,12 +120,23 @@ export default function CanvasPage() {
     );
     const createAndEnterWithTitle = (customTitle?: string) => {
         trackSiteTrafficAction("new_canvas");
-        const title = customTitle?.trim() || newCanvasName.trim() || `自由画布 ${projects.length + 1}`;
+        if (openingProjectIdRef.current) return;
+        const title = customTitle?.trim() || `自由画布 ${projects.length + 1}`;
         const id = useCanvasStore.getState().createDraftProject(title);
-        setNewCanvasName("");
         enterProject(id);
     };
     const createAndEnter = () => createAndEnterWithTitle();
+    const launchConversation = (handoff: CanvasLaunchHandoff) => {
+        if (openingProjectIdRef.current) return;
+        trackSiteTrafficAction("new_canvas");
+        const title = deriveCanvasTitleFromPrompt(handoff.displayPrompt, handoff.mode, projects.length + 1);
+        const id = useCanvasStore.getState().createDraftProject(title);
+        setCanvasLaunchHandoff(id, handoff);
+        openingProjectIdRef.current = id;
+        setOpeningProjectId(id);
+        preloadProject();
+        window.requestAnimationFrame(() => navigate(workspacePath(`/canvas/${id}?agent=1`), { state: canvasDraftNavigationState(id) }));
+    };
     const filteredProjects = useMemo(() => {
         if (userId) return projects;
         const query = keyword.trim().toLowerCase();
@@ -453,7 +466,7 @@ export default function CanvasPage() {
     if (hydrated && !libraryQuery.isError && (mode === "new" || mode === "recent" || mode === "handoff")) return <main className="flex h-full items-center justify-center bg-background text-sm text-stone-500">正在打开画布...</main>;
 
     return (
-        <div className="miora-studio-page creation-scrollbar studio-collection-page">
+        <div className="miora-studio-page creation-scrollbar studio-collection-page canvas-home-page">
             {/* Full-bleed Page-Level Top-Right Video Backdrop (flush top & right on any viewport) */}
             <div className="miora-studio-page-backdrop" aria-hidden="true">
                 <video
@@ -486,89 +499,19 @@ export default function CanvasPage() {
 
                     <div className="miora-studio-hero-copy">
                         <h1 className="miora-studio-title">
-                            从一张无限画布
-                            <br />
-                            <span className="is-accent">串联全链路视觉创作</span>
+                            <span className="canvas-home-desktop-copy">
+                                从一张无限画布
+                                <br />
+                                <span className="is-accent">串联全链路视觉创作</span>
+                            </span>
+                            <span className="canvas-home-mobile-copy">从一张画布开始</span>
                         </h1>
                         <p className="miora-studio-subtitle">
                             把镜头、参考图、生图节点与视频片段留在同一张画布里，自由编排你的创作工作流。
                         </p>
                     </div>
 
-                    {/* Centered Frosted Quick-Entry Card */}
-                    <div className="miora-studio-composer">
-                        <textarea
-                            className="miora-studio-composer-input"
-                            rows={2}
-                            value={newCanvasName}
-                            onChange={(event) => setNewCanvasName(event.target.value)}
-                            onKeyDown={(event) => {
-                                if (event.key === "Enter" && !event.shiftKey) {
-                                    event.preventDefault();
-                                    if (hydrated) createAndEnterWithTitle();
-                                }
-                            }}
-                            placeholder="给新画布起个名字（例如「赛博朋克短片分镜」「新品情绪板」），按 Enter 直接创建并进入画布..."
-                        />
-                        <div className="miora-studio-composer-bar">
-                            <div className="miora-studio-composer-left">
-                                <button type="button" className="miora-studio-pill-btn" disabled={!hydrated} onClick={() => inputRef.current?.click()}>
-                                    <FileUp className="size-3.5" />
-                                    <span>导入画布 (.zip)</span>
-                                </button>
-                                <button type="button" className="miora-studio-pill-btn" onClick={() => setHistoryOpen(true)}>
-                                    <History className="size-3.5" />
-                                    <span>创作历史</span>
-                                </button>
-                            </div>
-                            <div className="miora-studio-composer-right">
-                                <button type="button" className="miora-studio-pill-btn is-primary" disabled={!hydrated} onClick={() => createAndEnterWithTitle()}>
-                                    <Plus className="size-3.5" />
-                                    <span>新建画布</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Quick Scenario Starters */}
-                    <div className="miora-studio-quick-row">
-                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle(`自由画布 ${projects.length + 1}`)}>
-                            <span className="miora-studio-quick-thumb">
-                                <img src="/lovart-assets/assets-bento-moodboard.webp" alt="" />
-                            </span>
-                            <span className="miora-studio-quick-copy">
-                                <strong>空白画布</strong>
-                                <span>自由组织图文视频</span>
-                            </span>
-                        </button>
-                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle("影视分镜画布")}>
-                            <span className="miora-studio-quick-thumb">
-                                <img src="/lovart-assets/sys-pack-storyboard.jpg" alt="" />
-                            </span>
-                            <span className="miora-studio-quick-copy">
-                                <strong>影视分镜板</strong>
-                                <span>多镜头连贯推演</span>
-                            </span>
-                        </button>
-                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle("角色设定画布")}>
-                            <span className="miora-studio-quick-thumb">
-                                <img src="/lovart-assets/sys-pack-character.jpg" alt="" />
-                            </span>
-                            <span className="miora-studio-quick-copy">
-                                <strong>角色与视觉设定</strong>
-                                <span>三视图与风格锚点</span>
-                            </span>
-                        </button>
-                        <button type="button" className="miora-studio-quick-card" disabled={!hydrated} onClick={() => createAndEnterWithTitle("品牌海报拼贴")}>
-                            <span className="miora-studio-quick-thumb">
-                                <img src="/lovart-assets/sys-creative-layers.jpg" alt="" />
-                            </span>
-                            <span className="miora-studio-quick-copy">
-                                <strong>品牌与海报拼贴</strong>
-                                <span>多方案视觉对比</span>
-                            </span>
-                        </button>
-                    </div>
+                    <CanvasHomeComposer disabled={!hydrated || Boolean(openingProjectId)} onBlankCanvas={createAndEnter} onLaunch={launchConversation} />
                 </header>
 
                 {/* My Canvas Projects Section (1:1 miora.design 2-row underline tab + pill controls) */}
@@ -578,6 +521,19 @@ export default function CanvasPage() {
                             <span>我的画布</span>
                             <span className="miora-studio-section-count">({totalProjects})</span>
                         </span>
+                        {!workspaceTeamId && projectFilter !== "all" && (
+                            <span className="canvas-home-filter-label" title={projectFilterLabel}>{projectFilterLabel}</span>
+                        )}
+                        <div className="canvas-home-library-actions">
+                            <button type="button" className="miora-studio-pill-btn" aria-label="导入画布 (.zip)" title="导入画布 (.zip)" disabled={!hydrated || Boolean(openingProjectId)} onClick={() => inputRef.current?.click()}>
+                                <FileUp className="size-3.5" aria-hidden="true" />
+                                <span>导入画布 (.zip)</span>
+                            </button>
+                            <button type="button" className="miora-studio-pill-btn" aria-label="创作历史" title="创作历史" onClick={() => setHistoryOpen(true)}>
+                                <History className="size-3.5" aria-hidden="true" />
+                                <span>创作历史</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div className="miora-studio-controls">
@@ -604,14 +560,14 @@ export default function CanvasPage() {
                         <div className="miora-studio-tools">
                             <ListSearchInput className="min-w-0 sm:!w-64" value={keyword} placeholder="搜索画布" aria-label="搜索画布" onValueChange={setKeyword} />
                             <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: sortItems, selectedKeys: [sort], onClick: ({ key }) => setSort(key as typeof sort) }}>
-                                <Button icon={sort === "updated" ? <Clock3 /> : sort === "name" ? <ArrowDownAZ /> : <ListFilter />} aria-label="画布排序">
-                                    {sortLabel}
+                                <Button className="canvas-home-tool-button" icon={sort === "updated" ? <Clock3 /> : sort === "name" ? <ArrowDownAZ /> : <ListFilter />} aria-label="画布排序" title={sortLabel}>
+                                    <span className="canvas-home-tool-label">{sortLabel}</span>
                                 </Button>
                             </Dropdown>
                             {!workspaceTeamId && (
                                 <Dropdown trigger={["click"]} placement="bottomLeft" menu={{ items: projectFilterItems, selectedKeys: [projectFilter], onClick: ({ key }) => setProjectFilter(String(key)) }}>
-                                    <Button icon={<SlidersHorizontal />} aria-label="按所属项目筛选">
-                                        筛选
+                                    <Button className={`canvas-home-tool-button${projectFilter !== "all" ? " is-filtered" : ""}`} icon={<SlidersHorizontal />} aria-label="按所属项目筛选">
+                                        <span className="canvas-home-tool-label">筛选</span>
                                     </Button>
                                 </Dropdown>
                             )}

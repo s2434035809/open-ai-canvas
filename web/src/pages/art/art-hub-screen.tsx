@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useWorkspaceMobileSheet, WorkspaceResponsivePanel } from "@/components/ui/product/workspace-mobile-sheet";
 import {
     AlarmClock,
     ArrowUp,
@@ -173,17 +174,7 @@ function resolveSkillCoverMedia(sk: Skill): { url: string; type: "image" | "vide
     return { url: "", type: "image" };
 }
 
-function SkillBlueprintCover({
-    title,
-    subtitle,
-    category,
-    size = "card",
-}: {
-    title: string;
-    subtitle?: string;
-    category: string;
-    size?: "card" | "modal";
-}) {
+function SkillBlueprintCover({ title, subtitle, category, size = "card" }: { title: string; subtitle?: string; category: string; size?: "card" | "modal" }) {
     const meta = CATEGORY_STUDIO_META[category] || CATEGORY_STUDIO_META["Ads & Creative"]!;
     const glyph = skillGlyph(title);
     const isModal = size === "modal";
@@ -436,6 +427,11 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
     const [autoModelPref, setAutoModelPref] = useState(true);
     const [plusMenuOpen, setPlusMenuOpen] = useState(false);
     const [plusSubmenu, setPlusSubmenu] = useState<"skills" | "connectors" | "assets" | null>(null);
+    const setHoveredPlusSubmenu = (submenu: typeof plusSubmenu) => {
+        if (window.matchMedia("(min-width: 761px) and (hover: hover)").matches) {
+            setPlusSubmenu(submenu);
+        }
+    };
     const [heroSkillSearch, setHeroSkillSearch] = useState("");
     const [heroSkillCategory, setHeroSkillCategory] = useState<string>("all");
     const [heroSkillsExpanded, setHeroSkillsExpanded] = useState(false);
@@ -454,6 +450,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
     const [heroAttachments, setHeroAttachments] = useState<Array<{ id: string; name: string; url: string }>>([]);
     const heroUploadInputRef = useRef<HTMLInputElement | null>(null);
     const heroTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const heroSheetContainer = useWorkspaceMobileSheet(true, heroTextareaRef);
 
     // Skills states
     const [skillTab, setSkillTab] = useState<"explore" | "favorites" | "personal">("explore");
@@ -1198,7 +1195,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                             <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{doc.title || "Untitled"}</span>
                         </button>
                     ))}
-                    <button type="button" className="lovart-top-new-btn" title="新建项目" onClick={() => void createAndOpenProject()}>
+                    <button type="button" className="lovart-top-new-btn" title="新建项目" aria-label="新建项目" onClick={() => void createAndOpenProject()}>
                         <Plus size={15} strokeWidth={2.2} />
                         <span>新建项目</span>
                     </button>
@@ -1220,1018 +1217,821 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                     <>
                         <div className="miora-studio-page-backdrop" aria-hidden="true">
                             <div className="miora-studio-hero-window">
-                                <video
-                                    className="miora-studio-hero-media is-light"
-                                    src="/studio/aklio-hero-art.mp4"
-                                    poster="/studio/aklio-hero-art.jpg"
-                                    autoPlay
-                                    loop
-                                    muted
-                                    playsInline
-                                    preload="auto"
-                                    disablePictureInPicture
-                                />
-                                <video
-                                    className="miora-studio-hero-media is-dark"
-                                    src="/studio/aklio-hero-art-dark.mp4"
-                                    poster="/studio/aklio-hero-art-dark.jpg"
-                                    autoPlay
-                                    loop
-                                    muted
-                                    playsInline
-                                    preload="auto"
-                                    disablePictureInPicture
-                                />
+                                <video className="miora-studio-hero-media is-light" src="/studio/aklio-hero-art.mp4" poster="/studio/aklio-hero-art.jpg" autoPlay loop muted playsInline preload="auto" disablePictureInPicture />
+                                <video className="miora-studio-hero-media is-dark" src="/studio/aklio-hero-art-dark.mp4" poster="/studio/aklio-hero-art-dark.jpg" autoPlay loop muted playsInline preload="auto" disablePictureInPicture />
                             </div>
                         </div>
                         <div className="lovart-hub-container">
                             <section className="lovart-home-hero miora-art-hero">
                                 <div className="miora-studio-hero-copy">
-                                <h1 className="miora-studio-title">
-                                    把灵感落成画板
-                                    <br />
-                                    <span className="is-accent">高审美视觉工坊</span>
-                                </h1>
-                                <p className="miora-studio-subtitle">
-                                    从海报排版、品牌视觉套件到情绪板与多图精修，一句话启动创意画板工作流。
-                                </p>
-                            </div>
-                            <div className="lovart-hero-composer">
-                                {selectedHeroSkill || heroAttachments.length > 0 ? (
-                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                                        {selectedHeroSkill ? (
-                                            <span data-testid="hero-selected-skill-chip" className="lovart-hero-skill-pill" title={selectedHeroSkill.title}>
-                                                <ScrollText size={13} style={{ opacity: 0.78, flexShrink: 0 }} />
-                                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selectedHeroSkill.title}</span>
-                                                <button
-                                                    type="button"
-                                                    aria-label="移除已调用技能"
-                                                    onClick={() => setSelectedHeroSkill(null)}
-                                                    style={{
-                                                        width: 15,
-                                                        height: 15,
-                                                        borderRadius: 999,
-                                                        border: 0,
-                                                        background: "rgba(255,255,255,0.12)",
-                                                        color: "rgba(255,255,255,0.8)",
-                                                        display: "grid",
-                                                        placeItems: "center",
-                                                        cursor: "pointer",
-                                                        flexShrink: 0,
-                                                    }}
-                                                >
-                                                    <X size={9} />
-                                                </button>
-                                            </span>
-                                        ) : null}
-                                        {heroAttachments.map((att) => (
-                                            <div key={att.id} style={{ position: "relative", width: 46, height: 46, borderRadius: 9, overflow: "hidden", border: "1px solid rgba(255,255,255,0.16)", background: "#141418" }}>
-                                                <img src={att.url} alt={att.name} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
-                                                <button
-                                                    type="button"
-                                                    aria-label="移除附件"
-                                                    onClick={() => setHeroAttachments((prev) => prev.filter((item) => item.id !== att.id))}
-                                                    style={{
-                                                        position: "absolute",
-                                                        top: 2,
-                                                        right: 2,
-                                                        width: 16,
-                                                        height: 16,
-                                                        borderRadius: 999,
-                                                        border: 0,
-                                                        background: "rgba(0,0,0,0.72)",
-                                                        color: "#fff",
-                                                        display: "grid",
-                                                        placeItems: "center",
-                                                        cursor: "pointer",
-                                                    }}
-                                                >
-                                                    <X size={10} />
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : null}
-                                <div className="lovart-hero-input-wrap">
-                                    {!heroPrompt ? (
-                                        <div className="lovart-hero-ghost">
-                                            <span>{selectedHeroSkill ? `已调用「${selectedHeroSkill.title}」，输入主题或直接发送…` : TAB_PROMPTS[promptIdx]}</span>
-                                            {!selectedHeroSkill ? <span className="lovart-tab-kbd">Tab</span> : null}
+                                    <h1 className="miora-studio-title">
+                                        把灵感落成画板
+                                        <br />
+                                        <span className="is-accent">高审美视觉工坊</span>
+                                    </h1>
+                                    <p className="miora-studio-subtitle">从海报排版、品牌视觉套件到情绪板与多图精修，一句话启动创意画板工作流。</p>
+                                </div>
+                                <div className="lovart-hero-composer">
+                                    {selectedHeroSkill || heroAttachments.length > 0 ? (
+                                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                                            {selectedHeroSkill ? (
+                                                <span data-testid="hero-selected-skill-chip" className="lovart-hero-skill-pill" title={selectedHeroSkill.title}>
+                                                    <ScrollText size={13} style={{ opacity: 0.78, flexShrink: 0 }} />
+                                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selectedHeroSkill.title}</span>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="移除已调用技能"
+                                                        onClick={() => setSelectedHeroSkill(null)}
+                                                        style={{
+                                                            width: 15,
+                                                            height: 15,
+                                                            borderRadius: 999,
+                                                            border: 0,
+                                                            background: "rgba(255,255,255,0.12)",
+                                                            color: "rgba(255,255,255,0.8)",
+                                                            display: "grid",
+                                                            placeItems: "center",
+                                                            cursor: "pointer",
+                                                            flexShrink: 0,
+                                                        }}
+                                                    >
+                                                        <X size={9} />
+                                                    </button>
+                                                </span>
+                                            ) : null}
+                                            {heroAttachments.map((att) => (
+                                                <div key={att.id} style={{ position: "relative", width: 46, height: 46, borderRadius: 9, overflow: "hidden", border: "1px solid rgba(255,255,255,0.16)", background: "#141418" }}>
+                                                    <img src={att.url} alt={att.name} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} />
+                                                    <button
+                                                        type="button"
+                                                        aria-label="移除附件"
+                                                        onClick={() => setHeroAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                                                        style={{
+                                                            position: "absolute",
+                                                            top: 2,
+                                                            right: 2,
+                                                            width: 16,
+                                                            height: 16,
+                                                            borderRadius: 999,
+                                                            border: 0,
+                                                            background: "rgba(0,0,0,0.72)",
+                                                            color: "#fff",
+                                                            display: "grid",
+                                                            placeItems: "center",
+                                                            cursor: "pointer",
+                                                        }}
+                                                    >
+                                                        <X size={10} />
+                                                    </button>
+                                                </div>
+                                            ))}
                                         </div>
                                     ) : null}
-                                    <textarea
-                                        ref={heroTextareaRef}
-                                        rows={2}
-                                        value={heroPrompt}
-                                        aria-label="输入创意设计需求"
-                                        onChange={(e) => {
-                                            const next = e.target.value;
-                                            setHeroPrompt(next);
-                                            if (next === "/") {
-                                                setPlusMenuOpen(true);
-                                                setPlusSubmenu("skills");
-                                            }
-                                        }}
-                                        onKeyDown={(e) => {
-                                            if (e.key === "Tab" && !heroPrompt && !selectedHeroSkill) {
-                                                e.preventDefault();
-                                                setHeroPrompt(TAB_PROMPTS[promptIdx] || "");
-                                            } else if (e.key === "Enter" && !e.shiftKey) {
-                                                e.preventDefault();
-                                                submitHeroComposer();
-                                            }
-                                        }}
-                                    />
-                                </div>
-                                <div className="lovart-hero-bar">
-                                    <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
-                                        <button
-                                            type="button"
-                                            className="lovart-circle-btn"
-                                            aria-label="添加参考或技能"
-                                            aria-expanded={plusMenuOpen}
-                                            onClick={() => {
-                                                setModelPopoverOpen(false);
-                                                setPlusSubmenu(null);
-                                                setPlusMenuOpen((v) => !v);
+                                    <div className="lovart-hero-input-wrap">
+                                        {!heroPrompt ? (
+                                            <div className="lovart-hero-ghost">
+                                                <span>{selectedHeroSkill ? `已调用「${selectedHeroSkill.title}」，输入主题或直接发送…` : TAB_PROMPTS[promptIdx]}</span>
+                                                {!selectedHeroSkill ? <span className="lovart-tab-kbd">Tab</span> : null}
+                                            </div>
+                                        ) : null}
+                                        <textarea
+                                            ref={heroTextareaRef}
+                                            rows={2}
+                                            value={heroPrompt}
+                                            aria-label="输入创意设计需求"
+                                            onChange={(e) => {
+                                                const next = e.target.value;
+                                                setHeroPrompt(next);
+                                                if (next === "/") {
+                                                    setPlusMenuOpen(true);
+                                                    setPlusSubmenu("skills");
+                                                }
                                             }}
-                                        >
-                                            <Plus size={17} />
-                                        </button>
-                                        {plusMenuOpen ? (
-                                            <div
-                                                role="menu"
-                                                aria-label="首页创作菜单"
-                                                style={{
-                                                    position: "absolute",
-                                                    bottom: "calc(100% + 10px)",
-                                                    left: -6,
-                                                    width: 204,
-                                                    background: "rgba(28, 28, 32, 0.96)",
-                                                    backdropFilter: "blur(16px)",
-                                                    WebkitBackdropFilter: "blur(16px)",
-                                                    border: "1px solid rgba(255,255,255,0.12)",
-                                                    borderRadius: 14,
-                                                    padding: 6,
-                                                    zIndex: 60,
-                                                    boxShadow: "0 18px 46px rgba(0,0,0,0.72)",
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Tab" && !heroPrompt && !selectedHeroSkill) {
+                                                    e.preventDefault();
+                                                    setHeroPrompt(TAB_PROMPTS[promptIdx] || "");
+                                                } else if (e.key === "Enter" && !e.shiftKey) {
+                                                    e.preventDefault();
+                                                    submitHeroComposer();
+                                                }
+                                            }}
+                                        />
+                                    </div>
+                                    <div className="lovart-hero-bar">
+                                        <div style={{ position: "relative" }} onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                type="button"
+                                                className="lovart-circle-btn"
+                                                aria-label="添加参考或技能"
+                                                aria-expanded={plusMenuOpen}
+                                                onClick={() => {
+                                                    setModelPopoverOpen(false);
+                                                    setPlusSubmenu(null);
+                                                    setPlusMenuOpen((v) => !v);
                                                 }}
                                             >
-                                                <button
-                                                    type="button"
-                                                    className="lovart-hub-nav-item"
-                                                    style={{ width: "100%", height: 36 }}
-                                                    onMouseEnter={() => setPlusSubmenu(null)}
-                                                    onClick={() => {
-                                                        setPlusMenuOpen(false);
-                                                        setPlusSubmenu(null);
-                                                        heroUploadInputRef.current?.click();
+                                                <Plus size={17} />
+                                            </button>
+                                            <WorkspaceResponsivePanel container={heroSheetContainer} open={plusMenuOpen} onClose={() => setPlusMenuOpen(false)} title="添加参考或技能">
+                                                <div
+                                                    className="lovart-hero-add-menu"
+                                                    role="menu"
+                                                    aria-label="首页创作菜单"
+                                                    style={{
+                                                        position: "absolute",
+                                                        bottom: "calc(100% + 10px)",
+                                                        left: -6,
+                                                        width: 204,
+                                                        background: "rgba(28, 28, 32, 0.96)",
+                                                        backdropFilter: "blur(16px)",
+                                                        WebkitBackdropFilter: "blur(16px)",
+                                                        border: "1px solid rgba(255,255,255,0.12)",
+                                                        borderRadius: 14,
+                                                        padding: 6,
+                                                        zIndex: 60,
+                                                        boxShadow: "0 18px 46px rgba(0,0,0,0.72)",
                                                     }}
                                                 >
-                                                    <Paperclip size={14} />
-                                                    <span>上传文件</span>
-                                                </button>
-                                                <div style={{ height: 1, background: "rgba(255,255,255,0.08)", margin: "4px 6px" }} />
-                                                <div style={{ position: "relative" }} onMouseEnter={() => setPlusSubmenu("skills")}>
                                                     <button
                                                         type="button"
                                                         className="lovart-hub-nav-item"
-                                                        style={{ width: "100%", height: 36, background: plusSubmenu === "skills" ? "rgba(255,255,255,0.08)" : undefined }}
-                                                        onClick={() => setPlusSubmenu((cur) => (cur === "skills" ? null : "skills"))}
-                                                    >
-                                                        <ScrollText size={14} />
-                                                        <span style={{ flex: 1 }}>技能</span>
-                                                        <ChevronRight size={13} style={{ opacity: 0.5 }} />
-                                                    </button>
-                                                    {plusSubmenu === "skills" ? (
-                                                        <div
-                                                            aria-label="选择技能子菜单"
-                                                            style={{
-                                                                position: "absolute",
-                                                                top: heroSkillsExpanded ? -92 : -48,
-                                                                left: "calc(100% + 8px)",
-                                                                width: heroSkillsExpanded ? 560 : 352,
-                                                                maxWidth: "calc(100vw - 290px)",
-                                                                background: "rgba(26, 26, 30, 0.98)",
-                                                                backdropFilter: "blur(16px)",
-                                                                WebkitBackdropFilter: "blur(16px)",
-                                                                border: "1px solid rgba(255,255,255,0.12)",
-                                                                borderRadius: 14,
-                                                                padding: 10,
-                                                                zIndex: 65,
-                                                                boxShadow: "0 18px 46px rgba(0,0,0,0.75)",
-                                                                display: "flex",
-                                                                flexDirection: "column",
-                                                                gap: 8,
-                                                            }}
-                                                        >
-                                                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                                                <div
-                                                                    style={{
-                                                                        flex: 1,
-                                                                        display: "flex",
-                                                                        alignItems: "center",
-                                                                        gap: 6,
-                                                                        height: 30,
-                                                                        borderRadius: 8,
-                                                                        border: "1px solid rgba(255,255,255,0.1)",
-                                                                        background: "rgba(255,255,255,0.04)",
-                                                                        padding: "0 8px",
-                                                                    }}
-                                                                >
-                                                                    <Search size={13} style={{ opacity: 0.55, flexShrink: 0 }} />
-                                                                    <input
-                                                                        value={heroSkillSearch}
-                                                                        onChange={(e) => setHeroSkillSearch(e.target.value)}
-                                                                        placeholder={`搜索全部 ${mergedHeroSkills.length} 个技能，点击直接传入输入框…`}
-                                                                        style={{
-                                                                            flex: 1,
-                                                                            minWidth: 0,
-                                                                            border: 0,
-                                                                            background: "transparent",
-                                                                            color: "#fff",
-                                                                            fontSize: 12,
-                                                                            outline: "none",
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setHeroSkillsExpanded((v) => !v)}
-                                                                    style={{
-                                                                        height: 30,
-                                                                        padding: "0 10px",
-                                                                        borderRadius: 8,
-                                                                        border: "1px solid rgba(255,255,255,0.12)",
-                                                                        background: heroSkillsExpanded ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.05)",
-                                                                        color: "#f4f4f5",
-                                                                        fontSize: 11.5,
-                                                                        fontWeight: 500,
-                                                                        whiteSpace: "nowrap",
-                                                                        cursor: "pointer",
-                                                                    }}
-                                                                >
-                                                                    {heroSkillsExpanded ? "收起单列" : `展开全部 (${mergedHeroSkills.length})`}
-                                                                </button>
-                                                            </div>
-                                                            <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-                                                                {[
-                                                                    { id: "all", label: "全部" },
-                                                                    { id: "drama", label: "影视短剧" },
-                                                                    { id: "E-commerce", label: "电商设计" },
-                                                                    { id: "Branding", label: "品牌识别" },
-                                                                    { id: "Social Media", label: "社交媒体" },
-                                                                    { id: "Website", label: "网页与界面" },
-                                                                    { id: "Ads & Creative", label: "广告与创意" },
-                                                                    { id: "custom", label: "我的" },
-                                                                ].map((cat) => {
-                                                                    const activeCat = heroSkillCategory === cat.id;
-                                                                    return (
-                                                                        <button
-                                                                            key={cat.id}
-                                                                            type="button"
-                                                                            onClick={() => setHeroSkillCategory(cat.id)}
-                                                                            style={{
-                                                                                height: 24,
-                                                                                padding: "0 8px",
-                                                                                borderRadius: 999,
-                                                                                border: 0,
-                                                                                background: activeCat ? "var(--miora-brand, #fa7014)" : "var(--user-surface-muted)",
-                                                                                color: activeCat ? "#ffffff" : "var(--user-ink-muted)",
-                                                                                fontSize: 11,
-                                                                                fontWeight: activeCat ? 600 : 500,
-                                                                                cursor: "pointer",
-                                                                            }}
-                                                                        >
-                                                                            {cat.label}
-                                                                        </button>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                            <div
-                                                                data-testid="hero-skills-scroll-list"
-                                                                style={{
-                                                                    maxHeight: heroSkillsExpanded ? 372 : 292,
-                                                                    overflowY: "auto",
-                                                                    overscrollBehavior: "contain",
-                                                                    display: heroSkillsExpanded ? "grid" : "flex",
-                                                                    gridTemplateColumns: heroSkillsExpanded ? "repeat(2, minmax(0, 1fr))" : undefined,
-                                                                    flexDirection: heroSkillsExpanded ? undefined : "column",
-                                                                    gap: 4,
-                                                                    paddingRight: 2,
-                                                                }}
-                                                            >
-                                                                {mergedHeroSkills
-                                                                    .filter((sk) => heroSkillCategory === "all" || sk.category === heroSkillCategory)
-                                                                    .filter((sk) => {
-                                                                        const q = heroSkillSearch.trim().toLowerCase();
-                                                                        if (!q) return true;
-                                                                        return sk.title.toLowerCase().includes(q) || sk.subtitle.toLowerCase().includes(q);
-                                                                    })
-                                                                    .map((sk) => {
-                                                                        const isActive = selectedHeroSkill?.id === sk.id;
-                                                                        return (
-                                                                            <button
-                                                                                key={`${sk.category}-${sk.id}`}
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                     setSelectedHeroSkill({
-                                                                                        id: sk.id,
-                                                                                        title: sk.title,
-                                                                                        subtitle: sk.subtitle,
-                                                                                        prompt: sk.prompt,
-                                                                                        coverUrl: sk.coverUrl || undefined,
-                                                                                        backendSkillId: sk.backendSkillId,
-                                                                                        workflowBrief: sk.workflowBrief,
-                                                                                    });
-                                                                                    if (heroPrompt === "/") setHeroPrompt("");
-                                                                                    setHeroSkillSearch("");
-                                                                                    setPlusMenuOpen(false);
-                                                                                    setPlusSubmenu(null);
-                                                                                    requestAnimationFrame(() => heroTextareaRef.current?.focus());
-                                                                                }}
-                                                                                style={{
-                                                                                    width: "100%",
-                                                                                    display: "flex",
-                                                                                    alignItems: "center",
-                                                                                    gap: 10,
-                                                                                    padding: "6px 8px",
-                                                                                    borderRadius: 10,
-                                                                                    border: isActive ? "1px solid rgba(56, 189, 248, 0.45)" : "1px solid transparent",
-                                                                                    background: isActive ? "rgba(56, 189, 248, 0.14)" : "rgba(255,255,255,0.02)",
-                                                                                    color: "#fff",
-                                                                                    textAlign: "left",
-                                                                                    cursor: "pointer",
-                                                                                }}
-                                                                            >
-                                                                                <ArtSkillThumb title={sk.title} category={sk.category} coverUrl={sk.coverUrl} fallbackCover={sk.fallbackCover} coverType={sk.coverType} variant="mini" />
-                                                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                                                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                                                                        <span style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sk.title}</span>
-                                                                                        {sk.badge ? (
-                                                                                            <span style={{ fontSize: 10, padding: "1px 5px", borderRadius: 999, background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", flexShrink: 0 }}>
-                                                                                                {sk.badge}
-                                                                                            </span>
-                                                                                        ) : null}
-                                                                                    </div>
-                                                                                    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sk.subtitle}</div>
-                                                                                </div>
-                                                                                {isActive ? <Check size={14} style={{ color: "#38bdf8", flexShrink: 0 }} /> : null}
-                                                                            </button>
-                                                                        );
-                                                                    })}
-                                                            </div>
-                                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                                                                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.45)" }}>点任意技能即可直接传入上方输入框</span>
-                                                                <button
-                                                                    type="button"
-                                                                    className="lovart-hub-nav-item"
-                                                                    style={{ width: "auto", height: 26, padding: "0 8px", color: "rgba(255,255,255,0.72)", fontSize: 11.5 }}
-                                                                    onClick={() => {
-                                                                        setPlusMenuOpen(false);
-                                                                        setPlusSubmenu(null);
-                                                                        navigate("/art/skills");
-                                                                    }}
-                                                                >
-                                                                    <span>创建 / 管理技能 →</span>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    ) : null}
-                                                </div>
-
-                                                <div style={{ position: "relative" }} onMouseEnter={() => setPlusSubmenu("connectors")}>
-                                                    <button
-                                                        type="button"
-                                                        className="lovart-hub-nav-item"
-                                                        style={{ width: "100%", height: 36, background: plusSubmenu === "connectors" ? "rgba(255,255,255,0.08)" : undefined }}
-                                                        onClick={() => setPlusSubmenu((cur) => (cur === "connectors" ? null : "connectors"))}
-                                                    >
-                                                        <Blocks size={14} />
-                                                        <span style={{ flex: 1 }}>连接器</span>
-                                                        <ChevronRight size={13} style={{ opacity: 0.5 }} />
-                                                    </button>
-                                                    {plusSubmenu === "connectors" ? (
-                                                        <div
-                                                            style={{
-                                                                position: "absolute",
-                                                                top: -6,
-                                                                left: "calc(100% + 6px)",
-                                                                width: 212,
-                                                                background: "rgba(28, 28, 32, 0.98)",
-                                                                border: "1px solid rgba(255,255,255,0.12)",
-                                                                borderRadius: 13,
-                                                                padding: 6,
-                                                                zIndex: 65,
-                                                                boxShadow: "0 16px 40px rgba(0,0,0,0.7)",
-                                                            }}
-                                                        >
-                                                            <button
-                                                                type="button"
-                                                                className="lovart-hub-nav-item"
-                                                                style={{ width: "100%", height: 34 }}
-                                                                onClick={() => {
-                                                                    setPlusMenuOpen(false);
-                                                                    setPlusSubmenu(null);
-                                                                    setHomeFeedTab("clipper");
-                                                                    setHubClipperModalOpen(true);
-                                                                }}
-                                                            >
-                                                                <Globe size={13} />
-                                                                <span>小影剪藏（网页抓图）</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="lovart-hub-nav-item"
-                                                                style={{ width: "100%", height: 34 }}
-                                                                onClick={() => {
-                                                                    setPlusMenuOpen(false);
-                                                                    setPlusSubmenu(null);
-                                                                    setHomeFeedTab("pinterest");
-                                                                }}
-                                                            >
-                                                                <Search size={13} />
-                                                                <span>Pinterest 灵感库</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="lovart-hub-nav-item"
-                                                                style={{ width: "100%", height: 34 }}
-                                                                onClick={() => {
-                                                                    setPlusMenuOpen(false);
-                                                                    setPlusSubmenu(null);
-                                                                    setHomeFeedTab("clipper");
-                                                                }}
-                                                            >
-                                                                <Paperclip size={13} />
-                                                                <span>网页链接 / 灵感采集</span>
-                                                            </button>
-                                                        </div>
-                                                    ) : null}
-                                                </div>
-
-                                                <div style={{ position: "relative" }} onMouseEnter={() => setPlusSubmenu("assets")}>
-                                                    <button
-                                                        type="button"
-                                                        className="lovart-hub-nav-item"
-                                                        style={{ width: "100%", height: 36, background: plusSubmenu === "assets" ? "rgba(255,255,255,0.08)" : undefined }}
+                                                        style={{ width: "100%", height: 36 }}
+                                                        onMouseEnter={() => setHoveredPlusSubmenu(null)}
                                                         onClick={() => {
                                                             setPlusMenuOpen(false);
                                                             setPlusSubmenu(null);
-                                                            navigate("/art/assets");
+                                                            heroUploadInputRef.current?.click();
                                                         }}
                                                     >
-                                                        <IconThreeShapes size={14} />
-                                                        <span>添加素材</span>
+                                                        <Paperclip size={14} />
+                                                        <span>上传文件</span>
                                                     </button>
-                                                </div>
-                                            </div>
-                                        ) : null}
-                                    </div>
+                                                    <div style={{ height: 1, background: "rgba(255,255,255,0.08)", margin: "4px 6px" }} />
+                                                    <div style={{ position: "relative" }} onMouseEnter={() => setHoveredPlusSubmenu("skills")}>
+                                                        <button
+                                                            type="button"
+                                                            className="lovart-hub-nav-item"
+                                                            aria-expanded={plusSubmenu === "skills"}
+                                                            aria-controls="lovart-hero-skills-submenu"
+                                                            style={{ width: "100%", height: 36, background: plusSubmenu === "skills" ? "rgba(255,255,255,0.08)" : undefined }}
+                                                            onClick={() => setPlusSubmenu("skills")}
+                                                        >
+                                                            <ScrollText size={14} />
+                                                            <span style={{ flex: 1 }}>技能</span>
+                                                            <ChevronRight size={13} style={{ opacity: 0.5 }} />
+                                                        </button>
+                                                        {plusSubmenu === "skills" ? (
+                                                            <div
+                                                                id="lovart-hero-skills-submenu"
+                                                                className="lovart-hero-submenu"
+                                                                aria-label="选择技能子菜单"
+                                                                style={{
+                                                                    position: "absolute",
+                                                                    top: heroSkillsExpanded ? -92 : -48,
+                                                                    left: "calc(100% + 8px)",
+                                                                    width: heroSkillsExpanded ? 560 : 352,
+                                                                    maxWidth: "calc(100vw - 290px)",
+                                                                    background: "rgba(26, 26, 30, 0.98)",
+                                                                    backdropFilter: "blur(16px)",
+                                                                    WebkitBackdropFilter: "blur(16px)",
+                                                                    border: "1px solid rgba(255,255,255,0.12)",
+                                                                    borderRadius: 14,
+                                                                    padding: 10,
+                                                                    zIndex: 65,
+                                                                    boxShadow: "0 18px 46px rgba(0,0,0,0.75)",
+                                                                    display: "flex",
+                                                                    flexDirection: "column",
+                                                                    gap: 8,
+                                                                }}
+                                                            >
+                                                                <div className="lovart-hero-skills-toolbar" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                                                    <div
+                                                                        className="lovart-hero-skills-search"
+                                                                        style={{
+                                                                            flex: 1,
+                                                                            display: "flex",
+                                                                            alignItems: "center",
+                                                                            gap: 6,
+                                                                            height: 30,
+                                                                            borderRadius: 8,
+                                                                            border: "1px solid rgba(255,255,255,0.1)",
+                                                                            background: "rgba(255,255,255,0.04)",
+                                                                            padding: "0 8px",
+                                                                        }}
+                                                                    >
+                                                                        <Search size={13} style={{ opacity: 0.55, flexShrink: 0 }} />
+                                                                        <input
+                                                                            value={heroSkillSearch}
+                                                                            onChange={(e) => setHeroSkillSearch(e.target.value)}
+                                                                            placeholder={`搜索全部 ${mergedHeroSkills.length} 个技能，点击直接传入输入框…`}
+                                                                            style={{
+                                                                                flex: 1,
+                                                                                minWidth: 0,
+                                                                                border: 0,
+                                                                                background: "transparent",
+                                                                                color: "#fff",
+                                                                                fontSize: 12,
+                                                                                outline: "none",
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setHeroSkillsExpanded((v) => !v)}
+                                                                        style={{
+                                                                            height: 30,
+                                                                            padding: "0 10px",
+                                                                            borderRadius: 8,
+                                                                            border: "1px solid rgba(255,255,255,0.12)",
+                                                                            background: heroSkillsExpanded ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.05)",
+                                                                            color: "#f4f4f5",
+                                                                            fontSize: 11.5,
+                                                                            fontWeight: 500,
+                                                                            whiteSpace: "nowrap",
+                                                                            cursor: "pointer",
+                                                                        }}
+                                                                    >
+                                                                        {heroSkillsExpanded ? "收起单列" : `展开全部 (${mergedHeroSkills.length})`}
+                                                                    </button>
+                                                                </div>
+                                                                <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                                                                    {[
+                                                                        { id: "all", label: "全部" },
+                                                                        { id: "drama", label: "影视短剧" },
+                                                                        { id: "E-commerce", label: "电商设计" },
+                                                                        { id: "Branding", label: "品牌识别" },
+                                                                        { id: "Social Media", label: "社交媒体" },
+                                                                        { id: "Website", label: "网页与界面" },
+                                                                        { id: "Ads & Creative", label: "广告与创意" },
+                                                                        { id: "custom", label: "我的" },
+                                                                    ].map((cat) => {
+                                                                        const activeCat = heroSkillCategory === cat.id;
+                                                                        return (
+                                                                            <button
+                                                                                key={cat.id}
+                                                                                type="button"
+                                                                                onClick={() => setHeroSkillCategory(cat.id)}
+                                                                                style={{
+                                                                                    height: 24,
+                                                                                    padding: "0 8px",
+                                                                                    borderRadius: 999,
+                                                                                    border: 0,
+                                                                                    background: activeCat ? "var(--miora-brand, #fa7014)" : "var(--user-surface-muted)",
+                                                                                    color: activeCat ? "#ffffff" : "var(--user-ink-muted)",
+                                                                                    fontSize: 11,
+                                                                                    fontWeight: activeCat ? 600 : 500,
+                                                                                    cursor: "pointer",
+                                                                                }}
+                                                                            >
+                                                                                {cat.label}
+                                                                            </button>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                                <div
+                                                                    className="lovart-hero-skills-list"
+                                                                    data-testid="hero-skills-scroll-list"
+                                                                    style={{
+                                                                        maxHeight: heroSkillsExpanded ? 372 : 292,
+                                                                        overflowY: "auto",
+                                                                        overscrollBehavior: "contain",
+                                                                        display: heroSkillsExpanded ? "grid" : "flex",
+                                                                        gridTemplateColumns: heroSkillsExpanded ? "repeat(2, minmax(0, 1fr))" : undefined,
+                                                                        flexDirection: heroSkillsExpanded ? undefined : "column",
+                                                                        gap: 4,
+                                                                        paddingRight: 2,
+                                                                    }}
+                                                                >
+                                                                    {mergedHeroSkills
+                                                                        .filter((sk) => heroSkillCategory === "all" || sk.category === heroSkillCategory)
+                                                                        .filter((sk) => {
+                                                                            const q = heroSkillSearch.trim().toLowerCase();
+                                                                            if (!q) return true;
+                                                                            return sk.title.toLowerCase().includes(q) || sk.subtitle.toLowerCase().includes(q);
+                                                                        })
+                                                                        .map((sk) => {
+                                                                            const isActive = selectedHeroSkill?.id === sk.id;
+                                                                            return (
+                                                                                <button
+                                                                                    key={`${sk.category}-${sk.id}`}
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setSelectedHeroSkill({
+                                                                                            id: sk.id,
+                                                                                            title: sk.title,
+                                                                                            subtitle: sk.subtitle,
+                                                                                            prompt: sk.prompt,
+                                                                                            coverUrl: sk.coverUrl || undefined,
+                                                                                            backendSkillId: sk.backendSkillId,
+                                                                                            workflowBrief: sk.workflowBrief,
+                                                                                        });
+                                                                                        if (heroPrompt === "/") setHeroPrompt("");
+                                                                                        setHeroSkillSearch("");
+                                                                                        setPlusMenuOpen(false);
+                                                                                        setPlusSubmenu(null);
+                                                                                        requestAnimationFrame(() => heroTextareaRef.current?.focus());
+                                                                                    }}
+                                                                                    style={{
+                                                                                        width: "100%",
+                                                                                        display: "flex",
+                                                                                        alignItems: "center",
+                                                                                        gap: 10,
+                                                                                        padding: "6px 8px",
+                                                                                        borderRadius: 10,
+                                                                                        border: isActive ? "1px solid rgba(56, 189, 248, 0.45)" : "1px solid transparent",
+                                                                                        background: isActive ? "rgba(56, 189, 248, 0.14)" : "rgba(255,255,255,0.02)",
+                                                                                        color: "#fff",
+                                                                                        textAlign: "left",
+                                                                                        cursor: "pointer",
+                                                                                    }}
+                                                                                >
+                                                                                    <ArtSkillThumb title={sk.title} category={sk.category} coverUrl={sk.coverUrl} fallbackCover={sk.fallbackCover} coverType={sk.coverType} variant="mini" />
+                                                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                                                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                                                                            <span style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sk.title}</span>
+                                                                                            {sk.badge ? (
+                                                                                                <span style={{ fontSize: 10, padding: "1px 5px", borderRadius: 999, background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", flexShrink: 0 }}>
+                                                                                                    {sk.badge}
+                                                                                                </span>
+                                                                                            ) : null}
+                                                                                        </div>
+                                                                                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sk.subtitle}</div>
+                                                                                    </div>
+                                                                                    {isActive ? <Check size={14} style={{ color: "#38bdf8", flexShrink: 0 }} /> : null}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                </div>
+                                                                <div className="lovart-hero-skills-footer" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 4, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                                                                    <span style={{ fontSize: 11, color: "rgba(255,255,255,0.45)" }}>点任意技能即可直接传入上方输入框</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="lovart-hub-nav-item"
+                                                                        style={{ width: "auto", height: 26, padding: "0 8px", color: "rgba(255,255,255,0.72)", fontSize: 11.5 }}
+                                                                        onClick={() => {
+                                                                            setPlusMenuOpen(false);
+                                                                            setPlusSubmenu(null);
+                                                                            navigate("/art/skills");
+                                                                        }}
+                                                                    >
+                                                                        <span>创建 / 管理技能 →</span>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        ) : null}
+                                                    </div>
 
-                                    <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative" }} onClick={(e) => e.stopPropagation()}>
-                                        <button
-                                            type="button"
-                                            className="lovart-circle-btn"
-                                            title="模型偏好"
-                                            aria-label="模型偏好"
-                                            aria-expanded={modelPopoverOpen}
-                                            onClick={() => {
-                                                setPlusMenuOpen(false);
-                                                setPlusSubmenu(null);
-                                                setModelPopoverOpen((v) => !v);
-                                            }}
-                                            style={{ position: "relative" }}
-                                        >
-                                            <Box size={16} />
-                                            {!autoModelPref ? <span style={{ position: "absolute", top: 5, right: 5, width: 6, height: 6, borderRadius: 999, background: "#38bdf8" }} /> : null}
-                                        </button>
-                                        {modelPopoverOpen ? (
-                                            <div
-                                                role="dialog"
-                                                aria-label="模型偏好设置"
-                                                style={{
-                                                    position: "absolute",
-                                                    top: "calc(100% + 10px)",
-                                                    right: 0,
-                                                    width: 312,
-                                                    background: "#1c1c20",
-                                                    border: "1px solid rgba(255,255,255,0.12)",
-                                                    borderRadius: 16,
-                                                    padding: 14,
-                                                    zIndex: 60,
-                                                    boxShadow: "0 20px 52px rgba(0,0,0,0.72)",
-                                                }}
-                                            >
-                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                                                    <strong style={{ fontSize: 13.5, color: "#ffffff" }}>模型偏好</strong>
-                                                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "rgba(255,255,255,0.72)" }}>
-                                                        <span>自动</span>
-                                                        <button type="button" className={`lovart-switch ${autoModelPref ? "is-on" : ""}`} aria-label="自动选择模型" onClick={() => setAutoModelPref((v) => !v)}>
-                                                            <span />
+                                                    <div style={{ position: "relative" }} onMouseEnter={() => setHoveredPlusSubmenu("connectors")}>
+                                                        <button
+                                                            type="button"
+                                                            className="lovart-hub-nav-item"
+                                                            aria-expanded={plusSubmenu === "connectors"}
+                                                            aria-controls="lovart-hero-connectors-submenu"
+                                                            style={{ width: "100%", height: 36, background: plusSubmenu === "connectors" ? "rgba(255,255,255,0.08)" : undefined }}
+                                                            onClick={() => setPlusSubmenu("connectors")}
+                                                        >
+                                                            <Blocks size={14} />
+                                                            <span style={{ flex: 1 }}>连接器</span>
+                                                            <ChevronRight size={13} style={{ opacity: 0.5 }} />
+                                                        </button>
+                                                        {plusSubmenu === "connectors" ? (
+                                                            <div
+                                                                id="lovart-hero-connectors-submenu"
+                                                                className="lovart-hero-submenu"
+                                                                aria-label="选择连接器子菜单"
+                                                                style={{
+                                                                    position: "absolute",
+                                                                    top: -6,
+                                                                    left: "calc(100% + 6px)",
+                                                                    width: 212,
+                                                                    background: "rgba(28, 28, 32, 0.98)",
+                                                                    border: "1px solid rgba(255,255,255,0.12)",
+                                                                    borderRadius: 13,
+                                                                    padding: 6,
+                                                                    zIndex: 65,
+                                                                    boxShadow: "0 16px 40px rgba(0,0,0,0.7)",
+                                                                }}
+                                                            >
+                                                                <button
+                                                                    type="button"
+                                                                    className="lovart-hub-nav-item"
+                                                                    style={{ width: "100%", height: 34 }}
+                                                                    onClick={() => {
+                                                                        setPlusMenuOpen(false);
+                                                                        setPlusSubmenu(null);
+                                                                        setHomeFeedTab("clipper");
+                                                                        setHubClipperModalOpen(true);
+                                                                    }}
+                                                                >
+                                                                    <Globe size={13} />
+                                                                    <span>小影剪藏（网页抓图）</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="lovart-hub-nav-item"
+                                                                    style={{ width: "100%", height: 34 }}
+                                                                    onClick={() => {
+                                                                        setPlusMenuOpen(false);
+                                                                        setPlusSubmenu(null);
+                                                                        setHomeFeedTab("pinterest");
+                                                                    }}
+                                                                >
+                                                                    <Search size={13} />
+                                                                    <span>Pinterest 灵感库</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="lovart-hub-nav-item"
+                                                                    style={{ width: "100%", height: 34 }}
+                                                                    onClick={() => {
+                                                                        setPlusMenuOpen(false);
+                                                                        setPlusSubmenu(null);
+                                                                        setHomeFeedTab("clipper");
+                                                                    }}
+                                                                >
+                                                                    <Paperclip size={13} />
+                                                                    <span>网页链接 / 灵感采集</span>
+                                                                </button>
+                                                            </div>
+                                                        ) : null}
+                                                    </div>
+
+                                                    <div style={{ position: "relative" }} onMouseEnter={() => setHoveredPlusSubmenu("assets")}>
+                                                        <button
+                                                            type="button"
+                                                            className="lovart-hub-nav-item"
+                                                            style={{ width: "100%", height: 36, background: plusSubmenu === "assets" ? "rgba(255,255,255,0.08)" : undefined }}
+                                                            onClick={() => {
+                                                                setPlusMenuOpen(false);
+                                                                setPlusSubmenu(null);
+                                                                navigate("/art/assets");
+                                                            }}
+                                                        >
+                                                            <IconThreeShapes size={14} />
+                                                            <span>添加素材</span>
                                                         </button>
                                                     </div>
                                                 </div>
-                                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", background: "#121214", borderRadius: 9, padding: 3, marginBottom: 12 }}>
-                                                    {(["image", "video"] as const).map((tab) => (
-                                                        <button
-                                                            key={tab}
-                                                            type="button"
-                                                            onClick={() => setModelPopoverTab(tab)}
-                                                            style={{
-                                                                height: 28,
-                                                                borderRadius: 7,
-                                                                border: 0,
-                                                                background: modelPopoverTab === tab ? "#27272a" : "transparent",
-                                                                color: modelPopoverTab === tab ? "#ffffff" : "rgba(255,255,255,0.58)",
-                                                                fontSize: 12.5,
-                                                                fontWeight: modelPopoverTab === tab ? 600 : 500,
-                                                                cursor: "pointer",
-                                                            }}
-                                                        >
-                                                            {tab === "image" ? "Image" : "Video"}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.45)", margin: "0 0 6px 2px" }}>{modelPopoverTab === "image" ? "Image" : "Video"}</div>
-                                                <div style={{ maxHeight: 248, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
-                                                    {(modelPopoverTab === "image" ? imageModels : videoModels).map((m) => {
-                                                        const active = (modelPopoverTab === "image" ? config.imageModel : config.videoModel) === m && !autoModelPref;
-                                                        return (
+                                            </WorkspaceResponsivePanel>
+                                        </div>
+
+                                        <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative" }} onClick={(e) => e.stopPropagation()}>
+                                            <button
+                                                type="button"
+                                                className="lovart-circle-btn"
+                                                title="模型偏好"
+                                                aria-label="模型偏好"
+                                                aria-expanded={modelPopoverOpen}
+                                                onClick={() => {
+                                                    setPlusMenuOpen(false);
+                                                    setPlusSubmenu(null);
+                                                    setModelPopoverOpen((v) => !v);
+                                                }}
+                                                style={{ position: "relative" }}
+                                            >
+                                                <Box size={16} />
+                                                {!autoModelPref ? <span style={{ position: "absolute", top: 5, right: 5, width: 6, height: 6, borderRadius: 999, background: "#38bdf8" }} /> : null}
+                                            </button>
+                                            <WorkspaceResponsivePanel container={heroSheetContainer} open={modelPopoverOpen} onClose={() => setModelPopoverOpen(false)} title="模型偏好">
+                                                <div
+                                                    role="dialog"
+                                                    aria-label="模型偏好设置"
+                                                    className="lovart-hero-model-popover"
+                                                    style={{
+                                                        position: "absolute",
+                                                        top: "calc(100% + 10px)",
+                                                        right: 0,
+                                                        width: 312,
+                                                        background: "#1c1c20",
+                                                        border: "1px solid rgba(255,255,255,0.12)",
+                                                        borderRadius: 16,
+                                                        padding: 14,
+                                                        zIndex: 60,
+                                                        boxShadow: "0 20px 52px rgba(0,0,0,0.72)",
+                                                    }}
+                                                >
+                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                                                        <strong style={{ fontSize: 13.5, color: "#ffffff" }}>模型偏好</strong>
+                                                        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "rgba(255,255,255,0.72)" }}>
+                                                            <span>自动</span>
+                                                            <button type="button" className={`lovart-switch ${autoModelPref ? "is-on" : ""}`} aria-label="自动选择模型" onClick={() => setAutoModelPref((v) => !v)}>
+                                                                <span />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div className="lovart-model-mode-tabs" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", background: "#121214", borderRadius: 9, padding: 3, marginBottom: 12 }}>
+                                                        {(["image", "video"] as const).map((tab) => (
                                                             <button
-                                                                key={m}
+                                                                key={tab}
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    setAutoModelPref(false);
-                                                                    useConfigStore.getState().updateConfig(modelPopoverTab === "image" ? "imageModel" : "videoModel", m);
-                                                                    setModelPopoverOpen(false);
-                                                                }}
+                                                                aria-pressed={modelPopoverTab === tab}
+                                                                onClick={() => setModelPopoverTab(tab)}
                                                                 style={{
-                                                                    display: "flex",
-                                                                    alignItems: "center",
-                                                                    gap: 10,
-                                                                    padding: "9px 10px",
-                                                                    borderRadius: 10,
-                                                                    border: active ? "1px solid rgba(255,255,255,0.28)" : "1px solid transparent",
-                                                                    background: active ? "rgba(255,255,255,0.09)" : "transparent",
-                                                                    color: "#fff",
-                                                                    textAlign: "left",
+                                                                    height: 28,
+                                                                    borderRadius: 7,
+                                                                    border: 0,
+                                                                    background: modelPopoverTab === tab ? "#27272a" : "transparent",
+                                                                    color: modelPopoverTab === tab ? "#ffffff" : "rgba(255,255,255,0.58)",
+                                                                    fontSize: 12.5,
+                                                                    fontWeight: modelPopoverTab === tab ? 600 : 500,
                                                                     cursor: "pointer",
                                                                 }}
                                                             >
-                                                                <Sparkles size={15} style={{ flexShrink: 0, opacity: active ? 1 : 0.72 }} />
-                                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                                    <div style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{designModelOptionLabel(config, m)}</div>
-                                                                    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.48)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>影策系统通道 · 点击即用</div>
-                                                                </div>
-                                                                {active ? <Check size={14} style={{ flexShrink: 0, color: "#86efac" }} /> : <ChevronRight size={14} style={{ flexShrink: 0, opacity: 0.45 }} />}
+                                                                {tab === "image" ? "Image" : "Video"}
                                                             </button>
-                                                        );
-                                                    })}
-                                                    {(modelPopoverTab === "image" ? imageModels : videoModels).length === 0 ? (
-                                                        <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)", padding: 8 }}>小影将自动调度系统后台已启用的图像/视频通道</div>
-                                                    ) : null}
+                                                        ))}
+                                                    </div>
+                                                    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.45)", margin: "0 0 6px 2px" }}>{modelPopoverTab === "image" ? "Image" : "Video"}</div>
+                                                    <div style={{ maxHeight: 248, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+                                                        {(modelPopoverTab === "image" ? imageModels : videoModels).map((m) => {
+                                                            const active = (modelPopoverTab === "image" ? config.imageModel : config.videoModel) === m && !autoModelPref;
+                                                            return (
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    aria-pressed={active}
+                                                                    onClick={() => {
+                                                                        setAutoModelPref(false);
+                                                                        useConfigStore.getState().updateConfig(modelPopoverTab === "image" ? "imageModel" : "videoModel", m);
+                                                                        setModelPopoverOpen(false);
+                                                                    }}
+                                                                    style={{
+                                                                        display: "flex",
+                                                                        alignItems: "center",
+                                                                        gap: 10,
+                                                                        padding: "9px 10px",
+                                                                        borderRadius: 10,
+                                                                        border: active ? "1px solid rgba(255,255,255,0.28)" : "1px solid transparent",
+                                                                        background: active ? "rgba(255,255,255,0.09)" : "transparent",
+                                                                        color: "#fff",
+                                                                        textAlign: "left",
+                                                                        cursor: "pointer",
+                                                                    }}
+                                                                >
+                                                                    <Sparkles size={15} style={{ flexShrink: 0, opacity: active ? 1 : 0.72 }} />
+                                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                                        <div style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{designModelOptionLabel(config, m)}</div>
+                                                                        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.48)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>影策系统通道 · 点击即用</div>
+                                                                    </div>
+                                                                    {active ? <Check size={14} style={{ flexShrink: 0, color: "#86efac" }} /> : <ChevronRight size={14} style={{ flexShrink: 0, opacity: 0.45 }} />}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                        {(modelPopoverTab === "image" ? imageModels : videoModels).length === 0 ? (
+                                                            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)", padding: 8 }}>小影将自动调度系统后台已启用的图像/视频通道</div>
+                                                        ) : null}
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        ) : null}
-                                        <button type="button" className="lovart-send-btn" aria-label="开始创作" onClick={submitHeroComposer}>
-                                            <ArrowUp size={16} strokeWidth={2.4} />
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="lovart-hero-pills">
-                                <button type="button" className="lovart-cat-pill is-accent" onClick={() => navigate("/art/skills")}>
-                                    <Gift size={13} />
-                                    <span>大促 Skills</span>
-                                    <ChevronRight size={13} />
-                                </button>
-                                {(
-                                    [
-                                        { id: "ecommerce", label: "电商", icon: ShoppingBag },
-                                        { id: "social", label: "社交媒体", icon: Heart },
-                                        { id: "brand", label: "品牌", icon: LayoutGrid },
-                                        { id: "creative", label: "创意", icon: Palette },
-                                        { id: "website", label: "网站", icon: Globe },
-                                    ] as const
-                                ).map(({ id, label, icon: Icon }) => (
-                                    <button
-                                        key={id}
-                                        type="button"
-                                        className={`lovart-cat-pill ${activeHeroCatPanel === id ? "is-active" : ""}`}
-                                        style={activeHeroCatPanel === id ? { background: "rgba(255,255,255,0.14)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" } : undefined}
-                                        onClick={() => setActiveHeroCatPanel((cur) => (cur === id ? null : id))}
-                                    >
-                                        <Icon size={13} />
-                                        <span>{label}</span>
-                                    </button>
-                                ))}
-                            </div>
-
-                            {activeHeroCatPanel ? (
-                                <div
-                                    data-testid="hero-category-template-panel"
-                                    style={{
-                                        marginTop: 12,
-                                        width: "100%",
-                                        maxWidth: 680,
-                                        background: "rgba(24,24,28,0.96)",
-                                        border: "1px solid rgba(255,255,255,0.12)",
-                                        borderRadius: 18,
-                                        padding: "10px 12px",
-                                        boxShadow: "0 18px 46px rgba(0,0,0,0.55)",
-                                        textAlign: "left",
-                                    }}
-                                >
-                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                            {(
-                                                [
-                                                    { id: "ecommerce", label: "电商", icon: ShoppingBag },
-                                                    { id: "social", label: "社交媒体", icon: Heart },
-                                                    { id: "brand", label: "品牌", icon: LayoutGrid },
-                                                    { id: "creative", label: "创意", icon: Palette },
-                                                    { id: "website", label: "网站", icon: Globe },
-                                                ] as const
-                                            ).map(({ id, label, icon: Icon }) => (
-                                                <button
-                                                    key={id}
-                                                    type="button"
-                                                    title={label}
-                                                    onClick={() => setActiveHeroCatPanel(id)}
-                                                    style={{
-                                                        width: 28,
-                                                        height: 28,
-                                                        borderRadius: 8,
-                                                        border: 0,
-                                                        background: activeHeroCatPanel === id ? "rgba(255,255,255,0.14)" : "transparent",
-                                                        color: activeHeroCatPanel === id ? "#fff" : "rgba(255,255,255,0.55)",
-                                                        display: "grid",
-                                                        placeItems: "center",
-                                                        cursor: "pointer",
-                                                    }}
-                                                >
-                                                    <Icon size={13.5} />
-                                                </button>
-                                            ))}
-                                        </div>
-                                        <button type="button" className="lovart-rail-icon-btn" aria-label="关闭模板推荐" onClick={() => setActiveHeroCatPanel(null)}>
-                                            <X size={14} />
-                                        </button>
-                                    </div>
-                                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                                        {(
-                                            (
-                                                {
-                                                    ecommerce: [
-                                                        { skillTitle: "Amazon产品列表图片", text: "用「Amazon产品列表图片」生成完整详情页套图、微距卖点图与模块文案" },
-                                                        { skillTitle: "电商促销品牌设计", text: "用「电商促销品牌设计」生成大促主视觉 KV、促销横幅与核心优惠标签" },
-                                                        { skillTitle: "电商直播素材", text: "用「电商直播素材」设计直播间背景大屏、开播预告封面与利益点手举牌" },
-                                                    ],
-                                                    social: [
-                                                        { skillTitle: "封面设计总监", text: "用「封面设计总监」打造高点击率竖版杂志感主视觉与吸睛标题排版" },
-                                                        { skillTitle: "复古照片日记", text: "用「复古照片日记」生成极简胶片拼贴与软木板情绪叙事组图" },
-                                                        { skillTitle: "创作者视觉识别系统", text: "用「创作者视觉识别系统」构建统一自媒体频道头像、横幅与系列封面" },
-                                                    ],
-                                                    brand: [
-                                                        { skillTitle: "品牌识别", text: "用「品牌识别」构建完整品牌标志、户外广告牌与商业礼盒包装系统" },
-                                                        { skillTitle: "海报设计", text: "用「海报设计」创作新古典极简主义艺术展览海报与印刷级排版" },
-                                                        { skillTitle: "角色设定表设计", text: "用「角色设定表设计」输出品牌 IP 三视图、姿态与表情规范设定表" },
-                                                    ],
-                                                    creative: [
-                                                        { skillTitle: "产品电视广告", text: "用「产品电视广告」规划 6 格电影级商业短片分镜故事板与关键帧" },
-                                                        { skillTitle: "动态海报生成器", text: "用「动态海报生成器」生成科幻悬疑剧集对峙构图海报与电影氛围光效" },
-                                                        { skillTitle: "视频重制", text: "用「视频重制」保持经典镜头节奏并替换为全新商品或角色演绎" },
-                                                    ],
-                                                    website: [
-                                                        { skillTitle: "横幅设计", text: "用「横幅设计」输出高审美 SaaS 官网首屏与多尺寸社媒自适应横幅" },
-                                                        { skillTitle: "营销活动生成器", text: "用「营销活动生成器」策划全渠道品牌新品官网落地页与投放视觉矩阵" },
-                                                        { skillTitle: "Meta广告创意", text: "用「Meta广告创意」优化高转化着陆页头图与信息流视觉对比测试稿" },
-                                                    ],
-                                                } as Record<string, Array<{ skillTitle: string; text: string }>>
-                                            )[activeHeroCatPanel] || []
-                                        ).map((tpl) => (
-                                            <button
-                                                key={tpl.skillTitle}
-                                                type="button"
-                                                onClick={() => {
-                                                    const matched = mergedHeroSkills.find((s) => s.title === tpl.skillTitle);
-                                                    if (matched) {
-                                                        setSelectedHeroSkill({
-                                                            id: matched.id,
-                                                            title: matched.title,
-                                                            subtitle: matched.subtitle,
-                                                            prompt: matched.prompt,
-                                                            coverUrl: matched.coverUrl || undefined,
-                                                            backendSkillId: matched.backendSkillId,
-                                                            workflowBrief: matched.workflowBrief,
-                                                        });
-                                                    }
-                                                    setHeroPrompt(tpl.text);
-                                                    setActiveHeroCatPanel(null);
-                                                    heroTextareaRef.current?.focus();
-                                                }}
-                                                style={{
-                                                    display: "flex",
-                                                    alignItems: "center",
-                                                    gap: 8,
-                                                    padding: "8px 10px",
-                                                    borderRadius: 10,
-                                                    border: 0,
-                                                    background: "transparent",
-                                                    color: "rgba(255,255,255,0.88)",
-                                                    fontSize: 12.5,
-                                                    textAlign: "left",
-                                                    cursor: "pointer",
-                                                }}
-                                                onMouseEnter={(e) => {
-                                                    e.currentTarget.style.background = "rgba(255,255,255,0.08)";
-                                                }}
-                                                onMouseLeave={(e) => {
-                                                    e.currentTarget.style.background = "transparent";
-                                                }}
-                                            >
-                                                <span className="lovart-hero-skill-pill" style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}>
-                                                    <ScrollText size={11} style={{ opacity: 0.8 }} />
-                                                    <span>{tpl.skillTitle}</span>
-                                                </span>
-                                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "rgba(255,255,255,0.72)" }}>{tpl.text}</span>
+                                            </WorkspaceResponsivePanel>
+                                            <button type="button" className="lovart-send-btn" aria-label="开始创作" onClick={submitHeroComposer}>
+                                                <ArrowUp size={16} strokeWidth={2.4} />
                                             </button>
-                                        ))}
+                                        </div>
                                     </div>
                                 </div>
-                            ) : null}
-                        </section>
 
-                        {/* Practical Tools: 5 Photographic Before/After Cards + 12 More Tools */}
-                        <section>
-                            <div className="lovart-section-head">
-                                <h2>实用工具</h2>
-                                <button type="button" className="lovart-more-tools-btn" onClick={() => setMoreToolsOpen((v) => !v)}>
-                                    <span>更多工具</span>
-                                    <ChevronDown size={14} style={{ transform: moreToolsOpen ? "rotate(180deg)" : undefined, transition: "transform 0.15s" }} />
-                                </button>
-                            </div>
-
-                            <div className="lovart-tool-cards-grid">
-                                <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("remove-bg")}>
-                                    <ToolCardVisual kind="remove-bg" />
-                                    <span>发丝去背</span>
-                                </button>
-                                <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("extend-video")}>
-                                    <ToolCardVisual kind="extend-video" />
-                                    <span>延长视频</span>
-                                </button>
-                                <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("upscale")}>
-                                    <ToolCardVisual kind="upscale" />
-                                    <span>变清晰</span>
-                                </button>
-                                <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("touch-edit")}>
-                                    <ToolCardVisual kind="touch-edit" />
-                                    <span>精准编辑</span>
-                                </button>
-                                <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("mockup")}>
-                                    <ToolCardVisual kind="mockup" />
-                                    <span>实物效果</span>
-                                </button>
-                            </div>
-
-                            {moreToolsOpen ? (
-                                <div className="lovart-more-tools-grid">
-                                    {MORE_TOOLS_LIST.map(({ id, label, icon: Icon }) => (
-                                        <button key={id} type="button" className="lovart-mini-tool" onClick={() => handleLaunchTool(id)}>
-                                            <Icon size={14} />
+                                <div className="lovart-hero-pills">
+                                    <button type="button" className="lovart-cat-pill is-accent" onClick={() => navigate("/art/skills")}>
+                                        <Gift size={13} />
+                                        <span>大促 Skills</span>
+                                        <ChevronRight size={13} />
+                                    </button>
+                                    {(
+                                        [
+                                            { id: "ecommerce", label: "电商", icon: ShoppingBag },
+                                            { id: "social", label: "社交媒体", icon: Heart },
+                                            { id: "brand", label: "品牌", icon: LayoutGrid },
+                                            { id: "creative", label: "创意", icon: Palette },
+                                            { id: "website", label: "网站", icon: Globe },
+                                        ] as const
+                                    ).map(({ id, label, icon: Icon }) => (
+                                        <button
+                                            key={id}
+                                            type="button"
+                                            className={`lovart-cat-pill ${activeHeroCatPanel === id ? "is-active" : ""}`}
+                                            style={activeHeroCatPanel === id ? { background: "rgba(255,255,255,0.14)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" } : undefined}
+                                            onClick={() => setActiveHeroCatPanel((cur) => (cur === id ? null : id))}
+                                        >
+                                            <Icon size={13} />
                                             <span>{label}</span>
                                         </button>
                                     ))}
                                 </div>
-                            ) : null}
-                        </section>
 
-                        {/* Bottom Feed Tabs */}
-                        <div className="lovart-underline-tabs">
-                            {(
-                                [
-                                    ["explore", "探索"],
-                                    ["assets", "我的素材"],
-                                    ["clipper", "灵感采集"],
-                                    ["pinterest", "Pinterest"],
-                                ] as const
-                            ).map(([id, label]) => (
-                                <button key={id} type="button" className={`lovart-underline-tab ${homeFeedTab === id ? "is-active" : ""}`} onClick={() => setHomeFeedTab(id)}>
-                                    {label}
-                                </button>
-                            ))}
-                        </div>
-
-                        {homeFeedTab === "explore" && (
-                            <>
-                                {/* Category Filter Pills */}
-                                <div style={{ display: "flex", gap: 6, marginBottom: 18, flexWrap: "wrap" }}>
-                                    {SKILL_CATEGORY_OPTIONS.map(({ id, label }) => (
-                                        <button
-                                            key={id}
-                                            type="button"
-                                            onClick={() => setExploreFilter(id)}
-                                            style={{
-                                                height: 30,
-                                                padding: "0 14px",
-                                                borderRadius: 999,
-                                                border: 0,
-                                                background: exploreFilter === id ? "var(--miora-brand, #fa7014)" : "var(--user-surface-muted)",
-                                                color: exploreFilter === id ? "#ffffff" : "var(--user-ink-muted)",
-                                                fontWeight: exploreFilter === id ? 600 : 500,
-                                                fontSize: 12.5,
-                                                cursor: "pointer",
-                                            }}
-                                        >
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
-
-                                {/* 1:1 `用 Skill 快速开始 >` 6-Card Horizontal Strip (`03_home_explore_feed_1.png`) */}
-                                <div className="lovart-section-head" style={{ marginBottom: 12 }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => navigate("/art/skills")}
-                                        style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", padding: 0, color: "#f4f4f5", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+                                {activeHeroCatPanel ? (
+                                    <div
+                                        data-testid="hero-category-template-panel"
+                                        style={{
+                                            marginTop: 12,
+                                            width: "100%",
+                                            maxWidth: 680,
+                                            background: "rgba(24,24,28,0.96)",
+                                            border: "1px solid rgba(255,255,255,0.12)",
+                                            borderRadius: 18,
+                                            padding: "10px 12px",
+                                            boxShadow: "0 18px 46px rgba(0,0,0,0.55)",
+                                            textAlign: "left",
+                                        }}
                                     >
-                                        <span>用 Skill 快速开始</span>
-                                        <ChevronRight size={15} style={{ opacity: 0.7 }} />
+                                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                                {(
+                                                    [
+                                                        { id: "ecommerce", label: "电商", icon: ShoppingBag },
+                                                        { id: "social", label: "社交媒体", icon: Heart },
+                                                        { id: "brand", label: "品牌", icon: LayoutGrid },
+                                                        { id: "creative", label: "创意", icon: Palette },
+                                                        { id: "website", label: "网站", icon: Globe },
+                                                    ] as const
+                                                ).map(({ id, label, icon: Icon }) => (
+                                                    <button
+                                                        key={id}
+                                                        type="button"
+                                                        title={label}
+                                                        onClick={() => setActiveHeroCatPanel(id)}
+                                                        style={{
+                                                            width: 28,
+                                                            height: 28,
+                                                            borderRadius: 8,
+                                                            border: 0,
+                                                            background: activeHeroCatPanel === id ? "rgba(255,255,255,0.14)" : "transparent",
+                                                            color: activeHeroCatPanel === id ? "#fff" : "rgba(255,255,255,0.55)",
+                                                            display: "grid",
+                                                            placeItems: "center",
+                                                            cursor: "pointer",
+                                                        }}
+                                                    >
+                                                        <Icon size={13.5} />
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <button type="button" className="lovart-rail-icon-btn" aria-label="关闭模板推荐" onClick={() => setActiveHeroCatPanel(null)}>
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                            {(
+                                                (
+                                                    {
+                                                        ecommerce: [
+                                                            { skillTitle: "Amazon产品列表图片", text: "用「Amazon产品列表图片」生成完整详情页套图、微距卖点图与模块文案" },
+                                                            { skillTitle: "电商促销品牌设计", text: "用「电商促销品牌设计」生成大促主视觉 KV、促销横幅与核心优惠标签" },
+                                                            { skillTitle: "电商直播素材", text: "用「电商直播素材」设计直播间背景大屏、开播预告封面与利益点手举牌" },
+                                                        ],
+                                                        social: [
+                                                            { skillTitle: "封面设计总监", text: "用「封面设计总监」打造高点击率竖版杂志感主视觉与吸睛标题排版" },
+                                                            { skillTitle: "复古照片日记", text: "用「复古照片日记」生成极简胶片拼贴与软木板情绪叙事组图" },
+                                                            { skillTitle: "创作者视觉识别系统", text: "用「创作者视觉识别系统」构建统一自媒体频道头像、横幅与系列封面" },
+                                                        ],
+                                                        brand: [
+                                                            { skillTitle: "品牌识别", text: "用「品牌识别」构建完整品牌标志、户外广告牌与商业礼盒包装系统" },
+                                                            { skillTitle: "海报设计", text: "用「海报设计」创作新古典极简主义艺术展览海报与印刷级排版" },
+                                                            { skillTitle: "角色设定表设计", text: "用「角色设定表设计」输出品牌 IP 三视图、姿态与表情规范设定表" },
+                                                        ],
+                                                        creative: [
+                                                            { skillTitle: "产品电视广告", text: "用「产品电视广告」规划 6 格电影级商业短片分镜故事板与关键帧" },
+                                                            { skillTitle: "动态海报生成器", text: "用「动态海报生成器」生成科幻悬疑剧集对峙构图海报与电影氛围光效" },
+                                                            { skillTitle: "视频重制", text: "用「视频重制」保持经典镜头节奏并替换为全新商品或角色演绎" },
+                                                        ],
+                                                        website: [
+                                                            { skillTitle: "横幅设计", text: "用「横幅设计」输出高审美 SaaS 官网首屏与多尺寸社媒自适应横幅" },
+                                                            { skillTitle: "营销活动生成器", text: "用「营销活动生成器」策划全渠道品牌新品官网落地页与投放视觉矩阵" },
+                                                            { skillTitle: "Meta广告创意", text: "用「Meta广告创意」优化高转化着陆页头图与信息流视觉对比测试稿" },
+                                                        ],
+                                                    } as Record<string, Array<{ skillTitle: string; text: string }>>
+                                                )[activeHeroCatPanel] || []
+                                            ).map((tpl) => (
+                                                <button
+                                                    key={tpl.skillTitle}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const matched = mergedHeroSkills.find((s) => s.title === tpl.skillTitle);
+                                                        if (matched) {
+                                                            setSelectedHeroSkill({
+                                                                id: matched.id,
+                                                                title: matched.title,
+                                                                subtitle: matched.subtitle,
+                                                                prompt: matched.prompt,
+                                                                coverUrl: matched.coverUrl || undefined,
+                                                                backendSkillId: matched.backendSkillId,
+                                                                workflowBrief: matched.workflowBrief,
+                                                            });
+                                                        }
+                                                        setHeroPrompt(tpl.text);
+                                                        setActiveHeroCatPanel(null);
+                                                        heroTextareaRef.current?.focus();
+                                                    }}
+                                                    style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        gap: 8,
+                                                        padding: "8px 10px",
+                                                        borderRadius: 10,
+                                                        border: 0,
+                                                        background: "transparent",
+                                                        color: "rgba(255,255,255,0.88)",
+                                                        fontSize: 12.5,
+                                                        textAlign: "left",
+                                                        cursor: "pointer",
+                                                    }}
+                                                    onMouseEnter={(e) => {
+                                                        e.currentTarget.style.background = "rgba(255,255,255,0.08)";
+                                                    }}
+                                                    onMouseLeave={(e) => {
+                                                        e.currentTarget.style.background = "transparent";
+                                                    }}
+                                                >
+                                                    <span className="lovart-hero-skill-pill" style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}>
+                                                        <ScrollText size={11} style={{ opacity: 0.8 }} />
+                                                        <span>{tpl.skillTitle}</span>
+                                                    </span>
+                                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "rgba(255,255,255,0.72)" }}>{tpl.text}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : null}
+                            </section>
+
+                            {/* Practical Tools: 5 Photographic Before/After Cards + 12 More Tools */}
+                            <section>
+                                <div className="lovart-section-head">
+                                    <h2>实用工具</h2>
+                                    <button type="button" className="lovart-more-tools-btn" onClick={() => setMoreToolsOpen((v) => !v)}>
+                                        <span>更多工具</span>
+                                        <ChevronDown size={14} style={{ transform: moreToolsOpen ? "rotate(180deg)" : undefined, transition: "transform 0.15s" }} />
                                     </button>
                                 </div>
-                                <div className="lovart-quick-skills-strip">
-                                    {boutiqueHomeSkills.map((sk) => (
-                                        <div
-                                            key={sk.id}
-                                            className="lovart-quick-skill-card"
-                                            onClick={() =>
-                                                openSkillPreFlight({
-                                                    id: sk.id,
-                                                    title: sk.title,
-                                                    subtitle: sk.subtitle,
-                                                    category: sk.category,
-                                                    author: sk.author,
-                                                    uses: sk.uses,
-                                                    saves: sk.saves,
-                                                    coverUrl: sk.coverUrl,
-                                                    coverType: sk.coverType,
-                                                    examples: sk.examples,
-                                                    prompt: sk.prompt,
-                                                    maxUpload: sk.maxUpload,
-                                                    uploadHint: sk.uploadHint,
-                                                    workflowBrief: sk.workflowBrief,
-                                                    backendSkillId: sk.backendSkillId,
-                                                })
-                                            }
-                                        >
-                                            <div className="lovart-quick-skill-thumb">
-                                                <ArtSkillThumb title={sk.title} subtitle={sk.subtitle} category={sk.category} coverUrl={sk.coverUrl} fallbackCover={sk.fallbackCover} coverType={sk.coverType} variant="card" />
-                                                <div className="lovart-masonry-hover-cta">
-                                                    <span className="lovart-white-pill-btn" style={{ height: 28, padding: "0 12px", fontSize: 11.5 }}>
-                                                        开始制作
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <strong>{sk.title}</strong>
-                                            <small>{sk.subtitle}</small>
-                                        </div>
-                                    ))}
+
+                                <div className="lovart-tool-cards-grid">
+                                    <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("remove-bg")}>
+                                        <ToolCardVisual kind="remove-bg" />
+                                        <span>发丝去背</span>
+                                    </button>
+                                    <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("extend-video")}>
+                                        <ToolCardVisual kind="extend-video" />
+                                        <span>延长视频</span>
+                                    </button>
+                                    <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("upscale")}>
+                                        <ToolCardVisual kind="upscale" />
+                                        <span>变清晰</span>
+                                    </button>
+                                    <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("touch-edit")}>
+                                        <ToolCardVisual kind="touch-edit" />
+                                        <span>精准编辑</span>
+                                    </button>
+                                    <button type="button" className="lovart-tool-card" onClick={() => handleLaunchTool("mockup")}>
+                                        <ToolCardVisual kind="mockup" />
+                                        <span>实物效果</span>
+                                    </button>
                                 </div>
 
-                                {/* 1:1 Campaign Spotlight Hero Banner (matching home_more_tools.png) */}
-                                <div className="lovart-campaign-banner">
-                                    <div className="lovart-campaign-left">
-                                        <h3 style={{ fontSize: 25, fontWeight: 500, color: "#e9888b", margin: "0 0 10px", fontFamily: "Georgia, 'Songti SC', serif", letterSpacing: "-0.01em" }}>让你的品牌大促营销脱颖而出</h3>
-                                        <button
-                                            type="button"
-                                            onClick={() => navigate("/art/skills")}
-                                            style={{
-                                                background: "transparent",
-                                                border: 0,
-                                                padding: 0,
-                                                color: "rgba(255,255,255,0.58)",
-                                                fontSize: 13.5,
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: 4,
-                                                cursor: "pointer",
-                                                alignSelf: "flex-start",
-                                            }}
-                                        >
-                                            <span>发现适合大促营销的 Skills</span>
-                                            <ChevronRight size={14} />
-                                        </button>
-                                    </div>
-                                    <div className="lovart-campaign-cards">
-                                        {CAMPAIGN_SPOTLIGHT_CARDS.map((card) => (
-                                            <button key={card.id} type="button" className="lovart-campaign-card" onClick={() => openSkillPreFlight(card)}>
-                                                <div className="lovart-campaign-card-thumb">
-                                                    <img src={card.coverUrl} alt={card.title} loading="eager" decoding="async" />
-                                                </div>
-                                                <span>{card.title}</span>
+                                {moreToolsOpen ? (
+                                    <div className="lovart-more-tools-grid">
+                                        {MORE_TOOLS_LIST.map(({ id, label, icon: Icon }) => (
+                                            <button key={id} type="button" className="lovart-mini-tool" onClick={() => handleLaunchTool(id)}>
+                                                <Icon size={14} />
+                                                <span>{label}</span>
                                             </button>
                                         ))}
                                     </div>
-                                </div>
+                                ) : null}
+                            </section>
 
-                                {/* 4-Column Masonry Showcase Waterfall -> Opens Two-Column Skill Launch Modal (`Image 5`) */}
-                                <div className="lovart-section-head" style={{ marginBottom: 14 }}>
-                                    <h2>创意画板精选</h2>
-                                    <button type="button" className="lovart-more-tools-btn" onClick={() => navigate("/art/skills")}>
-                                        <span>全部设计 Skills</span>
-                                        <ChevronRight size={14} />
+                            {/* Bottom Feed Tabs */}
+                            <div className="lovart-underline-tabs">
+                                {(
+                                    [
+                                        ["explore", "探索"],
+                                        ["assets", "我的素材"],
+                                        ["clipper", "灵感采集"],
+                                        ["pinterest", "Pinterest"],
+                                    ] as const
+                                ).map(([id, label]) => (
+                                    <button key={id} type="button" className={`lovart-underline-tab ${homeFeedTab === id ? "is-active" : ""}`} onClick={() => setHomeFeedTab(id)}>
+                                        {label}
                                     </button>
-                                </div>
+                                ))}
+                            </div>
 
-                                <div className="lovart-masonry-columns">
-                                    {filteredShowcase.map((item, idx) => (
-                                        <div
-                                            key={`${item.id}-${idx}`}
-                                            className="lovart-masonry-card"
-                                            onClick={() =>
-                                                openSkillPreFlight({
-                                                    id: item.id,
-                                                    title: item.title,
-                                                    subtitle: item.subtitle || `基于「${item.title}」专业工作流从概念到成品自动排版交付`,
-                                                    author: item.author,
-                                                    uses: item.uses,
-                                                    saves: item.saves,
-                                                    coverUrl: item.coverUrl,
-                                                    coverType: item.mediaType,
-                                                    examples: item.examples,
-                                                    prompt: item.prompt,
-                                                    maxUpload: item.maxUpload,
-                                                    uploadHint: item.uploadHint,
-                                                    workflowBrief: item.workflowBrief,
-                                                })
-                                            }
-                                        >
-                                            <div className="lovart-masonry-art">
-                                                <img src={item.coverUrl} alt={item.title} style={{ width: "100%", height: "auto", display: "block" }} loading={idx < 8 ? "eager" : "lazy"} decoding="async" />
-                                                <span className="lovart-masonry-media-badge">{item.mediaType === "video" ? <Play size={10} /> : <ImageIcon size={11} />}</span>
-                                                <div className="lovart-masonry-hover-cta">
-                                                    <span className="lovart-white-pill-btn">开始制作</span>
-                                                </div>
-                                            </div>
-                                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-                                                <strong style={{ fontSize: 13, fontWeight: 500, color: "#f4f4f5" }}>{item.title}</strong>
-                                                {item.badge ? <span className="lovart-skill-case-tag">{item.badge}</span> : null}
-                                            </div>
-                                        </div>
-                                    ))}
-
-                                    {/* Authentic Clipper Promo Card embedded in Masonry (home_scrolled_1100.png) */}
-                                    <div
-                                        className="lovart-masonry-card"
-                                        style={{
-                                            borderRadius: 14,
-                                            background: "#19191b",
-                                            border: "1px solid rgba(255,255,255,0.06)",
-                                            padding: "18px 14px 20px",
-                                            textAlign: "center",
-                                        }}
-                                        onClick={() => setHomeFeedTab("clipper")}
-                                    >
-                                        <div style={{ borderRadius: 10, overflow: "hidden", marginBottom: 16 }}>
-                                            <img src={CLIPPER_PROMO_URL} alt="随处捕捉灵感" style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
-                                        </div>
-                                        <strong style={{ fontSize: 14, fontWeight: 600, color: "#ffffff", display: "block", marginBottom: 6 }}>随处捕捉灵感</strong>
-                                        <p style={{ fontSize: 12, color: "rgba(255,255,255,0.48)", margin: "0 0 14px" }}>网页图片一键传入参考素材</p>
-                                        <span className="lovart-white-pill-btn" style={{ height: 32, padding: "0 16px", fontSize: 12.5 }}>
-                                            打开网页采集
-                                        </span>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-
-                        {/* TAB 2: 我的素材 (`homeFeedTab === "assets"` — Rich Bento Showcase + Category Filter & Cards, fixing Image 6!) */}
-                        {homeFeedTab === "assets" && (
-                            <div>
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 10 }}>
-                                    <div style={{ display: "flex", gap: 6 }}>
-                                        {(
-                                            [
-                                                ["brand", "品牌套件"],
-                                                ["character", "角色"],
-                                                ["product", "产品"],
-                                                ["custom", "自定义"],
-                                            ] as const
-                                        ).map(([id, label]) => (
+                            {homeFeedTab === "explore" && (
+                                <>
+                                    {/* Category Filter Pills */}
+                                    <div style={{ display: "flex", gap: 6, marginBottom: 18, flexWrap: "wrap" }}>
+                                        {SKILL_CATEGORY_OPTIONS.map(({ id, label }) => (
                                             <button
                                                 key={id}
                                                 type="button"
-                                                onClick={() => setHomeAssetSubTab(id)}
+                                                onClick={() => setExploreFilter(id)}
                                                 style={{
                                                     height: 30,
                                                     padding: "0 14px",
                                                     borderRadius: 999,
                                                     border: 0,
-                                                    background: homeAssetSubTab === id ? "rgba(255,255,255,0.12)" : "transparent",
-                                                    color: homeAssetSubTab === id ? "#fff" : "rgba(255,255,255,0.52)",
+                                                    background: exploreFilter === id ? "var(--miora-brand, #fa7014)" : "var(--user-surface-muted)",
+                                                    color: exploreFilter === id ? "#ffffff" : "var(--user-ink-muted)",
+                                                    fontWeight: exploreFilter === id ? 600 : 500,
                                                     fontSize: 12.5,
                                                     cursor: "pointer",
                                                 }}
@@ -2240,485 +2040,663 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                             </button>
                                         ))}
                                     </div>
-                                    <button type="button" className="lovart-mini-tool" onClick={() => navigate("/art/assets")}>
-                                        <Plus size={13} />
-                                        <span>打开我的素材工作台</span>
-                                    </button>
-                                </div>
 
-                                {(homeAssetSubTab === "brand" ? memoryStore.brandKits.length === 0 : memoryStore.categorizedAssets.filter((a) => a.category === homeAssetSubTab).length === 0) ? (
-                                    <div className="lovart-home-feature-showcase">
-                                        <div className="lovart-home-feature-visual">
-                                            <BrandKitMoodboardShowcase />
-                                        </div>
-                                        <div className="lovart-home-feature-copy">
-                                            <h3>{homeAssetSubTab === "brand" ? "保持品牌视觉风格始终一致" : `沉淀可复用的${homeAssetSubTab === "character" ? "角色设定" : homeAssetSubTab === "product" ? "产品实拍" : "自定义视觉"}资产`}</h3>
-                                            <p>
-                                                {homeAssetSubTab === "brand"
-                                                    ? "集中管理品牌描述、Logo、标准色板、字体与情绪板照片，在画布对话中一键添加到小影上下文。"
-                                                    : "上传多角度主体照片与外观特征说明，跨画布创作时一键添加到对话保持角色与商品外观统一。"}
-                                            </p>
-                                            <div style={{ display: "flex", gap: 10 }}>
-                                                <button type="button" className="lovart-white-pill-btn" onClick={() => navigate("/art/assets")}>
-                                                    <Plus size={14} style={{ marginRight: 4 }} />
-                                                    <span>{homeAssetSubTab === "brand" ? "创建品牌套件" : "立即新建素材"}</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ) : homeAssetSubTab === "brand" ? (
-                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
-                                        {memoryStore.brandKits.map((kit) => (
-                                            <div key={kit.id} style={{ borderRadius: 16, background: "#1b1b1e", border: "1px solid rgba(255,255,255,0.08)", padding: 18 }}>
-                                                <strong style={{ fontSize: 15, display: "block", marginBottom: 6 }}>{kit.name || "未命名"}</strong>
-                                                <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.5)", margin: "0 0 12px" }}>{kit.tagline || "品牌视觉套件"}</p>
-                                                <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
-                                                    {kit.colors.map((c, i) => (
-                                                        <span key={i} style={{ width: 24, height: 24, borderRadius: 6, background: c, border: "1px solid rgba(255,255,255,0.18)" }} />
-                                                    ))}
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    className="lovart-white-pill-btn"
-                                                    style={{ width: "100%", height: 32, fontSize: 12.5 }}
-                                                    onClick={() => void createAndOpenProject({ title: `${kit.name} 设计`, prompt: `请严格遵循品牌套件「${kit.name}」${kit.colors.length ? `（主色 ${kit.colors.join("/")}）` : ""}进行创作：` })}
-                                                >
-                                                    带入画布对话
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16 }}>
-                                        {memoryStore.categorizedAssets
-                                            .filter((a) => a.category === homeAssetSubTab)
-                                            .map((asset) => (
-                                                <div key={asset.id} style={{ borderRadius: 14, overflow: "hidden", background: "#1b1b1e", border: "1px solid rgba(255,255,255,0.08)" }}>
-                                                    {asset.url ? <img src={asset.url} alt={asset.name} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} /> : null}
-                                                    <div style={{ padding: 12 }}>
-                                                        <strong style={{ fontSize: 13.5, display: "block", marginBottom: 8 }}>{asset.name}</strong>
-                                                        <button
-                                                            type="button"
-                                                            className="lovart-mini-tool"
-                                                            style={{ width: "100%", justifyContent: "center" }}
-                                                            onClick={() => {
-                                                                if (asset.url) sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: asset.url, name: asset.name }]));
-                                                                void createAndOpenProject({ title: asset.name, prompt: `请结合参考素材「${asset.name}」${asset.note ? `（${asset.note}）` : ""}进行视觉创作：` });
-                                                            }}
-                                                        >
-                                                            带入画布对话
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {/* TAB 3: 灵感采集 (`homeFeedTab === "clipper"` — Live Web Image Extractor Plugin + Promo Card + Clipped Masonry!) */}
-                        {homeFeedTab === "clipper" && (
-                            <div>
-                                <div className="lovart-home-feature-showcase" style={{ marginBottom: 24 }}>
-                                    <div className="lovart-home-feature-visual" style={{ maxWidth: 360 }}>
-                                        <img src={CLIPPER_PROMO_URL} alt="随处收藏灵感" style={{ width: "100%", borderRadius: 14, display: "block" }} />
-                                    </div>
-                                    <div className="lovart-home-feature-copy">
-                                        <h3>网页图片抓取与灵感采集插件</h3>
-                                        <p>粘贴任意网页链接或图片直链，一键提取图片并传入画布参考素材；还可安装 Chrome / Edge 浏览器扩展，在任意网站悬停图片一键保存。</p>
-                                        <div style={{ display: "flex", gap: 8, width: "100%", maxWidth: 520, marginBottom: 12 }}>
-                                            <input
-                                                value={homeClipUrl}
-                                                onChange={(e) => setHomeClipUrl(e.target.value)}
-                                                placeholder="输入网页链接或图片直链提取图片，例如 https://www.apple.com.cn"
-                                                onKeyDown={(e) => {
-                                                    if (e.key === "Enter" && homeClipUrl.trim()) void handleHomeClipFetch();
-                                                }}
-                                                style={{
-                                                    flex: 1,
-                                                    height: 38,
-                                                    borderRadius: 10,
-                                                    border: "1px solid rgba(255,255,255,0.14)",
-                                                    background: "#121215",
-                                                    color: "#fff",
-                                                    padding: "0 14px",
-                                                    fontSize: 13,
-                                                    outline: "none",
-                                                }}
-                                            />
-                                            <button type="button" className="lovart-white-pill-btn" disabled={!homeClipUrl.trim() || homeClipLoading} onClick={() => void handleHomeClipFetch()}>
-                                                {homeClipLoading ? "正在抓取…" : "抓取网页图片"}
-                                            </button>
-                                        </div>
-                                        {homeClipError ? <p style={{ color: "#f87171", fontSize: 12.5, margin: "0 0 10px" }}>{homeClipError}</p> : null}
-                                        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
-                                            <button
-                                                type="button"
-                                                onClick={() => setHubClipperModalOpen(true)}
-                                                style={{
-                                                    display: "inline-flex",
-                                                    alignItems: "center",
-                                                    gap: 6,
-                                                    height: 32,
-                                                    padding: "0 14px",
-                                                    borderRadius: 999,
-                                                    background: hubClipperStatus.installed ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.1)",
-                                                    border: hubClipperStatus.installed ? "1px solid rgba(34,197,94,0.4)" : "1px solid rgba(255,255,255,0.18)",
-                                                    color: hubClipperStatus.installed ? "#86efac" : "#ffffff",
-                                                    fontWeight: 600,
-                                                    fontSize: 12.5,
-                                                    cursor: "pointer",
-                                                }}
-                                            >
-                                                <IconClipperBox size={13} /> {hubClipperStatus.installed ? `✓ 浏览器采集插件已就绪${hubClipperStatus.autoDetected ? ` (v${hubClipperStatus.version})` : ""} · 用法/更新` : "安装浏览器采集插件 (.zip)"}
-                                            </button>
-                                            <span>悬停网页任意图片显示「Save to 影策」保存按钮，支持需登录网页</span>
-                                        </div>
-                                        <ArtClipperInstallModal open={hubClipperModalOpen} onClose={() => setHubClipperModalOpen(false)} />
-                                    </div>
-                                </div>
-
-                                {homeClippedResult ? (
-                                    <div style={{ marginBottom: 28 }}>
-                                        <div className="lovart-section-head" style={{ marginBottom: 12 }}>
-                                            <h2>
-                                                已从「{homeClippedResult.title || homeClippedResult.siteName || homeClippedResult.url}」抓取 {homeClippedResult.images.length} 张图片
-                                            </h2>
-                                            {homeClippedResult.images.length > 0 ? (
-                                                <button
-                                                    type="button"
-                                                    className="lovart-white-pill-btn"
-                                                    onClick={() => {
-                                                        const topImgs = homeClippedResult.images.slice(0, 5).map((img, i) => ({ url: img.proxyUrl || img.url, name: img.alt || `网页参考${i + 1}` }));
-                                                        topImgs.forEach((it) => memoryStore.addClippedImage({ url: it.url, title: it.name, sourceUrl: homeClippedResult.url }));
-                                                        sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify(topImgs));
-                                                        void createAndOpenProject({ title: homeClippedResult.title || "网页灵感参考", prompt: "请参考我从网页抓取的这组视觉图片风格与构图进行创作：" });
-                                                    }}
-                                                >
-                                                    将前 {Math.min(5, homeClippedResult.images.length)} 张传入参考并开启画布
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 14 }}>
-                                            {homeClippedResult.images.map((img, idx) => {
-                                                const u = img.proxyUrl || img.url;
-                                                return (
-                                                    <div key={`${u}-${idx}`} style={{ borderRadius: 12, overflow: "hidden", background: "#1b1b1e", border: "1px solid rgba(255,255,255,0.08)" }}>
-                                                        <img src={u} alt={img.alt || ""} style={{ width: "100%", height: 168, objectFit: "cover", display: "block" }} loading="lazy" />
-                                                        <div style={{ padding: 10, display: "flex", gap: 6 }}>
-                                                            <button
-                                                                type="button"
-                                                                className="lovart-mini-tool"
-                                                                style={{ flex: 1, justifyContent: "center", fontSize: 12 }}
-                                                                onClick={() => memoryStore.addClippedImage({ url: u, title: img.alt || homeClippedResult.title || "网页采集", sourceUrl: homeClippedResult.url })}
-                                                            >
-                                                                收藏灵感
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="lovart-white-pill-btn"
-                                                                style={{ flex: 1, height: 30, fontSize: 12 }}
-                                                                onClick={() => {
-                                                                    memoryStore.addClippedImage({ url: u, title: img.alt || "网页参考", sourceUrl: homeClippedResult.url });
-                                                                    sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: u, name: img.alt || "网页参考图" }]));
-                                                                    void createAndOpenProject({ title: homeClippedResult.title || "网页灵感创作", prompt: "请以这张网页图片作为视觉参考进行创作：" });
-                                                                }}
-                                                            >
-                                                                传入参考创作
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                ) : null}
-
-                                {memoryStore.clippedImages.length > 0 ? (
-                                    <>
-                                        <div className="lovart-section-head" style={{ marginBottom: 12 }}>
-                                            <h2>已收藏的网页参考素材（{memoryStore.clippedImages.length}）</h2>
-                                        </div>
-                                        <div className="lovart-masonry-columns">
-                                            {memoryStore.clippedImages.map((clip) => (
-                                                <div key={clip.id} className="lovart-masonry-card">
-                                                    <div className="lovart-masonry-art">
-                                                        <img src={clip.url} alt={clip.title} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
-                                                        <div className="lovart-masonry-hover-cta">
-                                                            <button
-                                                                type="button"
-                                                                className="lovart-white-pill-btn"
-                                                                onClick={() => {
-                                                                    sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: clip.url, name: clip.title }]));
-                                                                    void createAndOpenProject({ title: clip.title, prompt: `请以「${clip.title}」作为视觉参考进行创作：` });
-                                                                }}
-                                                            >
-                                                                传入画布参考
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </>
-                                ) : null}
-                            </div>
-                        )}
-
-                        {/* TAB 4: Pinterest (`homeFeedTab === "pinterest"` — Live Search + Hot Tags + 4-Col Masonry!) */}
-                        {homeFeedTab === "pinterest" && (
-                            <div>
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
-                                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                                        {["极简海报", "包装设计", "电商主图", "时尚人像", "建筑空间", "品牌排版"].map((tag) => (
-                                            <button
-                                                key={tag}
-                                                type="button"
-                                                onClick={() => {
-                                                    setHomePinQuery(tag);
-                                                    void handleHomePinSearch(tag);
-                                                }}
-                                                style={{
-                                                    height: 30,
-                                                    padding: "0 14px",
-                                                    borderRadius: 999,
-                                                    border: 0,
-                                                    background: homePinQuery === tag ? "rgba(255,255,255,0.12)" : "transparent",
-                                                    color: homePinQuery === tag ? "#fff" : "rgba(255,255,255,0.55)",
-                                                    fontSize: 12.5,
-                                                    cursor: "pointer",
-                                                }}
-                                            >
-                                                {tag}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    <div style={{ display: "flex", gap: 8 }}>
-                                        <input
-                                            value={homePinQuery}
-                                            onChange={(e) => setHomePinQuery(e.target.value)}
-                                            placeholder="搜索 Pinterest 视觉灵感…"
-                                            onKeyDown={(e) => {
-                                                if (e.key === "Enter" && homePinQuery.trim()) void handleHomePinSearch();
-                                            }}
-                                            style={{
-                                                width: 240,
-                                                height: 34,
-                                                borderRadius: 999,
-                                                border: "1px solid rgba(255,255,255,0.12)",
-                                                background: "#1b1b1e",
-                                                color: "#fff",
-                                                padding: "0 14px",
-                                                fontSize: 12.5,
-                                                outline: "none",
-                                            }}
-                                        />
-                                        <button type="button" className="lovart-mini-tool" disabled={homePinLoading} onClick={() => void handleHomePinSearch()}>
-                                            <Search size={13} />
-                                            <span>{homePinLoading ? "搜索中…" : "搜索"}</span>
+                                    {/* 1:1 `用 Skill 快速开始 >` 6-Card Horizontal Strip (`03_home_explore_feed_1.png`) */}
+                                    <div className="lovart-section-head" style={{ marginBottom: 12 }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => navigate("/art/skills")}
+                                            style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", padding: 0, color: "#f4f4f5", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+                                        >
+                                            <span>用 Skill 快速开始</span>
+                                            <ChevronRight size={15} style={{ opacity: 0.7 }} />
                                         </button>
                                     </div>
-                                </div>
+                                    <div className="lovart-quick-skills-strip">
+                                        {boutiqueHomeSkills.map((sk) => (
+                                            <div
+                                                key={sk.id}
+                                                className="lovart-quick-skill-card"
+                                                onClick={() =>
+                                                    openSkillPreFlight({
+                                                        id: sk.id,
+                                                        title: sk.title,
+                                                        subtitle: sk.subtitle,
+                                                        category: sk.category,
+                                                        author: sk.author,
+                                                        uses: sk.uses,
+                                                        saves: sk.saves,
+                                                        coverUrl: sk.coverUrl,
+                                                        coverType: sk.coverType,
+                                                        examples: sk.examples,
+                                                        prompt: sk.prompt,
+                                                        maxUpload: sk.maxUpload,
+                                                        uploadHint: sk.uploadHint,
+                                                        workflowBrief: sk.workflowBrief,
+                                                        backendSkillId: sk.backendSkillId,
+                                                    })
+                                                }
+                                            >
+                                                <div className="lovart-quick-skill-thumb">
+                                                    <ArtSkillThumb title={sk.title} subtitle={sk.subtitle} category={sk.category} coverUrl={sk.coverUrl} fallbackCover={sk.fallbackCover} coverType={sk.coverType} variant="card" />
+                                                    <div className="lovart-masonry-hover-cta">
+                                                        <span className="lovart-white-pill-btn" style={{ height: 28, padding: "0 12px", fontSize: 11.5 }}>
+                                                            开始制作
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <strong>{sk.title}</strong>
+                                                <small>{sk.subtitle}</small>
+                                            </div>
+                                        ))}
+                                    </div>
 
-                                <div className="lovart-masonry-columns">
-                                    {(homePins.length > 0
-                                        ? homePins.map((pin) => ({
-                                              id: pin.id,
-                                              title: pin.title || "Pinterest 灵感",
-                                              coverUrl: pin.proxyImageUrl || pin.proxyThumbUrl,
-                                          }))
-                                        : LOVART_SHOWCASE_ITEMS.slice(0, 12).map((it) => ({ id: it.id, title: it.title, coverUrl: it.coverUrl }))
-                                    ).map((pin) => (
-                                        <div
-                                            key={pin.id}
-                                            className="lovart-masonry-card"
-                                            onClick={() => {
-                                                sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: pin.coverUrl, name: pin.title }]));
-                                                void createAndOpenProject({ title: pin.title, prompt: `请参考这张灵感图「${pin.title}」的构图、色调与光影氛围进行创作：` });
-                                            }}
-                                        >
-                                            <div className="lovart-masonry-art">
-                                                <img src={pin.coverUrl} alt={pin.title} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
-                                                <div className="lovart-masonry-hover-cta">
-                                                    <span className="lovart-white-pill-btn">传入参考创作</span>
+                                    {/* 1:1 Campaign Spotlight Hero Banner (matching home_more_tools.png) */}
+                                    <div className="lovart-campaign-banner">
+                                        <div className="lovart-campaign-left">
+                                            <h3 style={{ fontSize: 25, fontWeight: 500, color: "#e9888b", margin: "0 0 10px", fontFamily: "Georgia, 'Songti SC', serif", letterSpacing: "-0.01em" }}>让你的品牌大促营销脱颖而出</h3>
+                                            <button
+                                                type="button"
+                                                onClick={() => navigate("/art/skills")}
+                                                style={{
+                                                    background: "transparent",
+                                                    border: 0,
+                                                    padding: 0,
+                                                    color: "rgba(255,255,255,0.58)",
+                                                    fontSize: 13.5,
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    gap: 4,
+                                                    cursor: "pointer",
+                                                    alignSelf: "flex-start",
+                                                }}
+                                            >
+                                                <span>发现适合大促营销的 Skills</span>
+                                                <ChevronRight size={14} />
+                                            </button>
+                                        </div>
+                                        <div className="lovart-campaign-cards">
+                                            {CAMPAIGN_SPOTLIGHT_CARDS.map((card) => (
+                                                <button key={card.id} type="button" className="lovart-campaign-card" onClick={() => openSkillPreFlight(card)}>
+                                                    <div className="lovart-campaign-card-thumb">
+                                                        <img src={card.coverUrl} alt={card.title} loading="eager" decoding="async" />
+                                                    </div>
+                                                    <span>{card.title}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* 4-Column Masonry Showcase Waterfall -> Opens Two-Column Skill Launch Modal (`Image 5`) */}
+                                    <div className="lovart-section-head" style={{ marginBottom: 14 }}>
+                                        <h2>创意画板精选</h2>
+                                        <button type="button" className="lovart-more-tools-btn" onClick={() => navigate("/art/skills")}>
+                                            <span>全部设计 Skills</span>
+                                            <ChevronRight size={14} />
+                                        </button>
+                                    </div>
+
+                                    <div className="lovart-masonry-columns">
+                                        {filteredShowcase.map((item, idx) => (
+                                            <div
+                                                key={`${item.id}-${idx}`}
+                                                className="lovart-masonry-card"
+                                                onClick={() =>
+                                                    openSkillPreFlight({
+                                                        id: item.id,
+                                                        title: item.title,
+                                                        subtitle: item.subtitle || `基于「${item.title}」专业工作流从概念到成品自动排版交付`,
+                                                        author: item.author,
+                                                        uses: item.uses,
+                                                        saves: item.saves,
+                                                        coverUrl: item.coverUrl,
+                                                        coverType: item.mediaType,
+                                                        examples: item.examples,
+                                                        prompt: item.prompt,
+                                                        maxUpload: item.maxUpload,
+                                                        uploadHint: item.uploadHint,
+                                                        workflowBrief: item.workflowBrief,
+                                                    })
+                                                }
+                                            >
+                                                <div className="lovart-masonry-art">
+                                                    <img src={item.coverUrl} alt={item.title} style={{ width: "100%", height: "auto", display: "block" }} loading={idx < 8 ? "eager" : "lazy"} decoding="async" />
+                                                    <span className="lovart-masonry-media-badge">{item.mediaType === "video" ? <Play size={10} /> : <ImageIcon size={11} />}</span>
+                                                    <div className="lovart-masonry-hover-cta">
+                                                        <span className="lovart-white-pill-btn">开始制作</span>
+                                                    </div>
+                                                </div>
+                                                <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                                                    <strong style={{ fontSize: 13, fontWeight: 500, color: "#f4f4f5" }}>{item.title}</strong>
+                                                    {item.badge ? <span className="lovart-skill-case-tag">{item.badge}</span> : null}
                                                 </div>
                                             </div>
-                                            <div style={{ marginTop: 6, fontSize: 12.5, color: "rgba(255,255,255,0.75)" }}>{pin.title}</div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+                                        ))}
 
-                        {/* Sticky Bottom Floating Pill Composer when scrolled down (matching Lovart 2.0 synced composer + Skill pill) */}
-                        {showStickyComposer ? (
-                            <div className="lovart-sticky-bottom-composer" data-testid="sticky-bottom-composer" onClick={(e) => e.stopPropagation()}>
-                                {selectedHeroSkill || heroAttachments.length > 0 ? (
-                                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                        {selectedHeroSkill ? (
-                                            <span className="lovart-hero-skill-pill" title={selectedHeroSkill.title}>
-                                                <ScrollText size={13} style={{ opacity: 0.78, flexShrink: 0 }} />
-                                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selectedHeroSkill.title}</span>
+                                        {/* Authentic Clipper Promo Card embedded in Masonry (home_scrolled_1100.png) */}
+                                        <div
+                                            className="lovart-masonry-card"
+                                            style={{
+                                                borderRadius: 14,
+                                                background: "#19191b",
+                                                border: "1px solid rgba(255,255,255,0.06)",
+                                                padding: "18px 14px 20px",
+                                                textAlign: "center",
+                                            }}
+                                            onClick={() => setHomeFeedTab("clipper")}
+                                        >
+                                            <div style={{ borderRadius: 10, overflow: "hidden", marginBottom: 16 }}>
+                                                <img src={CLIPPER_PROMO_URL} alt="随处捕捉灵感" style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                                            </div>
+                                            <strong style={{ fontSize: 14, fontWeight: 600, color: "#ffffff", display: "block", marginBottom: 6 }}>随处捕捉灵感</strong>
+                                            <p style={{ fontSize: 12, color: "rgba(255,255,255,0.48)", margin: "0 0 14px" }}>网页图片一键传入参考素材</p>
+                                            <span className="lovart-white-pill-btn" style={{ height: 32, padding: "0 16px", fontSize: 12.5 }}>
+                                                打开网页采集
+                                            </span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+
+                            {/* TAB 2: 我的素材 (`homeFeedTab === "assets"` — Rich Bento Showcase + Category Filter & Cards, fixing Image 6!) */}
+                            {homeFeedTab === "assets" && (
+                                <div>
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, flexWrap: "wrap", gap: 10 }}>
+                                        <div style={{ display: "flex", gap: 6 }}>
+                                            {(
+                                                [
+                                                    ["brand", "品牌套件"],
+                                                    ["character", "角色"],
+                                                    ["product", "产品"],
+                                                    ["custom", "自定义"],
+                                                ] as const
+                                            ).map(([id, label]) => (
                                                 <button
+                                                    key={id}
                                                     type="button"
-                                                    aria-label="移除已调用技能"
-                                                    onClick={() => setSelectedHeroSkill(null)}
+                                                    onClick={() => setHomeAssetSubTab(id)}
                                                     style={{
-                                                        width: 15,
-                                                        height: 15,
+                                                        height: 30,
+                                                        padding: "0 14px",
                                                         borderRadius: 999,
                                                         border: 0,
-                                                        background: "rgba(255,255,255,0.12)",
-                                                        color: "rgba(255,255,255,0.8)",
-                                                        display: "grid",
-                                                        placeItems: "center",
+                                                        background: homeAssetSubTab === id ? "rgba(255,255,255,0.12)" : "transparent",
+                                                        color: homeAssetSubTab === id ? "#fff" : "rgba(255,255,255,0.52)",
+                                                        fontSize: 12.5,
                                                         cursor: "pointer",
                                                     }}
                                                 >
-                                                    <X size={9} />
+                                                    {label}
                                                 </button>
-                                            </span>
-                                        ) : null}
-                                        {heroAttachments.map((att) => (
-                                            <span
-                                                key={att.id}
-                                                style={{
-                                                    display: "inline-flex",
-                                                    alignItems: "center",
-                                                    gap: 5,
-                                                    height: 26,
-                                                    padding: "0 6px 0 4px",
-                                                    borderRadius: 7,
-                                                    background: "rgba(255,255,255,0.06)",
-                                                    border: "1px solid rgba(255,255,255,0.12)",
-                                                    fontSize: 11,
-                                                    color: "#e4e4e7",
-                                                }}
-                                            >
-                                                <img src={att.url} alt="" style={{ width: 16, height: 16, borderRadius: 4, objectFit: "cover" }} />
-                                                <span style={{ maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{att.name}</span>
-                                                <button
-                                                    type="button"
-                                                    aria-label="移除附件"
-                                                    onClick={() => setHeroAttachments((prev) => prev.filter((item) => item.id !== att.id))}
-                                                    style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.65)", cursor: "pointer", padding: 0, display: "grid", placeItems: "center" }}
-                                                >
-                                                    <X size={10} />
-                                                </button>
-                                            </span>
-                                        ))}
-                                    </div>
-                                ) : null}
-                                <input
-                                    value={heroPrompt}
-                                    onChange={(e) => setHeroPrompt(e.target.value)}
-                                    placeholder={selectedHeroSkill ? `已调用「${selectedHeroSkill.title}」，输入补充想法…` : "告诉 小影 你的设计想法"}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter" && !e.shiftKey) {
-                                            e.preventDefault();
-                                            submitHeroComposer();
-                                        }
-                                    }}
-                                />
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", position: "relative" }}>
-                                    <div style={{ display: "flex", alignItems: "center", gap: 6, position: "relative" }}>
-                                        <button
-                                            type="button"
-                                            className="lovart-circle-btn"
-                                            style={{ width: 28, height: 28 }}
-                                            aria-label="吸底栏添加参考或技能"
-                                            onClick={() => setStickyPlusOpen((v) => !v)}
-                                        >
-                                            <Plus size={15} />
+                                            ))}
+                                        </div>
+                                        <button type="button" className="lovart-mini-tool" onClick={() => navigate("/art/assets")}>
+                                            <Plus size={13} />
+                                            <span>打开我的素材工作台</span>
                                         </button>
-                                        {stickyPlusOpen ? (
-                                            <div
-                                                style={{
-                                                    position: "absolute",
-                                                    bottom: "calc(100% + 10px)",
-                                                    left: 0,
-                                                    width: 280,
-                                                    background: "rgba(26,26,30,0.98)",
-                                                    border: "1px solid rgba(255,255,255,0.12)",
-                                                    borderRadius: 14,
-                                                    padding: 8,
-                                                    zIndex: 70,
-                                                    boxShadow: "0 18px 46px rgba(0,0,0,0.78)",
-                                                    display: "flex",
-                                                    flexDirection: "column",
-                                                    gap: 6,
-                                                }}
-                                            >
-                                                <button
-                                                    type="button"
-                                                    className="lovart-hub-nav-item"
-                                                    style={{ width: "100%", height: 34 }}
-                                                    onClick={() => {
-                                                        setStickyPlusOpen(false);
-                                                        heroUploadInputRef.current?.click();
-                                                    }}
-                                                >
-                                                    <Paperclip size={13} />
-                                                    <span>上传参考图片</span>
-                                                </button>
-                                                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.46)", padding: "2px 6px" }}>快速切换 Skill</div>
-                                                <div style={{ maxHeight: 210, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
-                                                    {mergedHeroSkills.slice(0, 18).map((sk) => (
-                                                        <button
-                                                            key={`sticky-${sk.id}`}
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setSelectedHeroSkill({
-                                                                    id: sk.id,
-                                                                    title: sk.title,
-                                                                    subtitle: sk.subtitle,
-                                                                    prompt: sk.prompt,
-                                                                    coverUrl: sk.coverUrl || undefined,
-                                                                    backendSkillId: sk.backendSkillId,
-                                                                    workflowBrief: sk.workflowBrief,
-                                                                });
-                                                                setStickyPlusOpen(false);
-                                                            }}
-                                                            style={{
-                                                                display: "flex",
-                                                                alignItems: "center",
-                                                                gap: 8,
-                                                                padding: "5px 6px",
-                                                                borderRadius: 8,
-                                                                border: 0,
-                                                                background: selectedHeroSkill?.id === sk.id ? "rgba(255,255,255,0.12)" : "transparent",
-                                                                color: "#f4f4f5",
-                                                                fontSize: 12,
-                                                                textAlign: "left",
-                                                                cursor: "pointer",
-                                                            }}
-                                                        >
-                                                            <ArtSkillThumb title={sk.title} category={sk.category} coverUrl={sk.coverUrl} fallbackCover={sk.fallbackCover} coverType={sk.coverType} variant="mini" />
-                                                            <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sk.title}</span>
-                                                            {selectedHeroSkill?.id === sk.id ? <Check size={13} /> : null}
-                                                        </button>
-                                                    ))}
+                                    </div>
+
+                                    {(homeAssetSubTab === "brand" ? memoryStore.brandKits.length === 0 : memoryStore.categorizedAssets.filter((a) => a.category === homeAssetSubTab).length === 0) ? (
+                                        <div className="lovart-home-feature-showcase">
+                                            <div className="lovart-home-feature-visual">
+                                                <BrandKitMoodboardShowcase />
+                                            </div>
+                                            <div className="lovart-home-feature-copy">
+                                                <h3>{homeAssetSubTab === "brand" ? "保持品牌视觉风格始终一致" : `沉淀可复用的${homeAssetSubTab === "character" ? "角色设定" : homeAssetSubTab === "product" ? "产品实拍" : "自定义视觉"}资产`}</h3>
+                                                <p>
+                                                    {homeAssetSubTab === "brand"
+                                                        ? "集中管理品牌描述、Logo、标准色板、字体与情绪板照片，在画布对话中一键添加到小影上下文。"
+                                                        : "上传多角度主体照片与外观特征说明，跨画布创作时一键添加到对话保持角色与商品外观统一。"}
+                                                </p>
+                                                <div style={{ display: "flex", gap: 10 }}>
+                                                    <button type="button" className="lovart-white-pill-btn" onClick={() => navigate("/art/assets")}>
+                                                        <Plus size={14} style={{ marginRight: 4 }} />
+                                                        <span>{homeAssetSubTab === "brand" ? "创建品牌套件" : "立即新建素材"}</span>
+                                                    </button>
                                                 </div>
                                             </div>
-                                        ) : null}
+                                        </div>
+                                    ) : homeAssetSubTab === "brand" ? (
+                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
+                                            {memoryStore.brandKits.map((kit) => (
+                                                <div key={kit.id} style={{ borderRadius: 16, background: "#1b1b1e", border: "1px solid rgba(255,255,255,0.08)", padding: 18 }}>
+                                                    <strong style={{ fontSize: 15, display: "block", marginBottom: 6 }}>{kit.name || "未命名"}</strong>
+                                                    <p style={{ fontSize: 12.5, color: "rgba(255,255,255,0.5)", margin: "0 0 12px" }}>{kit.tagline || "品牌视觉套件"}</p>
+                                                    <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
+                                                        {kit.colors.map((c, i) => (
+                                                            <span key={i} style={{ width: 24, height: 24, borderRadius: 6, background: c, border: "1px solid rgba(255,255,255,0.18)" }} />
+                                                        ))}
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        className="lovart-white-pill-btn"
+                                                        style={{ width: "100%", height: 32, fontSize: 12.5 }}
+                                                        onClick={() => void createAndOpenProject({ title: `${kit.name} 设计`, prompt: `请严格遵循品牌套件「${kit.name}」${kit.colors.length ? `（主色 ${kit.colors.join("/")}）` : ""}进行创作：` })}
+                                                    >
+                                                        带入画布对话
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 16 }}>
+                                            {memoryStore.categorizedAssets
+                                                .filter((a) => a.category === homeAssetSubTab)
+                                                .map((asset) => (
+                                                    <div key={asset.id} style={{ borderRadius: 14, overflow: "hidden", background: "#1b1b1e", border: "1px solid rgba(255,255,255,0.08)" }}>
+                                                        {asset.url ? <img src={asset.url} alt={asset.name} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", display: "block" }} /> : null}
+                                                        <div style={{ padding: 12 }}>
+                                                            <strong style={{ fontSize: 13.5, display: "block", marginBottom: 8 }}>{asset.name}</strong>
+                                                            <button
+                                                                type="button"
+                                                                className="lovart-mini-tool"
+                                                                style={{ width: "100%", justifyContent: "center" }}
+                                                                onClick={() => {
+                                                                    if (asset.url) sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: asset.url, name: asset.name }]));
+                                                                    void createAndOpenProject({ title: asset.name, prompt: `请结合参考素材「${asset.name}」${asset.note ? `（${asset.note}）` : ""}进行视觉创作：` });
+                                                                }}
+                                                            >
+                                                                带入画布对话
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* TAB 3: 灵感采集 (`homeFeedTab === "clipper"` — Live Web Image Extractor Plugin + Promo Card + Clipped Masonry!) */}
+                            {homeFeedTab === "clipper" && (
+                                <div>
+                                    <div className="lovart-home-feature-showcase" style={{ marginBottom: 24 }}>
+                                        <div className="lovart-home-feature-visual" style={{ maxWidth: 360 }}>
+                                            <img src={CLIPPER_PROMO_URL} alt="随处收藏灵感" style={{ width: "100%", borderRadius: 14, display: "block" }} />
+                                        </div>
+                                        <div className="lovart-home-feature-copy">
+                                            <h3>网页图片抓取与灵感采集插件</h3>
+                                            <p>粘贴任意网页链接或图片直链，一键提取图片并传入画布参考素材；还可安装 Chrome / Edge 浏览器扩展，在任意网站悬停图片一键保存。</p>
+                                            <div style={{ display: "flex", gap: 8, width: "100%", maxWidth: 520, marginBottom: 12 }}>
+                                                <input
+                                                    value={homeClipUrl}
+                                                    onChange={(e) => setHomeClipUrl(e.target.value)}
+                                                    placeholder="输入网页链接或图片直链提取图片，例如 https://www.apple.com.cn"
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Enter" && homeClipUrl.trim()) void handleHomeClipFetch();
+                                                    }}
+                                                    style={{
+                                                        flex: 1,
+                                                        height: 38,
+                                                        borderRadius: 10,
+                                                        border: "1px solid rgba(255,255,255,0.14)",
+                                                        background: "#121215",
+                                                        color: "#fff",
+                                                        padding: "0 14px",
+                                                        fontSize: 13,
+                                                        outline: "none",
+                                                    }}
+                                                />
+                                                <button type="button" className="lovart-white-pill-btn" disabled={!homeClipUrl.trim() || homeClipLoading} onClick={() => void handleHomeClipFetch()}>
+                                                    {homeClipLoading ? "正在抓取…" : "抓取网页图片"}
+                                                </button>
+                                            </div>
+                                            {homeClipError ? <p style={{ color: "#f87171", fontSize: 12.5, margin: "0 0 10px" }}>{homeClipError}</p> : null}
+                                            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setHubClipperModalOpen(true)}
+                                                    style={{
+                                                        display: "inline-flex",
+                                                        alignItems: "center",
+                                                        gap: 6,
+                                                        height: 32,
+                                                        padding: "0 14px",
+                                                        borderRadius: 999,
+                                                        background: hubClipperStatus.installed ? "rgba(34,197,94,0.16)" : "rgba(255,255,255,0.1)",
+                                                        border: hubClipperStatus.installed ? "1px solid rgba(34,197,94,0.4)" : "1px solid rgba(255,255,255,0.18)",
+                                                        color: hubClipperStatus.installed ? "#86efac" : "#ffffff",
+                                                        fontWeight: 600,
+                                                        fontSize: 12.5,
+                                                        cursor: "pointer",
+                                                    }}
+                                                >
+                                                    <IconClipperBox size={13} /> {hubClipperStatus.installed ? `✓ 浏览器采集插件已就绪${hubClipperStatus.autoDetected ? ` (v${hubClipperStatus.version})` : ""} · 用法/更新` : "安装浏览器采集插件 (.zip)"}
+                                                </button>
+                                                <span>悬停网页任意图片显示「Save to 影策」保存按钮，支持需登录网页</span>
+                                            </div>
+                                            <ArtClipperInstallModal open={hubClipperModalOpen} onClose={() => setHubClipperModalOpen(false)} />
+                                        </div>
                                     </div>
-                                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                        <button
-                                            type="button"
-                                            className="lovart-circle-btn"
-                                            style={{ width: 28, height: 28 }}
-                                            title="小影 Agent"
-                                            onClick={() => navigate("/art/xiaoying")}
-                                        >
-                                            <IconSmileyAgent size={15} />
-                                        </button>
-                                        <button type="button" className="lovart-send-btn" style={{ width: 30, height: 30 }} aria-label="发送创意" onClick={submitHeroComposer}>
-                                            <ArrowUp size={15} strokeWidth={2.4} />
-                                        </button>
+
+                                    {homeClippedResult ? (
+                                        <div style={{ marginBottom: 28 }}>
+                                            <div className="lovart-section-head" style={{ marginBottom: 12 }}>
+                                                <h2>
+                                                    已从「{homeClippedResult.title || homeClippedResult.siteName || homeClippedResult.url}」抓取 {homeClippedResult.images.length} 张图片
+                                                </h2>
+                                                {homeClippedResult.images.length > 0 ? (
+                                                    <button
+                                                        type="button"
+                                                        className="lovart-white-pill-btn"
+                                                        onClick={() => {
+                                                            const topImgs = homeClippedResult.images.slice(0, 5).map((img, i) => ({ url: img.proxyUrl || img.url, name: img.alt || `网页参考${i + 1}` }));
+                                                            topImgs.forEach((it) => memoryStore.addClippedImage({ url: it.url, title: it.name, sourceUrl: homeClippedResult.url }));
+                                                            sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify(topImgs));
+                                                            void createAndOpenProject({ title: homeClippedResult.title || "网页灵感参考", prompt: "请参考我从网页抓取的这组视觉图片风格与构图进行创作：" });
+                                                        }}
+                                                    >
+                                                        将前 {Math.min(5, homeClippedResult.images.length)} 张传入参考并开启画布
+                                                    </button>
+                                                ) : null}
+                                            </div>
+                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 14 }}>
+                                                {homeClippedResult.images.map((img, idx) => {
+                                                    const u = img.proxyUrl || img.url;
+                                                    return (
+                                                        <div key={`${u}-${idx}`} style={{ borderRadius: 12, overflow: "hidden", background: "#1b1b1e", border: "1px solid rgba(255,255,255,0.08)" }}>
+                                                            <img src={u} alt={img.alt || ""} style={{ width: "100%", height: 168, objectFit: "cover", display: "block" }} loading="lazy" />
+                                                            <div style={{ padding: 10, display: "flex", gap: 6 }}>
+                                                                <button
+                                                                    type="button"
+                                                                    className="lovart-mini-tool"
+                                                                    style={{ flex: 1, justifyContent: "center", fontSize: 12 }}
+                                                                    onClick={() => memoryStore.addClippedImage({ url: u, title: img.alt || homeClippedResult.title || "网页采集", sourceUrl: homeClippedResult.url })}
+                                                                >
+                                                                    收藏灵感
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="lovart-white-pill-btn"
+                                                                    style={{ flex: 1, height: 30, fontSize: 12 }}
+                                                                    onClick={() => {
+                                                                        memoryStore.addClippedImage({ url: u, title: img.alt || "网页参考", sourceUrl: homeClippedResult.url });
+                                                                        sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: u, name: img.alt || "网页参考图" }]));
+                                                                        void createAndOpenProject({ title: homeClippedResult.title || "网页灵感创作", prompt: "请以这张网页图片作为视觉参考进行创作：" });
+                                                                    }}
+                                                                >
+                                                                    传入参考创作
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    ) : null}
+
+                                    {memoryStore.clippedImages.length > 0 ? (
+                                        <>
+                                            <div className="lovart-section-head" style={{ marginBottom: 12 }}>
+                                                <h2>已收藏的网页参考素材（{memoryStore.clippedImages.length}）</h2>
+                                            </div>
+                                            <div className="lovart-masonry-columns">
+                                                {memoryStore.clippedImages.map((clip) => (
+                                                    <div key={clip.id} className="lovart-masonry-card">
+                                                        <div className="lovart-masonry-art">
+                                                            <img src={clip.url} alt={clip.title} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                                                            <div className="lovart-masonry-hover-cta">
+                                                                <button
+                                                                    type="button"
+                                                                    className="lovart-white-pill-btn"
+                                                                    onClick={() => {
+                                                                        sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: clip.url, name: clip.title }]));
+                                                                        void createAndOpenProject({ title: clip.title, prompt: `请以「${clip.title}」作为视觉参考进行创作：` });
+                                                                    }}
+                                                                >
+                                                                    传入画布参考
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </>
+                                    ) : null}
+                                </div>
+                            )}
+
+                            {/* TAB 4: Pinterest (`homeFeedTab === "pinterest"` — Live Search + Hot Tags + 4-Col Masonry!) */}
+                            {homeFeedTab === "pinterest" && (
+                                <div>
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
+                                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                            {["极简海报", "包装设计", "电商主图", "时尚人像", "建筑空间", "品牌排版"].map((tag) => (
+                                                <button
+                                                    key={tag}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setHomePinQuery(tag);
+                                                        void handleHomePinSearch(tag);
+                                                    }}
+                                                    style={{
+                                                        height: 30,
+                                                        padding: "0 14px",
+                                                        borderRadius: 999,
+                                                        border: 0,
+                                                        background: homePinQuery === tag ? "rgba(255,255,255,0.12)" : "transparent",
+                                                        color: homePinQuery === tag ? "#fff" : "rgba(255,255,255,0.55)",
+                                                        fontSize: 12.5,
+                                                        cursor: "pointer",
+                                                    }}
+                                                >
+                                                    {tag}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <div style={{ display: "flex", gap: 8 }}>
+                                            <input
+                                                value={homePinQuery}
+                                                onChange={(e) => setHomePinQuery(e.target.value)}
+                                                placeholder="搜索 Pinterest 视觉灵感…"
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter" && homePinQuery.trim()) void handleHomePinSearch();
+                                                }}
+                                                style={{
+                                                    width: 240,
+                                                    height: 34,
+                                                    borderRadius: 999,
+                                                    border: "1px solid rgba(255,255,255,0.12)",
+                                                    background: "#1b1b1e",
+                                                    color: "#fff",
+                                                    padding: "0 14px",
+                                                    fontSize: 12.5,
+                                                    outline: "none",
+                                                }}
+                                            />
+                                            <button type="button" className="lovart-mini-tool" disabled={homePinLoading} onClick={() => void handleHomePinSearch()}>
+                                                <Search size={13} />
+                                                <span>{homePinLoading ? "搜索中…" : "搜索"}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="lovart-masonry-columns">
+                                        {(homePins.length > 0
+                                            ? homePins.map((pin) => ({
+                                                  id: pin.id,
+                                                  title: pin.title || "Pinterest 灵感",
+                                                  coverUrl: pin.proxyImageUrl || pin.proxyThumbUrl,
+                                              }))
+                                            : LOVART_SHOWCASE_ITEMS.slice(0, 12).map((it) => ({ id: it.id, title: it.title, coverUrl: it.coverUrl }))
+                                        ).map((pin) => (
+                                            <div
+                                                key={pin.id}
+                                                className="lovart-masonry-card"
+                                                onClick={() => {
+                                                    sessionStorage.setItem("yingce:art:skill-launch-refs", JSON.stringify([{ url: pin.coverUrl, name: pin.title }]));
+                                                    void createAndOpenProject({ title: pin.title, prompt: `请参考这张灵感图「${pin.title}」的构图、色调与光影氛围进行创作：` });
+                                                }}
+                                            >
+                                                <div className="lovart-masonry-art">
+                                                    <img src={pin.coverUrl} alt={pin.title} style={{ width: "100%", height: "auto", display: "block" }} loading="lazy" />
+                                                    <div className="lovart-masonry-hover-cta">
+                                                        <span className="lovart-white-pill-btn">传入参考创作</span>
+                                                    </div>
+                                                </div>
+                                                <div style={{ marginTop: 6, fontSize: 12.5, color: "rgba(255,255,255,0.75)" }}>{pin.title}</div>
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
-                            </div>
-                        ) : null}
+                            )}
+
+                            {/* Sticky Bottom Floating Pill Composer when scrolled down (matching Lovart 2.0 synced composer + Skill pill) */}
+                            {showStickyComposer ? (
+                                <div className="lovart-sticky-bottom-composer" data-testid="sticky-bottom-composer" onClick={(e) => e.stopPropagation()}>
+                                    {selectedHeroSkill || heroAttachments.length > 0 ? (
+                                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                            {selectedHeroSkill ? (
+                                                <span className="lovart-hero-skill-pill" title={selectedHeroSkill.title}>
+                                                    <ScrollText size={13} style={{ opacity: 0.78, flexShrink: 0 }} />
+                                                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selectedHeroSkill.title}</span>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="移除已调用技能"
+                                                        onClick={() => setSelectedHeroSkill(null)}
+                                                        style={{
+                                                            width: 15,
+                                                            height: 15,
+                                                            borderRadius: 999,
+                                                            border: 0,
+                                                            background: "rgba(255,255,255,0.12)",
+                                                            color: "rgba(255,255,255,0.8)",
+                                                            display: "grid",
+                                                            placeItems: "center",
+                                                            cursor: "pointer",
+                                                        }}
+                                                    >
+                                                        <X size={9} />
+                                                    </button>
+                                                </span>
+                                            ) : null}
+                                            {heroAttachments.map((att) => (
+                                                <span
+                                                    key={att.id}
+                                                    style={{
+                                                        display: "inline-flex",
+                                                        alignItems: "center",
+                                                        gap: 5,
+                                                        height: 26,
+                                                        padding: "0 6px 0 4px",
+                                                        borderRadius: 7,
+                                                        background: "rgba(255,255,255,0.06)",
+                                                        border: "1px solid rgba(255,255,255,0.12)",
+                                                        fontSize: 11,
+                                                        color: "#e4e4e7",
+                                                    }}
+                                                >
+                                                    <img src={att.url} alt="" style={{ width: 16, height: 16, borderRadius: 4, objectFit: "cover" }} />
+                                                    <span style={{ maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{att.name}</span>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="移除附件"
+                                                        onClick={() => setHeroAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+                                                        style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.65)", cursor: "pointer", padding: 0, display: "grid", placeItems: "center" }}
+                                                    >
+                                                        <X size={10} />
+                                                    </button>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                    <input
+                                        value={heroPrompt}
+                                        onChange={(e) => setHeroPrompt(e.target.value)}
+                                        placeholder={selectedHeroSkill ? `已调用「${selectedHeroSkill.title}」，输入补充想法…` : "告诉 小影 你的设计想法"}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" && !e.shiftKey) {
+                                                e.preventDefault();
+                                                submitHeroComposer();
+                                            }
+                                        }}
+                                    />
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", position: "relative" }}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 6, position: "relative" }}>
+                                            <button type="button" className="lovart-circle-btn" style={{ width: 28, height: 28 }} aria-label="吸底栏添加参考或技能" onClick={() => setStickyPlusOpen((v) => !v)}>
+                                                <Plus size={15} />
+                                            </button>
+                                            {stickyPlusOpen ? (
+                                                <div
+                                                    style={{
+                                                        position: "absolute",
+                                                        bottom: "calc(100% + 10px)",
+                                                        left: 0,
+                                                        width: 280,
+                                                        background: "rgba(26,26,30,0.98)",
+                                                        border: "1px solid rgba(255,255,255,0.12)",
+                                                        borderRadius: 14,
+                                                        padding: 8,
+                                                        zIndex: 70,
+                                                        boxShadow: "0 18px 46px rgba(0,0,0,0.78)",
+                                                        display: "flex",
+                                                        flexDirection: "column",
+                                                        gap: 6,
+                                                    }}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        className="lovart-hub-nav-item"
+                                                        style={{ width: "100%", height: 34 }}
+                                                        onClick={() => {
+                                                            setStickyPlusOpen(false);
+                                                            heroUploadInputRef.current?.click();
+                                                        }}
+                                                    >
+                                                        <Paperclip size={13} />
+                                                        <span>上传参考图片</span>
+                                                    </button>
+                                                    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.46)", padding: "2px 6px" }}>快速切换 Skill</div>
+                                                    <div style={{ maxHeight: 210, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+                                                        {mergedHeroSkills.slice(0, 18).map((sk) => (
+                                                            <button
+                                                                key={`sticky-${sk.id}`}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedHeroSkill({
+                                                                        id: sk.id,
+                                                                        title: sk.title,
+                                                                        subtitle: sk.subtitle,
+                                                                        prompt: sk.prompt,
+                                                                        coverUrl: sk.coverUrl || undefined,
+                                                                        backendSkillId: sk.backendSkillId,
+                                                                        workflowBrief: sk.workflowBrief,
+                                                                    });
+                                                                    setStickyPlusOpen(false);
+                                                                }}
+                                                                style={{
+                                                                    display: "flex",
+                                                                    alignItems: "center",
+                                                                    gap: 8,
+                                                                    padding: "5px 6px",
+                                                                    borderRadius: 8,
+                                                                    border: 0,
+                                                                    background: selectedHeroSkill?.id === sk.id ? "rgba(255,255,255,0.12)" : "transparent",
+                                                                    color: "#f4f4f5",
+                                                                    fontSize: 12,
+                                                                    textAlign: "left",
+                                                                    cursor: "pointer",
+                                                                }}
+                                                            >
+                                                                <ArtSkillThumb title={sk.title} category={sk.category} coverUrl={sk.coverUrl} fallbackCover={sk.fallbackCover} coverType={sk.coverType} variant="mini" />
+                                                                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sk.title}</span>
+                                                                {selectedHeroSkill?.id === sk.id ? <Check size={13} /> : null}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                            <button type="button" className="lovart-circle-btn" style={{ width: 28, height: 28 }} title="小影 Agent" onClick={() => navigate("/art/xiaoying")}>
+                                                <IconSmileyAgent size={15} />
+                                            </button>
+                                            <button type="button" className="lovart-send-btn" style={{ width: 30, height: 30 }} aria-label="发送创意" onClick={submitHeroComposer}>
+                                                <ArrowUp size={15} strokeWidth={2.4} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
                     </>
                 )}

@@ -2,10 +2,10 @@
 
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 import type { CreationMode } from "./creation-assets";
-import { ArrowRight, ArrowUp, ChevronDown, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark, FolderOpen, Plus } from "lucide-react";
+import { ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, FileText, Image as ImageIcon, Blocks, Bookmark, FolderOpen, Grid2X2, PanelsTopLeft, Plus, ShoppingBag, Sparkles, UserRound } from "lucide-react";
 import { Button, Popover } from "antd";
 import { useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ProjectPreview } from "@/components/canvas/canvas-project-card";
 import { RelativeTime } from "@/components/ui/product/relative-time";
@@ -13,6 +13,7 @@ import { curatedInspirations, inspirationSourceOf, inspirationSources } from "@/
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { workspacePath } from "@/lib/workspace-routes";
 import { useUserStore } from "@/stores/use-user-store";
+import { useThemeStore } from "@/stores/use-theme-store";
 import { modeLabels } from "./creation-types";
 import { useRecentCanvases } from "./creation-recent-canvases";
 import { useTranslation } from "react-i18next";
@@ -147,6 +148,7 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
     const navigate = useNavigate();
     const reducedMotion = useReducedMotion();
     const features = useUserStore((state) => state.features);
+    const theme = useThemeStore((state) => state.theme);
     const canUseSkills = useSkillLibraryAccess();
     const { userId, sessionHydrated, canvasHydrated, recentProjects, creating, preload, createCanvas } = useRecentCanvases(onRequireLogin || onOpenLibrary);
 
@@ -196,6 +198,39 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
 
     const latestCanvas = recentProjects[0];
     const [recentPopoverOpen, setRecentPopoverOpen] = useState(false);
+    const newsTrackRef = useRef<HTMLDivElement>(null);
+    const [newsEdges, setNewsEdges] = useState({ start: true, end: false });
+    const updateNewsEdges = () => {
+        const track = newsTrackRef.current;
+        if (track) setNewsEdges({ start: track.scrollLeft <= 2, end: track.scrollLeft + track.clientWidth >= track.scrollWidth - 2 });
+    };
+
+    useEffect(() => {
+        const track = newsTrackRef.current;
+        if (!track) return;
+        const observer = new ResizeObserver(updateNewsEdges);
+        observer.observe(track);
+        updateNewsEdges();
+        return () => observer.disconnect();
+    }, [recentProjects.length, features.ecommerceEnabled, features.shortDramaEnabled]);
+
+    const studioCover = (name: string) => `/studio/aklio-hero-${name}${theme === "dark" ? "-dark" : ""}.jpg`;
+    const mobileStudios = [
+        { title: "自由画布 Studio", subtitle: "让每个灵感自由连接", cover: studioCover("canvas"), to: "/canvas" },
+        ...(features.shortDramaEnabled
+            ? [{ title: "短剧 Studio", subtitle: "从故事到镜头，一站成片", cover: studioCover("drama"), to: "/projects" }]
+            : [{ title: "资产库 Studio", subtitle: "收藏与管理创作素材", cover: studioCover("drama"), to: "/assets" }]),
+        { title: "创意画板 Studio", subtitle: "把想象画成眼前的世界", cover: studioCover("art"), to: "/art" },
+        features.ecommerceEnabled
+            ? { title: "电商 Studio", subtitle: "让商品拥有自己的主场", cover: studioCover("ecommerce"), to: "/ecommerce" }
+            : { title: "资产库 Studio", subtitle: "让好素材随时触手可及", cover: studioCover("ecommerce"), to: "/assets" },
+    ];
+    const mobileFeatures = [
+        ...(features.shortDramaEnabled ? [{ title: "短剧制作工作台", description: "从故事、角色到分镜，让每一段叙事都有电影感。", cover: "/studio/aklio-hero-drama-dark.jpg", to: "/projects" }] : []),
+        { title: "自由无限画布", description: "连接图片、视频与灵感，搭建属于你的创作流程。", cover: "/studio/aklio-hero-canvas-dark.jpg", to: "/canvas" },
+        { title: "创意画板", description: "捕捉闪过的想法，用画面表达你的独特视角。", cover: "/studio/aklio-hero-art-dark.jpg", to: "/art" },
+        ...(features.ecommerceEnabled ? [{ title: "电商视觉 Agent", description: "从商品卖点出发，生成完整的品牌视觉与主图。", cover: "/studio/aklio-hero-ecommerce-dark.jpg", to: "/ecommerce" }] : []),
+    ];
 
     const studioTiles = useMemo(() => {
         const tiles: Array<{ id: string; title: string; subtitle: string; cover: string; to: string }> = [];
@@ -279,118 +314,225 @@ export function CreationEmptySuggest({ onStartPrompt, onOpenLibrary, onRequireLo
     ) : null;
 
     return (
-        <section className="creation-studio-bento" aria-label={t("create.empty.suggestLabel")}>
-            {/* Left: Flagship Workflow Carousel */}
-            {activeSlide ? (
-                <div className="creation-bento-spotlight">
-                    <img className="creation-bento-spotlight-bg" src={activeSlide.cover} alt="" aria-hidden="true" />
-                    <div className="creation-bento-spotlight-glaze" aria-hidden="true" />
-                    <div className="creation-bento-spotlight-copy">
-                        <span className="creation-bento-spotlight-tag">{activeSlide.tag}</span>
-                        <h3>{activeSlide.title}</h3>
-                        <p>{activeSlide.desc}</p>
-                    </div>
-                    <div className="creation-bento-spotlight-footer">
-                        <div className="creation-bento-dots" role="tablist" aria-label="特色工坊切换">
-                            {slides.map((slide, index) => (
-                                <button
-                                    key={slide.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={index === slideIndex % slides.length}
-                                    aria-label={slide.tag}
-                                    className={index === slideIndex % slides.length ? "is-active" : undefined}
-                                    onClick={() => setSlideIndex(index)}
-                                />
-                            ))}
-                        </div>
-                        <button type="button" className="creation-bento-spotlight-cta" onClick={() => navigate(workspacePath(activeSlide.to))}>
-                            <span>立即进入</span>
-                            <ArrowRight aria-hidden="true" />
+        <>
+            <div className="creation-mobile-discovery">
+                <section className="creation-mobile-skills" aria-label="推荐创作技能">
+                    <div className="creation-mobile-skill-cloud">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const gallery = document.getElementById("inspiration-hall-title");
+                                if (gallery) gallery.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+                                else onStartPrompt("image", "为我构思三个不同风格的视觉创意，分别描述主体、构图与光影：");
+                            }}
+                        >
+                            <Sparkles aria-hidden="true" />
+                            热门灵感
+                        </button>
+                        {BENTO_SKILLS.map((skill, index) => {
+                            const Icon = [UserRound, Grid2X2, ShoppingBag, Clapperboard][index];
+                            return (
+                                <button key={skill.title} type="button" onClick={() => onStartPrompt(skill.mode, skill.prompt)}>
+                                    <Icon aria-hidden="true" />
+                                    {skill.title}
+                                </button>
+                            );
+                        })}
+                        <button type="button" onClick={() => void createCanvas()} disabled={!sessionHydrated || creating} onPointerEnter={preload}>
+                            <PanelsTopLeft aria-hidden="true" />
+                            自由画布
                         </button>
                     </div>
-                </div>
-            ) : null}
-
-            {/* Middle: Featured Skills 2x2 */}
-            <div className="creation-bento-skills">
-                <header className="creation-bento-skills-head">
-                    <h3>创作技能</h3>
                     {canUseSkills ? (
-                        <Link to={workspacePath("/skills")} className="creation-bento-skills-more">
-                            全部技能 &gt;
+                        <Link className="creation-mobile-skill-market" to={workspacePath("/skills")}>
+                            Skill 市场 <ArrowUpRight aria-hidden="true" />
                         </Link>
                     ) : null}
-                </header>
-                <div className="creation-bento-skills-grid">
-                    {BENTO_SKILLS.map((skill) => (
-                        <button key={skill.title} type="button" className="creation-bento-skill-item" onClick={() => onStartPrompt(skill.mode, skill.prompt)}>
-                            <img src={skill.cover} alt="" loading="lazy" />
-                            <span>{skill.title}</span>
-                        </button>
-                    ))}
-                </div>
+                </section>
+                <section className="creation-mobile-news" aria-labelledby="creation-mobile-news-title">
+                    <h2 id="creation-mobile-news-title" className="creation-mobile-section-title">
+                        最近上新 <span aria-hidden="true">✦</span>
+                    </h2>
+                    <div className="creation-mobile-news-carousel">
+                        <div ref={newsTrackRef} onScroll={updateNewsEdges} className="creation-mobile-news-track" aria-label="最近上新与我的画布">
+                            <article className="creation-mobile-news-card is-spotlight">
+                                <img src="/logo-aklio-owl.png" className="creation-mobile-news-owl" alt="" />
+                                <span className="creation-mobile-news-badge">{userId ? "快速创作" : "新用户专享"}</span>
+                                <h3>{userId ? "一键新建自由画布" : "登录开启全部创作能力"}</h3>
+                                <p>{userId ? "把灵感放进画布，让图片、视频与故事自然连接。" : "从一个想法开始，探索图片、视频与画布的无限可能。"}</p>
+                                <button type="button" disabled={!sessionHydrated || Boolean(userId && (!canvasHydrated || creating))} onClick={() => void createCanvas()} onPointerEnter={preload}>
+                                    {creating ? "正在创建" : userId ? "新建画布" : "立即登录"}
+                                    <ArrowUpRight aria-hidden="true" />
+                                </button>
+                            </article>
+                            {userId
+                                ? recentProjects.map((project) => (
+                                      <Link key={project.id} to={workspacePath(`/canvas/${project.id}`)} className="creation-mobile-news-card" onPointerEnter={preload}>
+                                          <span className="creation-mobile-news-cover">
+                                              <ProjectPreview project={{ id: project.id, nodes: project.previewNodes }} preferLatestImage />
+                                          </span>
+                                          <h3>{project.title || t("create.recent.untitledCanvas")}</h3>
+                                          <p>
+                                              {t("create.recent.nodeCount", { count: project.nodeCount })} · <RelativeTime value={project.updatedAt} />
+                                              <br />
+                                              回到画布，接着上次的灵感继续创作。
+                                          </p>
+                                      </Link>
+                                  ))
+                                : null}
+                            {mobileFeatures.map((feature) => (
+                                <Link key={feature.to} to={workspacePath(feature.to)} className="creation-mobile-news-card">
+                                    <span className="creation-mobile-news-cover">
+                                        <img src={feature.cover} alt="" loading="lazy" />
+                                    </span>
+                                    <h3>{feature.title}</h3>
+                                    <p>{feature.description}</p>
+                                </Link>
+                            ))}
+                        </div>
+                        {!newsEdges.start ? (
+                            <button type="button" className="creation-mobile-news-arrow is-prev" aria-label="上一张上新卡片" onClick={() => newsTrackRef.current?.scrollBy({ left: -300, behavior: reducedMotion ? "auto" : "smooth" })}>
+                                <ChevronLeft aria-hidden="true" />
+                            </button>
+                        ) : null}
+                        {!newsEdges.end ? (
+                            <button type="button" className="creation-mobile-news-arrow is-next" aria-label="下一张上新卡片" onClick={() => newsTrackRef.current?.scrollBy({ left: 300, behavior: reducedMotion ? "auto" : "smooth" })}>
+                                <ChevronRight aria-hidden="true" />
+                            </button>
+                        ) : null}
+                    </div>
+                </section>
+                <section className="creation-mobile-studios" aria-labelledby="creation-mobile-studios-title">
+                    <h2 id="creation-mobile-studios-title" className="creation-mobile-section-title">
+                        发现你的 Studio <span aria-hidden="true">✦</span>
+                        <small>NEW</small>
+                    </h2>
+                    <div className="creation-mobile-studio-grid">
+                        {mobileStudios.map((studio) => (
+                            <Link key={studio.cover} to={workspacePath(studio.to)} className="creation-mobile-studio-card">
+                                <img src={studio.cover} alt="" loading="lazy" />
+                                <span>
+                                    <strong>{studio.title}</strong>
+                                    <small>{studio.subtitle}</small>
+                                </span>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
             </div>
+            <section className="creation-studio-bento" aria-label={t("create.empty.suggestLabel")}>
+                {/* Left: Flagship Workflow Carousel */}
+                {activeSlide ? (
+                    <div className="creation-bento-spotlight">
+                        <img className="creation-bento-spotlight-bg" src={activeSlide.cover} alt="" aria-hidden="true" />
+                        <div className="creation-bento-spotlight-glaze" aria-hidden="true" />
+                        <div className="creation-bento-spotlight-copy">
+                            <span className="creation-bento-spotlight-tag">{activeSlide.tag}</span>
+                            <h3>{activeSlide.title}</h3>
+                            <p>{activeSlide.desc}</p>
+                        </div>
+                        <div className="creation-bento-spotlight-footer">
+                            <div className="creation-bento-dots" role="tablist" aria-label="特色工坊切换">
+                                {slides.map((slide, index) => (
+                                    <button
+                                        key={slide.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={index === slideIndex % slides.length}
+                                        aria-label={slide.tag}
+                                        className={index === slideIndex % slides.length ? "is-active" : undefined}
+                                        onClick={() => setSlideIndex(index)}
+                                    />
+                                ))}
+                            </div>
+                            <button type="button" className="creation-bento-spotlight-cta" onClick={() => navigate(workspacePath(activeSlide.to))}>
+                                <span>立即进入</span>
+                                <ArrowRight aria-hidden="true" />
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
 
-            {/* Right: 3x2 Studio Matrix (Create Canvas + Recent Canvas + 4 Real Modules) */}
-            <div className="creation-bento-matrix">
-                <button type="button" className="creation-bento-tile" disabled={!sessionHydrated || !canvasHydrated || creating} onClick={() => void createCanvas()} onPointerEnter={preload} onFocus={preload}>
-                    <span className="creation-bento-tile-thumb is-create">
-                        <Plus aria-hidden="true" />
-                    </span>
-                    <span className="creation-bento-tile-copy">
-                        <strong>{creating ? t("create.recent.creating") : "新建自由画布"}</strong>
-                        <small>{t("create.recent.fromBlank")}</small>
-                    </span>
-                </button>
+                {/* Middle: Featured Skills 2x2 */}
+                <div className="creation-bento-skills">
+                    <header className="creation-bento-skills-head">
+                        <h3>创作技能</h3>
+                        {canUseSkills ? (
+                            <Link to={workspacePath("/skills")} className="creation-bento-skills-more">
+                                全部技能 &gt;
+                            </Link>
+                        ) : null}
+                    </header>
+                    <div className="creation-bento-skills-grid">
+                        {BENTO_SKILLS.map((skill) => (
+                            <button key={skill.title} type="button" className="creation-bento-skill-item" onClick={() => onStartPrompt(skill.mode, skill.prompt)}>
+                                <img src={skill.cover} alt="" loading="lazy" />
+                                <span>{skill.title}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
 
-                {latestCanvas ? (
-                    <Popover
-                        open={recentPopoverOpen}
-                        onOpenChange={setRecentPopoverOpen}
-                        trigger="hover"
-                        placement="bottom"
-                        arrow={false}
-                        classNames={{ root: "creation-control-popover", container: "creation-control-popover-surface", content: "creation-control-popover-content" }}
-                        content={recentPopoverContent}
-                    >
-                        <Link to={workspacePath(`/canvas/${latestCanvas.id}`)} className="creation-bento-tile" onPointerEnter={preload} onFocus={preload} title={latestCanvas.title}>
-                            <span className="creation-bento-tile-thumb">
-                                <ProjectPreview project={{ id: latestCanvas.id, nodes: latestCanvas.previewNodes }} preferLatestImage />
-                            </span>
-                            <span className="creation-bento-tile-copy">
-                                <strong>{latestCanvas.title || t("create.recent.untitledCanvas")}</strong>
-                                <small>
-                                    {t("create.recent.nodeCount", { count: latestCanvas.nodeCount })} · <RelativeTime value={latestCanvas.updatedAt} />
-                                </small>
-                            </span>
-                        </Link>
-                    </Popover>
-                ) : (
-                    <button type="button" className="creation-bento-tile" onClick={() => (userId ? navigate(workspacePath("/canvas")) : onRequireLogin?.())} onPointerEnter={preload}>
-                        <span className="creation-bento-tile-thumb is-icon">
-                            <FolderOpen aria-hidden="true" />
+                {/* Right: 3x2 Studio Matrix (Create Canvas + Recent Canvas + 4 Real Modules) */}
+                <div className="creation-bento-matrix">
+                    <button type="button" className="creation-bento-tile" disabled={!sessionHydrated || !canvasHydrated || creating} onClick={() => void createCanvas()} onPointerEnter={preload} onFocus={preload}>
+                        <span className="creation-bento-tile-thumb is-create">
+                            <Plus aria-hidden="true" />
                         </span>
                         <span className="creation-bento-tile-copy">
-                            <strong>{t("create.recent.title")}</strong>
-                            <small>{userId ? "查看画布库" : "登录后同步云端画布"}</small>
+                            <strong>{creating ? t("create.recent.creating") : "新建自由画布"}</strong>
+                            <small>{t("create.recent.fromBlank")}</small>
                         </span>
                     </button>
-                )}
 
-                {studioTiles.map((tile) => (
-                    <Link key={tile.id} to={workspacePath(tile.to)} className="creation-bento-tile">
-                        <span className="creation-bento-tile-thumb">
-                            <img src={tile.cover} alt="" loading="lazy" />
-                        </span>
-                        <span className="creation-bento-tile-copy">
-                            <strong>{tile.title}</strong>
-                            <small>{tile.subtitle}</small>
-                        </span>
-                    </Link>
-                ))}
-            </div>
-        </section>
+                    {latestCanvas ? (
+                        <Popover
+                            open={recentPopoverOpen}
+                            onOpenChange={setRecentPopoverOpen}
+                            trigger="hover"
+                            placement="bottom"
+                            arrow={false}
+                            classNames={{ root: "creation-control-popover", container: "creation-control-popover-surface", content: "creation-control-popover-content" }}
+                            content={recentPopoverContent}
+                        >
+                            <Link to={workspacePath(`/canvas/${latestCanvas.id}`)} className="creation-bento-tile" onPointerEnter={preload} onFocus={preload} title={latestCanvas.title}>
+                                <span className="creation-bento-tile-thumb">
+                                    <ProjectPreview project={{ id: latestCanvas.id, nodes: latestCanvas.previewNodes }} preferLatestImage />
+                                </span>
+                                <span className="creation-bento-tile-copy">
+                                    <strong>{latestCanvas.title || t("create.recent.untitledCanvas")}</strong>
+                                    <small>
+                                        {t("create.recent.nodeCount", { count: latestCanvas.nodeCount })} · <RelativeTime value={latestCanvas.updatedAt} />
+                                    </small>
+                                </span>
+                            </Link>
+                        </Popover>
+                    ) : (
+                        <button type="button" className="creation-bento-tile" onClick={() => (userId ? navigate(workspacePath("/canvas")) : onRequireLogin?.())} onPointerEnter={preload}>
+                            <span className="creation-bento-tile-thumb is-icon">
+                                <FolderOpen aria-hidden="true" />
+                            </span>
+                            <span className="creation-bento-tile-copy">
+                                <strong>{t("create.recent.title")}</strong>
+                                <small>{userId ? "查看画布库" : "登录后同步云端画布"}</small>
+                            </span>
+                        </button>
+                    )}
+
+                    {studioTiles.map((tile) => (
+                        <Link key={tile.id} to={workspacePath(tile.to)} className="creation-bento-tile">
+                            <span className="creation-bento-tile-thumb">
+                                <img src={tile.cover} alt="" loading="lazy" />
+                            </span>
+                            <span className="creation-bento-tile-copy">
+                                <strong>{tile.title}</strong>
+                                <small>{tile.subtitle}</small>
+                            </span>
+                        </Link>
+                    ))}
+                </div>
+            </section>
+        </>
     );
 }
 

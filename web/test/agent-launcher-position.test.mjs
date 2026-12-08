@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { clampAgentLauncherPosition, moveAgentLauncher, restoreAgentLauncherPosition } from "../src/lib/canvas/agent-launcher-position";
+import { AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY, AGENT_LAUNCHER_POSITION_KEY, clampAgentLauncherPosition, moveAgentLauncher, restoreAgentLauncherPosition } from "../src/lib/canvas/agent-launcher-position";
 
 const viewport = { width: 1280, height: 800 };
 const start = { right: 20, bottom: 20 };
@@ -35,6 +35,18 @@ test("default anchors clear workspace pagination and phone canvas tools while pr
     expect(restoreAgentLauncherPosition(JSON.stringify(start), mobile, undefined, false)).toEqual(start);
 });
 
+test("the phone home anchor fits its top reserve and keeps compact drag bounds", () => {
+    const mobile = { width: 390, height: 844 };
+    const size = { width: 48, height: 48 };
+    const topRight = { right: 14, bottom: 788 };
+    expect(restoreAgentLauncherPosition(null, mobile, size, false, true)).toEqual(topRight);
+    expect(restoreAgentLauncherPosition("invalid", mobile, size, false, true)).toEqual(topRight);
+    expect(mobile.height - topRight.bottom - size.height).toBe(8);
+    expect(clampAgentLauncherPosition({ right: 5000, bottom: 5000 }, mobile, size, true)).toEqual({ right: 334, bottom: 788 });
+    expect(clampAgentLauncherPosition({ right: -500, bottom: -500 }, mobile, size, true)).toEqual({ right: 8, bottom: 8 });
+    expect(moveAgentLauncher({ start: topRight, x: 0, y: 0, dragged: false }, -20, 60, mobile, size, true).position).toEqual({ right: 34, bottom: 728 });
+});
+
 test("small pointer jitter remains a click, but dragging back to the origin remains a drag", () => {
     const gesture = { start, x: 500, y: 500, dragged: false };
     expect(moveAgentLauncher(gesture, 502, 503, viewport)).toEqual({ dragged: false, position: start });
@@ -53,7 +65,7 @@ const build = await Bun.build({
             name: "hook-scheduler",
             setup(builder) {
                 builder.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "test" }));
-                builder.onLoad({ filter: /.*/, namespace: "test" }, () => ({ contents: "export const { useState, useRef, useEffect } = globalThis.hooks;", loader: "js" }));
+                builder.onLoad({ filter: /.*/, namespace: "test" }, () => ({ contents: "export const { useState, useRef, useLayoutEffect } = globalThis.hooks;", loader: "js" }));
             },
         },
     ],
@@ -61,13 +73,15 @@ const build = await Bun.build({
 expect(build.success).toBe(true);
 const source = await build.outputs[0].text();
 
-function harness(minRight = 0) {
+function harness(minRight = 0, { mobileHome = false, inCanvasEditor = true, initialViewport = viewport, preferences = [] } = {}) {
     const cells = [];
     let cursor = 0;
     let opens = 0;
-    const stored = new Map();
+    let needsRender = false;
+    let effects = [];
+    const stored = new Map(preferences.map(([key, value]) => [key, JSON.stringify(value)]));
     const listeners = new Map();
-    const window = { innerWidth: 1280, innerHeight: 800, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name) };
+    const window = { innerWidth: initialViewport.width, innerHeight: initialViewport.height, addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name) };
     const module = { exports: {} };
     const hooks = {
         useState(initial) {
@@ -76,7 +90,9 @@ function harness(minRight = 0) {
             return [
                 cells[i],
                 (next) => {
-                    cells[i] = typeof next === "function" ? next(cells[i]) : next;
+                    const value = typeof next === "function" ? next(cells[i]) : next;
+                    if (!Object.is(cells[i], value)) needsRender = true;
+                    cells[i] = value;
                 },
             ];
         },
@@ -84,18 +100,30 @@ function harness(minRight = 0) {
             const i = cursor++;
             return (cells[i] ||= { current: initial });
         },
-        useEffect(fn) {
+        useLayoutEffect(fn, deps) {
             const i = cursor++;
-            if (!cells[i]) {
-                cells[i] = true;
-                fn();
-            }
+            const previous = cells[i];
+            if (previous && deps.every((value, index) => Object.is(value, previous.deps[index]))) return;
+            cells[i] = { deps };
+            effects.push(() => {
+                previous?.cleanup?.();
+                cells[i].cleanup = fn();
+            });
         },
     };
     runInNewContext(source, { module, exports: module.exports, hooks, window, localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) }, console });
     const render = () => {
-        cursor = 0;
-        return module.exports.useAgentLauncherPosition(() => opens++, 76, 76, true, minRight);
+        let result;
+        do {
+            cursor = 0;
+            needsRender = false;
+            const size = mobileHome ? 48 : 76;
+            result = module.exports.useAgentLauncherPosition(() => opens++, size, size, inCanvasEditor, minRight, mobileHome);
+            const pending = effects;
+            effects = [];
+            pending.forEach((effect) => effect());
+        } while (needsRender);
+        return result;
     };
     let current = render();
     let captured = null;
@@ -124,6 +152,11 @@ function harness(minRight = 0) {
             minRight = next;
             current = render();
         },
+        setPlacement(nextMobileHome, nextInCanvasEditor) {
+            mobileHome = nextMobileHome;
+            inCanvasEditor = nextInCanvasEditor;
+            current = render();
+        },
         get state() {
             return current;
         },
@@ -132,6 +165,9 @@ function harness(minRight = 0) {
         },
         get saved() {
             return [...stored.values()].map(JSON.parse);
+        },
+        get savedByKey() {
+            return Object.fromEntries([...stored].map(([key, value]) => [key, JSON.parse(value)]));
         },
         get captured() {
             return captured;
@@ -211,4 +247,57 @@ test("the scrollbar clearance moves only the shown position until the launcher i
     expect(h.saved).toEqual([{ right: 64, bottom: 20 }]);
     h.resize(110, 300);
     expect(h.state.position).toEqual({ right: 17, bottom: 20 });
+});
+
+test("the phone home default stays at the top after repeated viewport resizing without saving a preference", () => {
+    const h = harness(0, { mobileHome: true, inCanvasEditor: false, initialViewport: { width: 320, height: 568 } });
+    for (const [index, [width, height, bottom]] of [[320, 568, 512], [390, 844, 788], [844, 390, 334], [390, 844, 788]].entries()) {
+        if (index > 0) h.resize(width, height);
+        expect(h.state.position).toEqual({ right: 14, bottom });
+        expect(height - h.state.position.bottom - 48).toBe(8);
+        expect(h.savedByKey).toEqual({});
+    }
+});
+
+test("the phone home saved position is clamped temporarily during repeated viewport resizing", () => {
+    const mobilePosition = { right: 14, bottom: 512 };
+    const h = harness(0, { mobileHome: true, inCanvasEditor: false, initialViewport: { width: 320, height: 568 }, preferences: [[AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY, mobilePosition]] });
+    for (const [index, [width, height, bottom]] of [[320, 568, 512], [390, 844, 512], [844, 390, 334], [390, 844, 512]].entries()) {
+        if (index > 0) h.resize(width, height);
+        expect(h.state.position).toEqual({ right: 14, bottom });
+        expect(h.savedByKey).toEqual({ [AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY]: mobilePosition });
+    }
+});
+
+test("phone home movement uses its own preference and restores other route and desktop positions", () => {
+    const desktopPosition = { right: 240, bottom: 180 };
+    const h = harness(0, { mobileHome: true, inCanvasEditor: false, initialViewport: { width: 390, height: 844 }, preferences: [[AGENT_LAUNCHER_POSITION_KEY, desktopPosition]] });
+    expect(h.state.position).toEqual({ right: 14, bottom: 788 });
+    expect(h.savedByKey).toEqual({ [AGENT_LAUNCHER_POSITION_KEY]: desktopPosition });
+    h.fire("onClick", { detail: 0 });
+    expect(h.opens).toBe(1);
+    h.fire("onPointerDown", { pointerType: "touch" });
+    h.fire("onPointerMove", { clientX: 480, clientY: 560 });
+    h.fire("onPointerUp", { clientX: 480, clientY: 560 });
+    h.fire("onClick");
+    expect(h.opens).toBe(1);
+    h.fire("onKeyDown", { key: "ArrowLeft" });
+    const mobilePosition = { right: 44, bottom: 728 };
+    expect(h.state.position).toEqual(mobilePosition);
+    expect(h.savedByKey).toEqual({ [AGENT_LAUNCHER_POSITION_KEY]: desktopPosition, [AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY]: mobilePosition });
+
+    h.setPlacement(false, false);
+    expect(h.state.position).toEqual(desktopPosition);
+    h.fire("onKeyDown", { key: "ArrowUp" });
+    h.setPlacement(false, true);
+    h.resize(1280, 800);
+    expect(h.state.position).toEqual({ right: 240, bottom: 190 });
+    h.resize(390, 844);
+    h.setPlacement(true, false);
+    expect(h.state.position).toEqual(mobilePosition);
+    expect(h.savedByKey).toEqual({ [AGENT_LAUNCHER_POSITION_KEY]: { right: 240, bottom: 190 }, [AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY]: mobilePosition });
+    h.resize(100, 100);
+    expect(h.state.position).toEqual({ right: 44, bottom: 44 });
+    h.resize(390, 844);
+    expect(h.state.position).toEqual(mobilePosition);
 });

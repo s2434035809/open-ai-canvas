@@ -39,7 +39,7 @@ function ConnectorItem({ connection, onOpen }: { connection: MCPConnection; onOp
     const visual = connectorVisual(connection.name);
     const Icon = visual.Icon;
     return (
-        <Tooltip title={connectionLabel(connection)} placement="top">
+        <Tooltip title={connectionLabel(connection)} placement="top" className="z-[var(--z-agent-overlay)]">
             <button
                 type="button"
                 data-no-press

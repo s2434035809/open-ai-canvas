@@ -7,6 +7,7 @@ import { toc } from "@lobehub/icons/es/toc";
 import { cn } from "@/lib/utils";
 import { createModelLogoResolver } from "@/lib/model-logo-id";
 import { createModelLogoOption, MODEL_LOGO_CATEGORIES, MODEL_LOGO_FEATURED, type ModelLogoCategory } from "@/lib/model-logo-catalog";
+import { STATION_LOGOS } from "@/components/station-logos";
 import { AppModal } from "@/components/ui/product/app-modal";
 
 type LobeIconComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number | string }>;
@@ -20,7 +21,7 @@ const iconLoaders = Object.fromEntries(
         .map(([path, loader]) => [path.match(/\/([^/]+)\/components\/(?:Mono|Color)\.js$/)?.[1], loader])
         .filter((entry): entry is [string, () => Promise<LobeIconComponent>] => Boolean(entry[0] && entry[1])),
 ) as Record<string, () => Promise<LobeIconComponent>>;
-const resolveIconId = createModelLogoResolver(Object.keys(iconLoaders));
+const resolveIconId = createModelLogoResolver([...Object.keys(iconLoaders), ...Object.keys(STATION_LOGOS)]);
 const iconRegistry = new Map<string, LobeIconComponent>();
 const iconLoadPromises = new Map<string, Promise<LobeIconComponent | undefined>>();
 const iconOptions = toc
@@ -54,11 +55,12 @@ function loadIcon(icon?: string) {
 
 export function ModelLogo({ icon: rawIcon, size = 18, className }: { icon?: string; size?: number; className?: string }) {
     const icon = resolveIconId(rawIcon);
+    const CustomLogo = icon ? STATION_LOGOS[icon] : undefined;
     const [Icon, setIcon] = useState<LobeIconComponent | undefined>(() => (icon ? iconRegistry.get(icon) : undefined));
     useEffect(() => {
         let cancelled = false;
         setIcon(icon ? iconRegistry.get(icon) : undefined);
-        if (!icon || !iconLoaders[icon])
+        if (!icon || CustomLogo || !iconLoaders[icon])
             return () => {
                 cancelled = true;
             };
@@ -68,7 +70,8 @@ export function ModelLogo({ icon: rawIcon, size = 18, className }: { icon?: stri
         return () => {
             cancelled = true;
         };
-    }, [icon]);
+    }, [CustomLogo, icon]);
+    if (CustomLogo) return <CustomLogo size={size} className={className} />;
     if (!Icon) return <Cpu className={cn("shrink-0 text-foreground/45", className)} size={size} aria-hidden />;
     return <Icon size={size} className={cn("shrink-0", className)} aria-hidden />;
 }

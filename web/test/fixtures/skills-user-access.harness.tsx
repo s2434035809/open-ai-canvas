@@ -91,16 +91,18 @@ let root: ReturnType<typeof createRoot>;
 let host: HTMLDivElement;
 let request: ReturnType<typeof spyOn<typeof apiClient, "request">>;
 let catalogSkill: Skill;
+let catalogSkills: Skill[] | undefined;
 
 beforeEach(() => {
     catalogSkill = skill;
+    catalogSkills = undefined;
     useUserStore.setState({ hydrated: true, user: { id: "member", username: "member", displayName: "Member", role: "user", status: "active" } });
     request = spyOn(apiClient, "request").mockImplementation((async (config) => {
         let data: unknown;
         if (config.url?.startsWith("/skills?")) {
             const params = new URLSearchParams(config.url.split("?")[1]);
             const firstPage = params.get("scope") === "available" ? Array.from({ length: 20 }, (_, index) => ({ ...skill, skillId: `other-${index}`, skillName: `库内技能${index}` })) : [];
-            const rows = [...firstPage, catalogSkill].filter((item) => item.skillName.includes(params.get("search") || ""));
+            const rows = (catalogSkills ?? [...firstPage, catalogSkill]).filter((item) => item.skillName.includes(params.get("search") || ""));
             const page = Number(params.get("page") || 1);
             const pageSize = Number(params.get("pageSize") || 20);
             const hasMore = page * pageSize < rows.length;
@@ -114,6 +116,7 @@ beforeEach(() => {
         else if (config.url === "/skills/legacy-owned/files") data = { files: [file, { ...file, path: "references/h3-format.md" }, { ...file, path: "references/long-guide.md", size: 600_000 }, { ...file, path: "scripts/tests/case05_general_bad.md" }] };
         else if (config.url === "/skills/legacy-owned/file") data = { file: { file, content: config.params?.path === "references/h3-format.md" ? "字".repeat(3999) : "# 工作法正文", binary: false } };
         else if (config.url === "/skills/legacy-owned") data = { skill: catalogSkill };
+        else if (config.url === "/skills/legacy-owned/like") data = { skill: catalogSkill };
         else if (config.method === "put" && config.url === "/admin/skills/legacy-owned") data = { skill: catalogSkill };
         else throw new Error(`Unexpected skill request: ${config.method} ${config.url}`);
         return { data: { code: 0, data, msg: "ok" }, status: 200, headers: {} };
@@ -148,9 +151,8 @@ test("普通用户能在真实技能页浏览正文，旧技能所有者也没�
     );
     expect(host.textContent).toContain("已有技能");
     expect(host.textContent).toContain("按行业推荐");
-    expect(host.textContent).not.toContain("安装技能");
-    expect(host.querySelector(".skill-tile-edit")).toBeNull();
-    expect(host.querySelector(".skill-tile img")).toBeNull();
+    expect(host.textContent).not.toContain("发布 / 安装 Skill");
+    expect(host.querySelector(`button[aria-label="在工作台查看：${skill.skillName}"]`)).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('button[title="已有技能"]')!.click());
     const detail = document.querySelector(".skill-package-shell")!;
     expect(detail.textContent).toContain("工作法正文");
@@ -161,9 +163,12 @@ test("普通用户能在真实技能页浏览正文，旧技能所有者也没�
     expect(detail.querySelector(".skill-package-actions")?.textContent).not.toContain("技能信息");
     expect(detail.querySelector(".skill-package-actions")?.textContent).not.toContain("作者工作台");
     await act(async () => useUserStore.setState({ user: { ...useUserStore.getState().user!, role: "admin" } }));
-    expect(host.textContent).toContain("安装技能");
-    expect(host.querySelector(".skill-tile-edit")).not.toBeNull();
+    const installButton = Array.from(host.querySelectorAll<HTMLButtonElement>(".miora-skills-action-btn")).find((button) => button.textContent === "发布 / 安装 Skill");
+    expect(installButton).toBeDefined();
+    expect(host.querySelector(`button[aria-label="在工作台查看：${skill.skillName}"]`)).not.toBeNull();
     for (const label of ["同步", "技能信息", "作者工作台"]) expect(detail.querySelector(`button[aria-label="${label}"]`)).not.toBeNull();
+    await act(async () => installButton!.click());
+    expect(document.querySelector(".skill-install-modal .ant-modal-title")?.textContent).toBe("安装技能");
 });
 
 test("普通用户可更换短剧写作技能，编辑工作台只向管理员展示", async () => {
@@ -377,8 +382,9 @@ test("技能卡片和详情显示首张图片，封面加载失败时仍可打�
             </MemoryRouter>,
         ),
     );
-    const card = host.querySelector(".skill-tile")!;
+    const card = host.querySelector(".miora-skills-grid:not(.is-my-skills) .miora-skill-card")!;
     const cardImage = card.querySelector("img")!;
+    expect(card.querySelectorAll("img")).toHaveLength(1);
     expect(cardImage.getAttribute("src")).toBe(cover.showcaseUrl);
     expect(cardImage.getAttribute("loading")).toBe("lazy");
     expect(card.querySelector('button[aria-label="放大查看技能展示图"]')).toBeNull();
@@ -387,7 +393,14 @@ test("技能卡片和详情显示首张图片，封面加载失败时仍可打�
     });
     expect(card.querySelector("img")).toBeNull();
     expect(card.textContent).toContain(skill.description);
-    await act(async () => card.querySelector<HTMLButtonElement>(".skill-tile-open")!.click());
+    const detailEntry = card.querySelector<HTMLElement>(".miora-skill-cover-wrap")!;
+    expect(detailEntry.getAttribute("tabindex")).toBe("0");
+    expect(detailEntry.getAttribute("aria-label")).toBe(`查看 ${skill.skillName} 详情`);
+    await act(async () => {
+        card.querySelector(".miora-skill-cover-cta")!.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(document.querySelector(".skill-package-shell")).toBeNull();
+    await act(async () => detailEntry.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     const detail = document.querySelector(".skill-package-shell")!;
     const detailImage = detail.querySelector("header img")!;
     expect(detailImage.getAttribute("src")).toBe(cover.showcaseUrl);
@@ -411,6 +424,55 @@ test("技能卡片和详情显示首张图片，封面加载失败时仍可打�
     expect(detail.querySelector('button[aria-label="放大查看技能展示图"]')).toBeNull();
     expect(detail.querySelector("main")?.textContent).toContain("工作法正文");
     expect(detail.querySelector(".skill-package-actions")?.textContent).toContain("收藏");
+});
+
+test("技能封面按当前网格去重，语义图库用尽后避开预留的真实封面", async () => {
+    const genuineSources = ["/lovart-assets/sys-drama-cinema.jpg", "/lovart-assets/skill-01.jpg", "/lovart-assets/skill-07.jpg", "/lovart-assets/showcase-editorial-3.webp", "/lovart-assets/skill-01.jpg"];
+    const fallbackSkills = Array.from({ length: 10 }, (_, index) => ({ ...skill, skillId: `storyboard-${index}`, skillName: `分镜方法 ${index}`, description: "", tag: "others" }));
+    catalogSkills = [...fallbackSkills, ...genuineSources.map((showcaseUrl, index) => ({ ...skill, skillId: `genuine-${index}`, skillName: `真实封面 ${index}`, showcaseMedia: [{ ...cover, showcaseUrl }] }))];
+    await act(async () =>
+        root.render(
+            <MemoryRouter>
+                <ConfigProvider theme={{ token: { motion: false } }}>
+                    <App>
+                        <SkillsPage />
+                    </App>
+                </ConfigProvider>
+            </MemoryRouter>,
+        ),
+    );
+    const cards = Array.from(host.querySelectorAll(".miora-skills-grid:not(.is-my-skills) .miora-skill-card"));
+    expect(cards).toHaveLength(catalogSkills.length);
+    const sources = cards.map((card) => card.querySelector("img")!.getAttribute("src"));
+    const fallbackSources = sources.slice(0, fallbackSkills.length);
+    expect(new Set(fallbackSources).size).toBe(fallbackSkills.length);
+    for (const source of fallbackSources) expect(genuineSources).not.toContain(source);
+    expect(sources.slice(fallbackSkills.length)).toEqual(genuineSources);
+});
+
+test("技能封面地址更新后清除旧失败影响，空格仍能打开详情", async () => {
+    catalogSkill = { ...skill, showcaseMedia: [cover] };
+    await act(async () =>
+        root.render(
+            <MemoryRouter>
+                <ConfigProvider theme={{ token: { motion: false } }}>
+                    <App>
+                        <SkillsPage />
+                    </App>
+                </ConfigProvider>
+            </MemoryRouter>,
+        ),
+    );
+    const card = host.querySelector(".miora-skills-grid:not(.is-my-skills) .miora-skill-card")!;
+    await act(async () => card.querySelector("img")!.dispatchEvent(new Event("error")));
+    expect(card.querySelector("img")).toBeNull();
+    const replacementUrl = "/skill-covers/product-sheet.webp";
+    catalogSkill = { ...catalogSkill, isLike: true, showcaseMedia: [{ ...cover, showcaseUrl: replacementUrl }] };
+    await act(async () => card.querySelector<HTMLButtonElement>(".miora-skill-metric-btn[aria-pressed]")!.click());
+    expect(host.querySelector(".miora-skills-grid:not(.is-my-skills) .miora-skill-card")).toBe(card);
+    expect(card.querySelector("img")?.getAttribute("src")).toBe(replacementUrl);
+    await act(async () => card.querySelector(".miora-skill-cover-wrap")!.dispatchEvent(new dom.KeyboardEvent("keydown", { key: " ", bubbles: true })));
+    expect(document.querySelector(".skill-package-shell")?.textContent).toContain("工作法正文");
 });
 
 test("管理员保存资料时保留原同源封面，其他媒体地址需要有效 HTTP(S) 链接", async () => {

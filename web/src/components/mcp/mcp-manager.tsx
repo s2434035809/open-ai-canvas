@@ -142,7 +142,7 @@ function TemplateCard({ template, installed, admin, busy, onInstall, onEdit, onR
     );
 }
 
-function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: MCPManagementScope; userId: string; initialTab: "connections" | "market"; onTabChange?: (tab: "connections" | "market") => void }) {
+function MCPManagerContent({ scope, userId, initialTab, onTabChange, modalZIndex }: { scope: MCPManagementScope; userId: string; initialTab: "connections" | "market"; onTabChange?: (tab: "connections" | "market") => void; modalZIndex?: number }) {
     const { message, modal } = App.useApp();
     const queryClient = useQueryClient();
     const [tab, setTab] = useState<"connections" | "market">(initialTab);
@@ -202,6 +202,7 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
 
     const removeConnection = (connection: MCPConnection) => {
         modal.confirm({
+            zIndex: modalZIndex,
             title: `移除「${connection.name}」？`,
             content: "移除后，Agent 将不能再调用此连接的工具。",
             okText: "移除",
@@ -222,6 +223,7 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
 
     const removeTemplate = (template: MCPServerTemplate) => {
         modal.confirm({
+            zIndex: modalZIndex,
             title: `移除市场条目「${template.name}」？`,
             content: "如果仍有连接引用此条目，需要先处理相关连接。",
             okText: "移除",
@@ -371,14 +373,26 @@ function MCPManagerContent({ scope, userId, initialTab, onTabChange }: { scope: 
                     </div>
                 )}
             </div>
-            {editor ? <MCPConnectionEditor key={editor.connection?.id ?? editor.template?.id ?? "new"} scope={scope} connection={editor.connection} template={editor.template} onClose={() => setEditor(null)} onSaved={applyConnection} /> : null}
-            {templateEditor ? <MCPTemplateEditor key={templateEditor.template?.id ?? "new"} template={templateEditor.template} onClose={() => setTemplateEditor(null)} onSaved={refresh} /> : null}
+            {editor ? (
+                <MCPConnectionEditor key={editor.connection?.id ?? editor.template?.id ?? "new"} zIndex={modalZIndex} scope={scope} connection={editor.connection} template={editor.template} onClose={() => setEditor(null)} onSaved={applyConnection} />
+            ) : null}
+            {templateEditor ? <MCPTemplateEditor key={templateEditor.template?.id ?? "new"} zIndex={modalZIndex} template={templateEditor.template} onClose={() => setTemplateEditor(null)} onSaved={refresh} /> : null}
         </div>
     );
 }
 
-export default function MCPManager({ scope = "user", initialTab = "connections", onTabChange }: { scope?: MCPManagementScope; initialTab?: "connections" | "market"; onTabChange?: (tab: "connections" | "market") => void }) {
+export default function MCPManager({
+    scope = "user",
+    initialTab = "connections",
+    onTabChange,
+    modalZIndex,
+}: {
+    scope?: MCPManagementScope;
+    initialTab?: "connections" | "market";
+    onTabChange?: (tab: "connections" | "market") => void;
+    modalZIndex?: number;
+}) {
     const userId = useUserStore((state) => state.user?.id);
     if (!userId) return <WorkspaceState compact title="登录后配置 MCP" description="MCP 连接和参数按账号保存。" icon="empty" />;
-    return <MCPManagerContent key={`${userId}:${scope}`} userId={userId} scope={scope} initialTab={initialTab} onTabChange={onTabChange} />;
+    return <MCPManagerContent key={`${userId}:${scope}`} userId={userId} scope={scope} initialTab={initialTab} onTabChange={onTabChange} modalZIndex={modalZIndex} />;
 }

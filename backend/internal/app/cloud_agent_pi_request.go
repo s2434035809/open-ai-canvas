@@ -146,7 +146,7 @@ func (s *Service) buildEnhancedPiRequest(_ context.Context, params EnhancedPiReq
 }
 
 func (s *Service) cloudAgentCreationMediaModels(userID string, req CloudAgentRequest) (map[string]any, error) {
-	if req.Surface != "creation" || req.MediaSettings == nil {
+	if req.MediaSettings == nil {
 		return nil, nil
 	}
 	access, err := s.userGroupAccess(userID)

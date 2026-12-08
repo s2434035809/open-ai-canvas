@@ -113,7 +113,8 @@ import {
     type CanvasResourceReference,
 } from "@/lib/canvas/canvas-resource-references";
 import { buildImageToPrevisAgentPrompt, buildImageToPrevisDisplayText } from "@/lib/canvas/image-to-previs-agent";
-import type { CloudAgentMessagePresentation } from "@/services/cloud-agent-conversations";
+import { scheduleCanvasLaunchHandoff, type CanvasLaunchHandoff } from "@/lib/canvas/canvas-launch-handoff";
+import { agentAttachmentStatusKey, parseAgentAttachmentStatus } from "@/lib/canvas/agent-composer-attachments";
 import { CanvasConnectionCreateMenu, CanvasNodePanelOverlay } from "@/components/canvas/canvas-workspace-overlays";
 import { CanvasOverlayLayerContainer, CanvasOverlayLayerProvider } from "@/components/canvas/canvas-overlay-layer";
 import { CanvasLeaferGraphicsLayer } from "@/components/canvas/canvas-leafer-graphics-layer";
@@ -167,7 +168,7 @@ import { removeCanvasDrawing } from "@/lib/canvas/canvas-drawing-storage";
 import { useCanvasConnectionController } from "./use-canvas-connection-controller";
 import { useCanvasOperationHistory } from "./use-canvas-operation-history";
 import { useCanvasAssistantVisibility } from "./use-canvas-assistant-visibility";
-import { useGlobalAgentStore, type AgentInsertedNode } from "@/stores/use-global-agent-store";
+import { useGlobalAgentStore, type AgentInsertedNode, type AgentPrefillRequest } from "@/stores/use-global-agent-store";
 import { useCanvasActiveTasks } from "./use-canvas-active-tasks";
 import { useCanvasStyleWorkflow } from "./use-canvas-style-workflow";
 import { useCanvasPrevis } from "./use-canvas-previs";
@@ -294,7 +295,7 @@ function CanvasViewportPage() {
     const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     // 每次发送带递增 id：重复发送同一节点时文本相同，仍需触发一次追加。
-    const [agentPrefillRequest, setAgentPrefillRequest] = useState<(CloudAgentMessagePresentation & { id: number; text: string; autoSubmit?: boolean; requiresVision?: boolean }) | null>(null);
+    const [agentPrefillRequest, setAgentPrefillRequest] = useState<AgentPrefillRequest | null>(null);
     const [isMiniMapOpen, setIsMiniMapOpen] = useState(false);
     const [canvasAppearance, setCanvasAppearance] = useState<CanvasAppearance>(() => canvasAppearanceForTheme(colorTheme));
     const [backgroundMode, setBackgroundMode] = useState<CanvasBackgroundMode>(DEFAULT_CANVAS_BACKGROUND_MODE);
@@ -2861,13 +2862,15 @@ function CanvasViewportPage() {
     );
     // Agent 输入框的附件放到画布中心附近（按 3 列网格排开），不改选区、不弹全局进度；上传状态写在节点上。
     const insertAgentFiles = useCallback(
-        (files: File[], onError?: (nodeId: string, details: string) => void) => {
+        (files: File[], onError?: (nodeId: string, details: string) => void, uploads?: Promise<string | null>[]) => {
             const center = getCanvasCenter();
             const columns = Math.min(files.length, 3);
             return files.map((file, index) => {
                 const nodeId = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
                 const position = { x: center.x + ((index % 3) - (columns - 1) / 2) * 380, y: center.y + Math.floor(index / 3) * 300 };
-                void createFileNode(file, position, undefined, { quiet: { nodeId, onError: onError ? (details) => onError(nodeId, details) : undefined } });
+                const upload = createFileNode(file, position, undefined, { quiet: { nodeId, onError: onError ? (details) => onError(nodeId, details) : undefined } });
+                uploads?.push(upload);
+                void upload;
                 return nodeId;
             });
         },
@@ -2899,6 +2902,45 @@ function CanvasViewportPage() {
             })),
         [handleAssetsInsert],
     );
+    const launchActionsRef = useRef({ insertAgentFiles, insertAgentAssets, openAgent, message });
+    launchActionsRef.current = { insertAgentFiles, insertAgentAssets, openAgent, message };
+    useEffect(() => {
+        if (!projectLoaded || !projectId) return;
+        const prefill = (handoff: CanvasLaunchHandoff, nodeIds: string[], autoSubmit: boolean) => {
+            setAgentPrefillRequest((current) => ({
+                id: (current?.id ?? 0) + 1,
+                text: handoff.prompt,
+                displayText: handoff.displayPrompt.trim() || (handoff.mode === "asset" ? "基于参考素材开始影视资产设定" : "基于参考素材开始影视创作"),
+                autoSubmit,
+                permissionMode: handoff.permissionMode,
+                model: handoff.model,
+                assetMediaKind: handoff.assetMediaKind,
+                assetModel: handoff.assetModel,
+                mediaSettings: handoff.mediaSettings,
+                attachmentNodeIds: nodeIds,
+                target: { canvasId: projectId },
+            }));
+            launchActionsRef.current.openAgent();
+        };
+        const launch = scheduleCanvasLaunchHandoff(projectId, {
+            isCurrent: () => canvasStorageScope === getActiveUserScope(),
+            insertFiles: (files) => {
+                const uploads: Promise<string | null>[] = [];
+                return { nodeIds: launchActionsRef.current.insertAgentFiles(files, undefined, uploads), uploads };
+            },
+            insertAssets: async (payloads) => (await launchActionsRef.current.insertAgentAssets(payloads)).map((node) => node.nodeId),
+            onReady: (handoff, nodeIds) => {
+                const states = parseAgentAttachmentStatus(agentAttachmentStatusKey(nodesRef.current, nodeIds.join(",")));
+                if ([...states.values()].some((state) => state.status !== "ready")) throw new Error("参考素材尚未同步到服务端，请在画布中处理后再发送");
+                prefill(handoff, nodeIds, true);
+            },
+            onFailure: (handoff, nodeIds, error) => {
+                launchActionsRef.current.message.error(error instanceof Error ? error.message : "参考素材准备失败，请检查画布后重新发送");
+                prefill(handoff, nodeIds, false);
+            },
+        });
+        return launch.cancel;
+    }, [canvasStorageScope, projectId, projectLoaded]);
     const insertAgentImageAsset = useCallback(
         async (assetId: string) => {
             const asset = useAssetStore.getState().assets.find((item): item is ImageAsset => item.kind === "image" && item.id === assetId);

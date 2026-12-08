@@ -158,7 +158,7 @@ export function AgentHistory({
                                             cancelText="取消"
                                             okButtonProps={{ danger: true }}
                                             onConfirm={() => onDelete(item.id)}
-                                            getPopupContainer={(trigger) => trigger.closest<HTMLElement>(".canvas-agent-panel") || trigger.parentElement!}
+                                            getPopupContainer={() => document.body}
                                         >
                                             <Button
                                                 type="text"

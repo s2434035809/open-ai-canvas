@@ -1,7 +1,7 @@
 import { localForageStorageForScope } from "@/lib/localforage-storage";
 import { markdownPlainText } from "@/lib/markdown-plain-text";
 import { getActiveUserScope } from "@/lib/user-scope";
-import type { AgentPermissionMode, AgentRun } from "@/services/api/agent";
+import type { AgentPermissionMode, AgentRun, AgentRunMediaSettings } from "@/services/api/agent";
 import { isAgentPageContext, type AgentRequestTarget } from "@/lib/agent-page-context";
 
 export type CloudAgentMessagePresentation = {
@@ -13,6 +13,9 @@ export type CloudAgentDraftPrefill = CloudAgentMessagePresentation & {
     text: string;
     target: AgentRequestTarget;
     requiresVision?: boolean;
+    assetMediaKind?: "image" | "video" | "audio";
+    assetModel?: string;
+    mediaSettings?: AgentRunMediaSettings;
 };
 
 export type CloudAgentConversationMessage = {
@@ -225,6 +228,22 @@ function isDraftPrefill(value: unknown): value is CloudAgentDraftPrefill {
         typeof candidate.displayText === "string" &&
         Boolean(target && typeof target.canvasId === "string" && (target.pageContext === undefined || (!target.canvasId && isAgentPageContext(target.pageContext)))) &&
         (candidate.requiresVision === undefined || typeof candidate.requiresVision === "boolean") &&
+        (candidate.assetMediaKind === undefined || ["image", "video", "audio"].includes(candidate.assetMediaKind)) &&
+        (candidate.assetModel === undefined || typeof candidate.assetModel === "string") &&
+        (candidate.mediaSettings === undefined || isAgentRunMediaSettings(candidate.mediaSettings)) &&
         (candidate.canvasReferenceNodeId === undefined || typeof candidate.canvasReferenceNodeId === "string")
     );
+}
+
+function isAgentRunMediaSettings(value: unknown): value is AgentRunMediaSettings {
+    if (!value || typeof value !== "object") return false;
+    const settings = value as Partial<AgentRunMediaSettings>;
+    return ["image", "video"].every((kind) => {
+        const choice = settings[kind as "image" | "video"];
+        if (choice === undefined) return true;
+        if (!choice || typeof choice !== "object" || !choice.selection || typeof choice.selection !== "object") return false;
+        const selection = choice.selection;
+        const validSelection = typeof selection.logicalModelId === "string" || (typeof selection.channelId === "string" && typeof selection.channelModelKey === "string");
+        return validSelection && ["auto", "manual"].includes(choice.parameterMode) && (choice.selectionMode === undefined || ["preferred", "fixed"].includes(choice.selectionMode));
+    });
 }

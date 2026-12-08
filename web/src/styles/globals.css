@@ -7,6 +7,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* 通知容器挂在 body；覆盖 AntD 默认层级，确保小影弹窗内的操作反馈可见。 */
+.ant-message,
+.ant-notification {
+    z-index: var(--z-global-toast) !important;
+}
+
 /* Never allow the web-clipper browser extension overlay to render inside the 影策 app itself (e.g. localhost:13000) */
 #__yingce_clipper_btn__,
 #__yingce_clipper_box__,
@@ -245,7 +251,7 @@
     --control-disabled-fg: rgba(17, 17, 17, 0.36);
     --control-focus-ring: color-mix(in srgb, var(--ring) 72%, transparent);
 
-    /* --- 6. Elevation（z-index 14 档，按视觉层划分，见 ADR-001）--- */
+    /* --- 6. Elevation（按页面、全局 Agent 与通知分层，见 ADR-001）--- */
     --z-canvas: 0; /* L0 画布底 */
     --z-canvas-overlay: 5; /* L1 画布覆盖（网格、连线）*/
     --z-node: 10; /* L2 节点层（未选中）*/
@@ -253,16 +259,22 @@
     --z-toolbar: 30; /* L4 浮动工具栏（顶栏、dock、zoom）*/
     --z-node-toolbar: 50; /* L5 节点工具栏（click 触发）*/
     --z-panel: 60; /* L6 侧边面板（侧栏、素材托盘）*/
-    --z-panel-floating: 80; /* L7 浮动面板（助手/agent/活动任务）*/
+    --z-panel-floating: 80; /* L7 页面内浮动面板（助手/活动任务）*/
     --z-modal: 100; /* L8 对话框 */
     --z-modal-overlay: 110; /* L9 遮罩 */
     --z-canvas-overlay-active: 150; /* 画布浮层：最后交互的面板 */
     --z-popover: 200; /* L10 弹出层 */
-    --z-toast: 500; /* L11 通知 */
+    --z-toast: 500; /* 既有页面浮层与局部提示；全局消息使用 --z-global-toast */
     --z-dialog-popover: 1100; /* AntD Modal（1000）之上的设置浮层 */
     --z-tooltip: 1150; /* L12 提示：必须压过弹窗与弹窗内浮层 */
     --z-loader: 1200; /* 全屏加载遮罩 */
-    --z-max: 2000; /* L13 最高（紧急通知）*/
+    --z-agent-launcher: 1600; /* 全局小影入口，压过页面与常规 AntD 弹层 */
+    --z-agent-launcher-toggle: 1601;
+    --z-agent-panel: 1610; /* 浮动与停靠面板共用 */
+    --z-agent-overlay: 1660; /* 面板内菜单、模型选择器和提示 */
+    --z-agent-modal: 1700; /* 小影打开的弹窗；子浮层由 AntD 上下文继续递增 */
+    --z-global-toast: 1850; /* 全局消息高于小影弹窗及其子浮层 */
+    --z-max: 2000; /* 最高（紧急通知）*/
     /* 页面级语义层（新代码优先用这一组；顺序固定，只能从小到大）。
        弹窗内的下拉/设置浮层用 --z-dialog-popover，保证仍在弹窗之上。 */
     --z-page: 0;
@@ -2754,11 +2766,12 @@
         animation: full-screen-loader-mark-enter 560ms var(--motion-ease-out) calc(40ms - var(--loader-elapsed, 0ms)) both;
     }
 
-    /* 内置字形与侧栏品牌块一致：墨色实底反白，明暗主题自动反相；自定义 Logo 用中性浅底承托。 */
+    /* 内置英文 Logo 使用横向透明画幅；自定义 Logo 继续使用原有的中性底框。 */
     .full-screen-loader-mark.is-builtin {
+        width: calc(var(--space-8) * 5);
+        height: calc(var(--space-5) * 4);
         border-color: transparent;
-        background: var(--foreground);
-        color: var(--background);
+        background: transparent;
     }
 
     .full-screen-loader-mark-image {
@@ -2766,13 +2779,11 @@
         height: 32px;
     }
 
-    .loader-brand-glyph {
+    .loader-brand-wordmark {
         display: block;
-        width: 34px;
-        height: 34px;
-        background: currentColor;
-        mask: url("/logo.svg") center / contain no-repeat;
-        -webkit-mask: url("/logo.svg") center / contain no-repeat;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
     }
 
     .full-screen-loader .loading-signal {
@@ -2869,15 +2880,22 @@
         background: var(--workspace-navigation);
     }
 
+    .workspace-route-loader-mark.is-builtin {
+        width: calc(var(--space-8) * 3);
+        height: var(--space-12);
+        border-color: transparent;
+        background: transparent;
+    }
+
     .workspace-route-loader-logo {
         display: grid;
         place-items: center;
         color: var(--foreground);
     }
 
-    .workspace-route-loader-logo .loader-brand-glyph {
-        width: 16px;
-        height: 16px;
+    .workspace-route-loader-mark.is-builtin .workspace-route-loader-logo {
+        width: 100%;
+        height: 100%;
     }
 
     @keyframes full-screen-loader-mark-enter {

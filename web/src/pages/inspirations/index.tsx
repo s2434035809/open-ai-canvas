@@ -1,5 +1,5 @@
 import { App, Button, Dropdown } from "antd";
-import { ChevronDown, Download, Heart, Import, MoreHorizontal, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Download, Heart, Import, MoreHorizontal, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,11 +8,14 @@ import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceState } from "@/co
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { Select } from "@/components/ui/base/select";
 import { Tooltip } from "@/components/ui/base/tooltip";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { catalogIdOf, inspirationSourceOf, inspirationSources, type CreationInspiration, type InspirationSourceId } from "@/lib/inspirations/catalog";
 import { isFreshInspiration, localDayKey, orderInspirationsByLatest, orderInspirationsForToday } from "@/lib/inspirations/daily-order";
 import { isCustomInspiration, resolveInspirations } from "@/lib/inspirations/resolve";
 import { loadInspirationCatalog, type InspirationCatalog } from "@/services/inspiration-catalog";
+import { useEffectiveSkin } from "@/stores/use-appearance-preferences-store";
 import { useInspirationStore } from "@/stores/use-inspiration-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { InspirationCover, InspirationDetailModal } from "./inspiration-detail-modal";
@@ -88,7 +91,12 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
     const [loadError, setLoadError] = useState("");
     const [reloadKey, setReloadKey] = useState(0);
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+    const [mobileLimit, setMobileLimit] = useState(10);
     const sectionRef = useRef<HTMLElement>(null);
+    const skin = useEffectiveSkin();
+    const narrowViewport = useMediaQuery("(max-width: 767px)");
+    const mobileLayout = narrowViewport && skin.id !== "longying-ink" && skin.id !== "yunhe-xianguan";
 
     const [source, setSource] = useState<SourceFilter>("all");
     const [modeFilter, setModeFilter] = useState<ModeFilter>("all");
@@ -148,6 +156,7 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
     // 筛选条件或推荐日期一变就回第一页，否则会停在一个已经不存在的位置上。
     useEffect(() => {
         setPage(1);
+        setMobileLimit(10);
     }, [source, modeFilter, category, view, sort, debouncedSearch, pageSize, dayKey]);
 
     const overlay = useMemo(() => ({ custom, overrides, hidden }), [custom, hidden, overrides]);
@@ -263,6 +272,8 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
     const lastPage = Math.max(1, Math.ceil(visible.length / pageSize));
     const currentPage = Math.min(page, lastPage);
     const paged = useMemo(() => visible.slice((currentPage - 1) * pageSize, currentPage * pageSize), [visible, currentPage, pageSize]);
+    const displayed = useMemo(() => (mobileLayout ? visible.slice(0, mobileLimit) : paged), [mobileLayout, mobileLimit, paged, visible]);
+    const hasMoreMobile = mobileLimit < visible.length;
     useEffect(() => {
         setPage((current) => Math.min(current, lastPage));
     }, [lastPage]);
@@ -365,14 +376,73 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
         setSort("daily");
         setSearch("");
     };
+    const advancedFilters = (
+        <>
+            <div className="inspiration-hall-field">
+                <span>浏览范围</span>
+                <Select options={VIEW_OPTIONS} value={view} onChange={(value) => setView(value as ViewFilter)} ariaLabel="按全部、收藏或隐藏状态筛选灵感" />
+            </div>
+            {inspirationSourcesVisible ? (
+                <div className="inspiration-hall-field">
+                    <span>来源</span>
+                    <Select
+                        options={[
+                            { label: "全部来源", value: "all" },
+                            ...SOURCE_ORDER.filter((key) => (sourceCounts.get(key) ?? 0) > 0).map((key) => ({
+                                label: `${inspirationSources[key].name ?? inspirationSources[key].label} (${sourceCounts.get(key) ?? 0})`,
+                                value: key,
+                            })),
+                        ]}
+                        value={source}
+                        onChange={(value) => {
+                            setSource(value as SourceFilter);
+                            setCategory("all");
+                        }}
+                        ariaLabel="按来源筛选灵感"
+                    />
+                </div>
+            ) : null}
+            <div className="inspiration-hall-field">
+                <span>分类</span>
+                <Select
+                    showSearch
+                    optionFilterProp="label"
+                    options={[{ label: "全部分类", value: "all" }, ...categoryChoices.map((choice) => ({ value: choice.value, label: `${choice.label} (${choice.count})` }))]}
+                    value={category}
+                    onChange={setCategory}
+                    ariaLabel="按分类筛选灵感"
+                />
+            </div>
+            <div className="inspiration-hall-field">
+                <span>排序</span>
+                <Select options={SORT_OPTIONS} value={sort} onChange={(value) => setSort(value as SortKey)} ariaLabel="灵感排序" />
+            </div>
+            {hasFilters ? (
+                <Button type="text" icon={<RotateCcw className="size-4" />} onClick={resetFilters} className="inspiration-hall-reset">
+                    重置筛选
+                </Button>
+            ) : null}
+        </>
+    );
 
     return (
-        <section ref={sectionRef} id="creation-inspirations" className="inspiration-hall" aria-labelledby="inspiration-hall-title">
+        <section ref={sectionRef} id="creation-inspirations" className={`inspiration-hall${mobileLayout ? " is-mobile-product" : ""}`} aria-labelledby="inspiration-hall-title">
             <header className="inspiration-hall-header inspiration-hall-toolbar">
                 <div className="inspiration-hall-lead">
-                    <h2 id="inspiration-hall-title">灵感大厅</h2>
+                    <h2 id="inspiration-hall-title">{mobileLayout ? "热门创作" : "灵感大厅"}</h2>
                     <SegmentedControl options={modeOptions} value={modeFilter} onChange={(value) => setModeFilter(value as ModeFilter)} ariaLabel="按创作类型筛选灵感" className="inspiration-hall-modes" />
                 </div>
+                {mobileLayout ? (
+                    <div className="inspiration-mobile-actions">
+                        <button type="button" aria-label="搜索灵感" aria-expanded={mobileSearchOpen} aria-controls="inspiration-mobile-search" onClick={() => setMobileSearchOpen((open) => !open)}>
+                            <Search aria-hidden="true" />
+                        </button>
+                        <button type="button" aria-label={advancedFilterCount ? `筛选与管理灵感，已选 ${advancedFilterCount} 项` : "筛选与管理灵感"} aria-expanded={filtersOpen} aria-controls="inspiration-hall-filters" onClick={() => setFiltersOpen(true)}>
+                            <SlidersHorizontal aria-hidden="true" />
+                            {advancedFilterCount ? <span className="inspiration-mobile-filter-dot" /> : null}
+                        </button>
+                    </div>
+                ) : null}
                 <div className="inspiration-hall-actions">
                     <ListSearchInput placeholder="搜索标题或提示词…" aria-label="搜索灵感" value={search} onValueChange={setSearch} className="inspiration-hall-search" />
                     <Button type="text" icon={<SlidersHorizontal className="size-4" />} aria-expanded={filtersOpen} aria-controls="inspiration-hall-filters" onClick={() => setFiltersOpen((open) => !open)} className="inspiration-hall-filter-toggle">
@@ -407,6 +477,29 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
                     </Dropdown>
                 </div>
             </header>
+            {mobileLayout && categoryChoices.length ? (
+                <div className="inspiration-mobile-categories" aria-label="热门灵感分类">
+                    {categoryChoices.slice(0, 3).map((choice) => (
+                        <button key={choice.value} type="button" title={choice.label} aria-pressed={category === choice.value} onClick={() => setCategory((current) => (current === choice.value ? "all" : choice.value))}>
+                            <span>{choice.label}</span>
+                        </button>
+                    ))}
+                </div>
+            ) : null}
+            {mobileLayout && mobileSearchOpen ? (
+                <div id="inspiration-mobile-search" className="inspiration-mobile-search">
+                    <ListSearchInput
+                        autoFocus
+                        placeholder="搜索标题或提示词…"
+                        aria-label="搜索灵感"
+                        value={search}
+                        onValueChange={setSearch}
+                        onKeyDown={(event) => {
+                            if (event.key === "Escape" && !search) setMobileSearchOpen(false);
+                        }}
+                    />
+                </div>
+            ) : null}
             {catalog && hydrated ? (
                 <div className="inspiration-hall-subline">
                     <span className="inspiration-hall-count" role="status">
@@ -415,53 +508,49 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
                 </div>
             ) : null}
 
-            {filtersOpen ? (
+            {filtersOpen && !mobileLayout ? (
                 <div id="inspiration-hall-filters" className="inspiration-hall-filters" role="group" aria-label="灵感进阶筛选">
-                    <div className="inspiration-hall-field">
-                        <span>浏览范围</span>
-                        <Select options={VIEW_OPTIONS} value={view} onChange={(value) => setView(value as ViewFilter)} ariaLabel="按全部、收藏或隐藏状态筛选灵感" />
-                    </div>
-                    {inspirationSourcesVisible ? (
-                        <div className="inspiration-hall-field">
-                            <span>来源</span>
-                            <Select
-                                options={[
-                                    { label: "全部来源", value: "all" },
-                                    ...SOURCE_ORDER.filter((key) => (sourceCounts.get(key) ?? 0) > 0).map((key) => ({
-                                        label: `${inspirationSources[key].name ?? inspirationSources[key].label} (${sourceCounts.get(key) ?? 0})`,
-                                        value: key,
-                                    })),
-                                ]}
-                                value={source}
-                                onChange={(value) => {
-                                    setSource(value as SourceFilter);
-                                    setCategory("all");
-                                }}
-                                ariaLabel="按来源筛选灵感"
-                            />
-                        </div>
-                    ) : null}
-                    <div className="inspiration-hall-field">
-                        <span>分类</span>
-                        <Select
-                            showSearch
-                            optionFilterProp="label"
-                            options={[{ label: "全部分类", value: "all" }, ...categoryChoices.map((choice) => ({ value: choice.value, label: `${choice.label} (${choice.count})` }))]}
-                            value={category}
-                            onChange={setCategory}
-                            ariaLabel="按分类筛选灵感"
-                        />
-                    </div>
-                    <div className="inspiration-hall-field">
-                        <span>排序</span>
-                        <Select options={SORT_OPTIONS} value={sort} onChange={(value) => setSort(value as SortKey)} ariaLabel="灵感排序" />
-                    </div>
-                    {hasFilters ? (
-                        <Button type="text" icon={<RotateCcw className="size-4" />} onClick={resetFilters} className="inspiration-hall-reset">
-                            重置筛选
-                        </Button>
-                    ) : null}
+                    {advancedFilters}
                 </div>
+            ) : null}
+            {mobileLayout ? (
+                <AppDrawer
+                    open={filtersOpen}
+                    placement="bottom"
+                    title="筛选与管理灵感"
+                    closable={{ placement: "end" }}
+                    size="auto"
+                    rootClassName="inspiration-mobile-sheet"
+                    getContainer={() => sectionRef.current!.closest<HTMLElement>(".app-product-workspace")!}
+                    onClose={() => setFiltersOpen(false)}
+                >
+                    <div className="inspiration-mobile-sheet-handle" aria-hidden="true" />
+                    <div id="inspiration-hall-filters" className="inspiration-mobile-filter-grid" role="group" aria-label="灵感进阶筛选">
+                        {advancedFilters}
+                    </div>
+                    <div className="inspiration-mobile-management">
+                        <Button
+                            disabled={!hydrated}
+                            icon={<Plus className="size-4" />}
+                            onClick={() => {
+                                setFiltersOpen(false);
+                                setEditing(null);
+                                setEditorOpen(true);
+                            }}
+                        >
+                            新建灵感
+                        </Button>
+                        <Button disabled={!hydrated} icon={<Import className="size-4" />} onClick={() => importRef.current?.click()}>
+                            导入灵感
+                        </Button>
+                        <Button disabled={!hydrated} icon={<Download className="size-4" />} onClick={handleExport}>
+                            导出本地灵感
+                        </Button>
+                    </div>
+                    <Button type="primary" block className="inspiration-mobile-sheet-done" onClick={() => setFiltersOpen(false)}>
+                        查看灵感
+                    </Button>
+                </AppDrawer>
             ) : null}
 
             <div className="inspiration-hall-results">
@@ -470,11 +559,19 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
                 ) : loadError ? (
                     <WorkspaceErrorState title="灵感目录加载失败" description={loadError} onRetry={() => setReloadKey((key) => key + 1)} />
                 ) : !catalog || !hydrated ? (
-                    <WorkspaceLoadingState label="正在准备灵感" rows={3} />
-                ) : paged.length ? (
+                    mobileLayout ? (
+                        <div className="inspiration-mobile-skeleton-grid" role="status" aria-label="正在准备灵感">
+                            {[180, 220, 140, 200].map((height, index) => (
+                                <div key={index} className="inspiration-cover-skeleton" style={{ height }} />
+                            ))}
+                        </div>
+                    ) : (
+                        <WorkspaceLoadingState label="正在准备灵感" rows={3} />
+                    )
+                ) : displayed.length ? (
                     <>
                         <div className="inspiration-gallery">
-                            {paged.map((item) => {
+                            {displayed.map((item) => {
                                 const id = catalogIdOf(item);
                                 return (
                                     <InspirationCard
@@ -500,14 +597,26 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
                                 );
                             })}
                         </div>
-                        <PaginationBar current={currentPage} pageSize={pageSize} total={visible.length} pageSizeOptions={[30, 60, 90]} alwaysShow onChange={handlePageChange} />
+                        {mobileLayout ? (
+                            hasMoreMobile ? (
+                                <div className="inspiration-mobile-explore">
+                                    <button type="button" onClick={() => setMobileLimit((limit) => limit + 10)}>
+                                        <span aria-hidden="true">✦</span>
+                                        在 Aklio 探索更多灵感
+                                        <ArrowRight aria-hidden="true" />
+                                    </button>
+                                </div>
+                            ) : null
+                        ) : (
+                            <PaginationBar current={currentPage} pageSize={pageSize} total={visible.length} pageSizeOptions={[30, 60, 90]} alwaysShow onChange={handlePageChange} />
+                        )}
                     </>
                 ) : (
                     <WorkspaceState
                         icon="empty"
                         kind={hasFilters ? "no-results" : "first-use"}
                         title={hasFilters && search.trim() ? `没有找到与“${search.trim()}”相关的灵感` : view === "favorites" ? "还没有收藏" : view === "hidden" ? "没有隐藏的条目" : "没有符合条件的灵感"}
-                        description={view === "favorites" ? "点卡片右上角的爱心，把喜欢的创意留在这里。" : "试试其他类型、分类或关键词。"}
+                        description={view === "favorites" ? (mobileLayout ? "打开灵感详情，点爱心把喜欢的创意留在这里。" : "点卡片右上角的爱心，把喜欢的创意留在这里。") : "试试其他类型、分类或关键词。"}
                         action={hasFilters ? <Button onClick={resetFilters}>清除筛选</Button> : undefined}
                     />
                 )}
@@ -527,11 +636,17 @@ export function InspirationHall({ onUse }: { onUse: (item: CreationInspiration) 
             <InspirationDetailModal
                 item={detail}
                 favorite={detail ? favorites.includes(catalogIdOf(detail)) : false}
+                hidden={mobileLayout && view === "hidden"}
                 categoryLabel={categoryLabel}
                 onClose={() => setDetail(null)}
                 onUse={handleUse}
                 onCopy={handleCopy}
                 onToggleFavorite={(item) => toggleFavorite(catalogIdOf(item))}
+                onRestore={(item) => {
+                    restoreEntry(catalogIdOf(item));
+                    setDetail(null);
+                    message.success("灵感已恢复显示");
+                }}
                 onEdit={(item) => {
                     setDetail(null);
                     setEditing(item);
@@ -584,7 +699,7 @@ function InspirationCard({
         <article className="inspiration-card">
             <button type="button" className="inspiration-card-open" aria-label={`查看灵感：${item.title}`} aria-haspopup="dialog" onClick={onOpen}>
                 <span className="inspiration-card-cover">
-                    <InspirationCover key={item.image} image={item.image} defer />
+                    <InspirationCover key={item.image} image={item.image} title={item.title} defer />
                     {isFreshInspiration(item, Date.now()) ? <span className="inspiration-card-new">新</span> : null}
                     {showSources ? <span className="inspiration-card-source">{inspirationSourceOf(item)?.label ?? "未标注来源"}</span> : null}
                 </span>

@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { Copy, ExternalLink, Heart, Pencil, Trash2, ArrowUpRight } from "lucide-react";
+import { Copy, ExternalLink, Heart, Pencil, RotateCcw, Trash2, ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Tooltip } from "@/components/ui/base/tooltip";
@@ -23,21 +23,25 @@ export function InspirationDetailModal({
     item,
     categoryLabel,
     favorite,
+    hidden,
     onClose,
     onUse,
     onEdit,
     onDelete,
     onToggleFavorite,
+    onRestore,
     onCopy,
 }: {
     item: CreationInspiration | null;
     categoryLabel: (item: CreationInspiration) => string;
     favorite: boolean;
+    hidden: boolean;
     onClose: () => void;
     onUse: (item: CreationInspiration) => void;
     onEdit: (item: CreationInspiration) => void;
     onDelete: (item: CreationInspiration) => void;
     onToggleFavorite: (item: CreationInspiration) => void;
+    onRestore: (item: CreationInspiration) => void;
     onCopy: (text: string, label: string) => void;
 }) {
     const showSources = useUserStore((state) => state.features.inspirationSourcesVisible);
@@ -61,7 +65,7 @@ export function InspirationDetailModal({
             {item ? (
                 <div className="inspiration-detail-layout">
                     <div className="inspiration-detail-cover">
-                        <InspirationCover key={item.image} image={item.image} />
+                        <InspirationCover key={item.image} image={item.image} title={item.title} />
                     </div>
 
                     <div className="inspiration-detail-panel">
@@ -86,11 +90,9 @@ export function InspirationDetailModal({
                                             </span>
                                         </button>
                                     </Tooltip>
-                                    <Tooltip title={custom ? "删除" : "从库中隐藏"}>
-                                        <button type="button" data-icon-only className="inspiration-icon-button" aria-label={custom ? "删除灵感" : "隐藏灵感"} onClick={() => onDelete(item)}>
-                                            <span aria-hidden="true">
-                                                <Trash2 className="size-4" />
-                                            </span>
+                                    <Tooltip title={hidden ? "恢复显示" : custom ? "删除" : "从库中隐藏"}>
+                                        <button type="button" data-icon-only className="inspiration-icon-button" aria-label={hidden ? "恢复显示灵感" : custom ? "删除灵感" : "隐藏灵感"} onClick={() => (hidden ? onRestore(item) : onDelete(item))}>
+                                            <span aria-hidden="true">{hidden ? <RotateCcw className="size-4" /> : <Trash2 className="size-4" />}</span>
                                         </button>
                                     </Tooltip>
                                 </div>
@@ -153,10 +155,11 @@ export function InspirationDetailModal({
     );
 }
 
-export function InspirationCover({ image, defer = false }: { image: string; defer?: boolean }) {
+export function InspirationCover({ image, title, defer = false }: { image: string | null | undefined; title?: string; defer?: boolean }) {
     const imgRef = useRef<HTMLImageElement>(null);
     const [nearViewport, setNearViewport] = useState(false);
     const [failed, setFailed] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const shouldLoad = !defer || nearViewport || typeof IntersectionObserver === "undefined";
 
     useEffect(() => {
@@ -171,13 +174,30 @@ export function InspirationCover({ image, defer = false }: { image: string; defe
                     observer.disconnect();
                 }
             },
-            { rootMargin: "120px 0px" },
+            { rootMargin: "320px 0px" },
         );
         observer.observe(target);
         return () => observer.disconnect();
     }, [shouldLoad]);
 
-    return failed ? <MediaPlaceholder failed /> : <img ref={imgRef} src={shouldLoad ? image : undefined} alt="" loading={defer ? "lazy" : "eager"} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+    return failed || !image?.trim() ? (
+        <MediaPlaceholder failed label={title} />
+    ) : (
+        <>
+            {!loaded ? <span className="inspiration-cover-skeleton" aria-hidden="true" /> : null}
+            <img
+                className={`inspiration-cover-image${loaded ? " is-loaded" : ""}`}
+                ref={imgRef}
+                src={shouldLoad ? image : undefined}
+                alt=""
+                loading={defer ? "lazy" : "eager"}
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onLoad={() => setLoaded(true)}
+                onError={() => setFailed(true)}
+            />
+        </>
+    );
 }
 
 function PromptSection({ label, text, onCopy }: { label: string; text: string; onCopy: (text: string, label: string) => void }) {

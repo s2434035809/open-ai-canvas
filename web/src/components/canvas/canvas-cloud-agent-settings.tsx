@@ -145,6 +145,7 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
                         placeholder="选择文本模型"
                         className="!border-0 !bg-transparent !shadow-none"
                         popoverClassName="agent-model-picker-popover"
+                        popoverZIndex={1660}
                     />
                 </div>
             </section>
@@ -197,7 +198,7 @@ function SettingsHome({ props, theme, onOpen }: { props: AgentSettingsProps; the
 function MemoriesWorkspace() {
     return (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
-            <AgentMemoryPane compact />
+            <AgentMemoryPane compact modalZIndex={1700} />
         </div>
     );
 }
@@ -504,7 +505,7 @@ function McpWorkspace({ tab, onTabChange }: { tab: AgentMCPSettingsTab; onTabCha
                     </p>
                 }
             >
-                <MCPManager initialTab={tab} onTabChange={onTabChange} />
+                <MCPManager initialTab={tab} onTabChange={onTabChange} modalZIndex={1700} />
             </Suspense>
         </div>
     );

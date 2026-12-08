@@ -4,7 +4,7 @@ import { groupModelsByDisplayName, modelCompatibilityError, modelGroupReferenceL
 import { modelQuoteRequest, priceTiersForCurrentSelection, priceTierSummaryLabel } from "../src/lib/model-pricing";
 import { systemChannelModelChannels } from "../src/lib/user-session";
 import type { PublicChannelCatalog, PublicChannelModel } from "../src/services/api/logical-models";
-import { defaultConfig, normalizeConfigSnapshot, resolveModelRequestConfig, selectableModelsByCapability } from "../src/stores/use-config-store";
+import { defaultConfig, modelIcon, normalizeConfigSnapshot, resolveModelRequestConfig, selectableModelsByCapability } from "../src/stores/use-config-store";
 import { defaultModelCapabilityConfig } from "../src/lib/model-capabilities";
 import { buildGenerationConfig } from "../src/lib/canvas/canvas-project-generation";
 import { CanvasNodeType } from "../src/types/canvas";
@@ -200,4 +200,85 @@ test("new models share 未分类 while explicit groups equal to model IDs remain
         ["upstream-b", ["upstream::b"]],
     ]);
     expect(groups[1].models[0].models).toEqual(["upstream::c"]);
+});
+
+test("station and multi-brand groups use distinct station logos while preserving per-model icons", () => {
+    const channels = systemChannelModelChannels([
+        {
+            id: "intl",
+            name: "78api国际站",
+            displayName: "78api国际站",
+            models: [{ ...model("Kolors-极速生图", 1000, "Kolors-极速生图", "78api国际站"), capability: "image", protocol: "image2pro-image", icon: "Kolors" }],
+        },
+        {
+            id: "dom-a",
+            name: "低价3蛋",
+            displayName: "低价3蛋",
+            models: [{ ...model("gpt-image-2.6", 3000, "gpt-image-2.6", "78api国内站"), capability: "image", protocol: "openai-image", icon: "OpenAI" }],
+        },
+        {
+            id: "dom-b",
+            name: "Banana原生",
+            displayName: "Banana原生",
+            models: [{ ...model("Nano Banana 2.1", 25000, "gemini-nano-banana-2.1", "78api国内站"), capability: "image", protocol: "gemini-image", icon: "NanoBanana" }],
+        },
+        {
+            id: "lowseek",
+            name: "LowSeek",
+            displayName: "LowSeek",
+            models: [{ ...model("GPT Image 2", 5000, "gpt-image-2", "LowSeek"), capability: "image", protocol: "openai-image", icon: "OpenAI" }],
+        },
+        {
+            id: "znt",
+            name: "智能体Code",
+            displayName: "智能体Code",
+            models: [{ ...model("GPT Image 2.5 Low", 4000, "gpt-image-2.5-low", "智能体Code"), capability: "image", protocol: "openai-image", icon: "OpenAI" }],
+        },
+        {
+            id: "yingce",
+            name: "影策中转站",
+            displayName: "影策中转站",
+            models: [{ ...model("Image 2.6", 30000, "yingce-image-2.6", "影策中转站"), capability: "image", protocol: "openai-image", icon: "OpenAI" }],
+        },
+        {
+            id: "wenex",
+            name: "WeNex",
+            displayName: "WeNex",
+            models: [{ ...model("MiniMax H3", 5000, "h3_video", "WeNex"), capability: "video", protocol: "newapi", icon: "Minimax" }],
+        },
+        {
+            id: "magpie",
+            name: "Magpie",
+            displayName: "Magpie",
+            models: [{ ...model("GPT 6.1 Sol", 5000, "yingce/gpt-6.1-sol", "Magpie"), capability: "image", protocol: "openai-image", icon: "OpenAI" }],
+        },
+        {
+            id: "yuxibox",
+            name: "yuxibox",
+            displayName: "yuxibox",
+            models: [{ ...model("Seedance 2.5", 5000, "seedance2.5", "yuxibox"), capability: "image", protocol: "openai-image", icon: "Jimeng" }],
+        },
+        {
+            id: "custom",
+            name: "第三方中转",
+            displayName: "第三方中转",
+            models: [{ ...model("GPT Image 2", 5000, "gpt-image-2", "第三方中转"), capability: "image", protocol: "openai-image", icon: "OpenAI" }],
+        },
+    ]);
+    const config = normalizeConfigSnapshot({ config: { ...defaultConfig, channels } }).config;
+    const groups = groupModelsForPicker(config, selectableModelsByCapability(config, "image"));
+    expect(Object.fromEntries(groups.map((group) => [group.label, group.icon]))).toEqual({
+        "78api国际站": "Station78Intl",
+        "78api国内站": "Station78Dom",
+        第三方中转: "NewAPI",
+        影策中转站: "StationYingce",
+        智能体Code: "StationZntcode",
+        LowSeek: "StationLowSeek",
+        Magpie: "StationMagpie",
+        yuxibox: "StationYuxibox",
+    });
+    const videoGroups = groupModelsForPicker(config, selectableModelsByCapability(config, "video"));
+    expect(videoGroups.map((group) => [group.label, group.icon])).toEqual([["WeNex", "StationWeNex"]]);
+    const domGroup = groups.find((group) => group.label === "78api国内站")!;
+    expect(domGroup.models.map((item) => modelIcon(config, item.models[0]))).toEqual(["NanoBanana", "OpenAI"]);
 });

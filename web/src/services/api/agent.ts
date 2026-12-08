@@ -21,7 +21,8 @@ export type AgentMediaSettings = {
 };
 export type AgentModelSelection = { logicalModelId: string; channelId?: never; channelModelKey?: never } | { logicalModelId?: never; channelId: string; channelModelKey: string };
 export type AgentCreationAttachment = { resourceId: string; storageKey: `resource:${string}`; kind: "image" | "video" | "audio"; role: "product" | "reference" | "competitor" | "style" | "source" | "person"; name: string; turnIndex?: number };
-export type AgentMediaChoice = { selection: AgentModelSelection; selectionMode?: "preferred" | "fixed"; parameterMode: "auto" | "manual"; size?: string; quality?: string; durationSeconds?: number; count?: number };
+export type AgentMediaChoice = { selection: AgentModelSelection; selectionMode?: "preferred" | "fixed"; parameterMode: "auto" | "manual"; size?: string; imageResolution?: string; quality?: string; durationSeconds?: number; count?: number };
+export type AgentRunMediaSettings = { image?: AgentMediaChoice; video?: AgentMediaChoice };
 
 /**
  * 审批决策接口只接受这组生成参数：它们由用户在本机审批卡里编辑，服务端按同一套
@@ -251,7 +252,7 @@ export type CreateAgentRunInput = {
     attachments?: AgentCreationAttachment[];
     attachmentMode?: "replace" | "inherit" | "append";
     outputPreference?: AgentOutputPreference;
-    mediaSettings?: { image?: AgentMediaChoice; video?: AgentMediaChoice };
+    mediaSettings?: AgentRunMediaSettings;
 };
 
 export type CreateAgentSessionInput = {

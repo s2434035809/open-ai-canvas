@@ -37,12 +37,15 @@ test("同意执行前的画布保存失败只提示，不阻断审批提交", as
     expect(body).toBeDefined();
     // 断言保存语义，不绑定参数形态：上游 v1.6.8.6 起按画布隔离，会传 canvasId。
     expect(body).toMatch(/await saveRemoteUserDataNow\([^)]*\);/);
-    // 保存被包进独立的 try/catch，失败只发提示
-    const guard = body!.match(/if \(decision === "approve"\) \{[\s\S]*?\n            \}/)?.[0];
-    expect(guard).toBeDefined();
-    expect(guard).toContain("catch (saveCause)");
-    expect(guard).toContain("`approval-save-${approvalId}`");
+    // 这里定位画布保存分支，避免命中前面的页面表单审批准备分支。
+    const saveBranchStart = body!.indexOf("if (run.canvasId) {");
+    expect(saveBranchStart).toBeGreaterThanOrEqual(0);
+    const decideIndex = body!.indexOf("await decideAgentApproval(", saveBranchStart);
+    expect(decideIndex).toBeGreaterThan(saveBranchStart);
+    const saveBranch = body!.slice(saveBranchStart, decideIndex);
+    expect(saveBranch).toContain("catch (saveCause)");
+    expect(saveBranch).toContain("`approval-save-${approvalId}`");
     // 保存不再与提交共享同一个 try/catch：失败后仍必须走到审批提交
     expect(body).not.toContain('if (decision === "approve") await saveRemoteUserDataNow();');
-    expect(body!.indexOf("decideAgentApproval(")).toBeGreaterThan(guard!.length);
+    expect(decideIndex).toBeGreaterThan(saveBranchStart);
 });

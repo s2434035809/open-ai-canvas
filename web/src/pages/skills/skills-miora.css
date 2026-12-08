@@ -197,6 +197,12 @@ html:not(.dark) .miora-skills-hero-img.is-aklio-owl.is-dark {
     }
 }
 
+@media (max-width: 760px) {
+    .miora-skills-shell {
+        padding-inline: var(--miora-page-gutter, 24px);
+    }
+}
+
 /* Dedicated "我的技能 (N)" Shelf Section (1:1 miora.design/skills) */
 .miora-my-skills-section {
     position: relative;
@@ -431,6 +437,22 @@ html.dark .miora-skills-grid.is-my-skills .miora-skill-card {
     flex-shrink: 0;
 }
 
+@media (max-width: 760px) {
+    .miora-skills-right-tools {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .miora-skills-right-tools .list-search-field {
+        flex: 1;
+        width: auto !important;
+    }
+
+    .miora-skills-page .list-search-field.ant-input-affix-wrapper > input.ant-input {
+        font-size: 16px;
+    }
+}
+
 /* 3-Column Horizontal Skill Cards Grid (1:1 miora.design/skills) */
 .miora-skills-grid {
     position: relative;
@@ -544,8 +566,9 @@ html.dark .miora-skills-grid.is-my-skills .miora-skill-card {
     transform: translateX(14px);
 }
 
-/* Card Body: Left Text + Footer, Right 128x72 Visual Cover */
+/* Card Body: Left Text + Footer, Right 128x76 Visual Cover */
 .miora-skill-card-body {
+    flex: 1;
     display: flex;
     align-items: stretch;
     gap: 12px;
@@ -643,6 +666,11 @@ html.dark .miora-skills-grid.is-my-skills .miora-skill-card {
     cursor: pointer;
 }
 
+.miora-skill-cover-wrap:focus-visible {
+    outline: var(--focus-ring-width, 2px) solid var(--ring);
+    outline-offset: 2px;
+}
+
 .miora-skill-cover-wrap img {
     width: 100%;
     height: 100%;
@@ -666,7 +694,8 @@ html.dark .miora-skills-grid.is-my-skills .miora-skill-card {
     transition: opacity 150ms ease;
 }
 
-.miora-skill-card:hover .miora-skill-cover-overlay {
+.miora-skill-card:hover .miora-skill-cover-overlay,
+.miora-skill-cover-wrap:focus-within .miora-skill-cover-overlay {
     opacity: 1;
 }
 
@@ -722,6 +751,14 @@ html.dark .miora-skills-grid.is-my-skills .miora-skill-card {
 .miora-skill-icon-btn:hover {
     background: var(--user-surface-hover);
     color: var(--user-ink);
+}
+
+@media (hover: none), (pointer: coarse) {
+    .miora-skill-icon-btn {
+        min-width: 44px;
+        min-height: 44px;
+        opacity: 1;
+    }
 }
 
 .miora-skill-chip {

@@ -13,6 +13,7 @@ const INDUSTRY_ICONS: Record<string, LucideIcon> = { shapes: Shapes, film: Film,
 
 type SkillRecommendationsModalProps = {
     open: boolean;
+    zIndex?: number;
     onClose: () => void;
     /** 本次实际新装的技能 ID；调用方据此刷新自己的技能列表。 */
     onInstalled?: (skillIds: string[]) => void;
@@ -41,7 +42,7 @@ export function SkillRecommendationsModal(props: SkillRecommendationsModalProps)
     return allowed ? <AdminSkillRecommendationsModal key={userId} {...props} /> : null;
 }
 
-function AdminSkillRecommendationsModal({ open, onClose, onInstalled }: SkillRecommendationsModalProps) {
+function AdminSkillRecommendationsModal({ open, zIndex, onClose, onInstalled }: SkillRecommendationsModalProps) {
     const { message } = App.useApp();
     const [data, setData] = useState<SkillRecommendationList | null>(null);
     const [loading, setLoading] = useState(false);
@@ -92,7 +93,7 @@ function AdminSkillRecommendationsModal({ open, onClose, onInstalled }: SkillRec
     const pendingIds = industry ? industry.skills.filter((skill) => !skill.isAdded).map((skill) => skill.skillId) : [];
 
     return (
-        <AppModal open={open} width={760} title="按行业推荐技能" className="library-modal skill-recommendations-modal" footer={null} onCancel={onClose} mask={{ closable: !installing }}>
+        <AppModal open={open} zIndex={zIndex} width={760} title="按行业推荐技能" className="library-modal skill-recommendations-modal" footer={null} onCancel={onClose} mask={{ closable: !installing }}>
             <p className="mb-4 text-sm leading-6 text-foreground/55">选一个最接近你工作的行业，装上常用技能。装好后 Agent 会在任务需要时自己查找并使用，不用每次手动选择。</p>
             {loading && !data ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">

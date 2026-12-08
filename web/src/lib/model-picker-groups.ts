@@ -26,6 +26,29 @@ function modelSortOrder(config: AiConfig, value: string | undefined) {
     return cost?.sortOrder ?? 0;
 }
 
+const GENERIC_AGGREGATE_GROUP_ICON = "NewAPI";
+const STATION_GROUP_ICONS: Array<{ pattern: RegExp; icon: string }> = [
+    { pattern: /78api国际站|image2pro/i, icon: "Station78Intl" },
+    { pattern: /78api国内站|78ai/i, icon: "Station78Dom" },
+    { pattern: /智能体\s*Code|zntcode/i, icon: "StationZntcode" },
+    { pattern: /影策中转/i, icon: "StationYingce" },
+    { pattern: /^LowSeek$/i, icon: "StationLowSeek" },
+    { pattern: /^WeNe[xw]$/i, icon: "StationWeNex" },
+    { pattern: /^Magpie$/i, icon: "StationMagpie" },
+    { pattern: /^yuxibox$/i, icon: "StationYuxibox" },
+];
+const GENERIC_STATION_GROUP_PATTERN = /(?:国际站|国内站|中转)/i;
+
+function resolveProductGroupIcon(config: AiConfig, label: string, members: DisplayModelGroup[]) {
+    const matchedStation = STATION_GROUP_ICONS.find((entry) => entry.pattern.test(label));
+    if (matchedStation) return matchedStation.icon;
+    const memberIcons = members.map((member) => modelIcon(config, member.models[0])).filter(Boolean);
+    if (GENERIC_STATION_GROUP_PATTERN.test(label) || new Set(memberIcons).size > 1) {
+        return GENERIC_AGGREGATE_GROUP_ICON;
+    }
+    return memberIcons[0] ?? "";
+}
+
 // 一级按已设置的模型展示名跨渠道聚合，空值归入未分类；二级保留独立调用与售价。
 export function groupModelsForPicker(config: AiConfig, options: string[]): ModelPickerGroup[] {
     const groups = new Map<string, ModelPickerGroup>();
@@ -67,6 +90,7 @@ export function groupModelsForPicker(config: AiConfig, options: string[]): Model
             if ((counts.get(option.label) || 0) > 1 && name !== option.label) option.label += ` (${name})`;
         }
         group.models.sort((left, right) => compareDisplayMembers(modelSortOrder(config, left.models[0]), modelSortOrder(config, right.models[0]), idFor(left.models[0]), idFor(right.models[0])));
+        group.icon = resolveProductGroupIcon(config, group.label, group.models);
     }
     const order = config.displayGroupOrder ?? [];
     {

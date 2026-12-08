@@ -781,8 +781,15 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     display: none;
 }
 @media (max-width: 720px) {
+    .canvas-model-picker-popover {
+        --miora-page-gutter: 24px;
+        left: var(--miora-page-gutter) !important;
+        max-width: calc(100vw - var(--miora-page-gutter, 24px) * 2);
+    }
+
     .canvas-model-picker-menu:is(.is-brand-list, .is-model-list) {
-        width: calc(100vw - 24px);
+        width: calc(100vw - var(--miora-page-gutter, 24px) * 2);
+        max-width: calc(100vw - var(--miora-page-gutter, 24px) * 2);
     }
     .canvas-model-picker-two-pane {
         grid-template-columns: minmax(0, 1fr);
@@ -811,6 +818,11 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
     .canvas-model-picker-return:focus-visible {
         outline: var(--focus-ring-width) solid var(--ring);
         outline-offset: 2px;
+    }
+}
+@media (max-width: 380px) {
+    .canvas-model-picker-popover {
+        --miora-page-gutter: 16px;
     }
 }
 .canvas-model-picker-option-heading {
@@ -1176,4 +1188,96 @@ html:not(.dark) .creation-home .creation-chat-composer .creation-model-picker.ca
 }
 .creation-model-picker-surface .canvas-model-picker-option .model-picker-price {
     font-size: var(--fs-tiny);
+}
+
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-menu {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        max-height: none;
+        overflow: visible;
+        padding: 0;
+        background: transparent;
+        color: var(--user-ink);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-two-pane {
+        display: block;
+        overflow: visible;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-brand-rail {
+        display: none;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-model-pane {
+        overflow: visible;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-return {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        margin-bottom: 8px;
+        border: 0;
+        border-radius: 999px;
+        padding: 0 12px;
+        background: var(--user-surface-muted);
+        color: var(--user-ink-muted);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-return svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-option {
+        min-height: 58px;
+        border-radius: 12px;
+        padding: 12px 8px;
+        color: var(--user-ink) !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-model-picker-option[aria-selected="true"] {
+        background: var(--user-control-pressed) !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root :is(.canvas-model-picker-option-heading, .canvas-model-picker-option-title) {
+        flex-wrap: wrap;
+        gap: 6px;
+        overflow: visible;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"])
+        .app-product-workspace
+        .workspace-mobile-sheet-root
+        :is(.canvas-model-picker-option-name, .canvas-model-picker-brand-copy strong, .canvas-model-picker-brand-subtext, .canvas-model-picker-description) {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+        line-height: 1.45;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root :is(.canvas-model-picker-description, .canvas-model-picker-brand-meta) {
+        color: var(--user-ink-muted) !important;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root .canvas-composer-model-picker {
+        width: 100%;
+        min-height: 40px !important;
+        height: auto;
+        background: var(--user-surface-muted);
+        color: var(--user-ink);
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .workspace-mobile-sheet-root :is(.canvas-model-picker-label, .canvas-model-picker-trigger-text) {
+        overflow: visible;
+        white-space: normal;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+        line-height: 1.4;
+    }
 }

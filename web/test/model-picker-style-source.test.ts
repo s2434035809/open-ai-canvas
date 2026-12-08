@@ -44,7 +44,7 @@ test("选择模型关闭菜单并将焦点返还触发器，支持通过 Escape 
     expect(component).toContain('window.addEventListener("pointerdown", closeOnOutsidePointer, true)');
 });
 
-test("ModelPicker 样式独立加载，所有入口继承可用高度约束", async () => {
+test("ModelPicker 样式独立加载，桌面 Popover 继承可用高度约束", async () => {
     const [application, globals, pickerStyles, component] = await Promise.all([
         Bun.file(new URL("../src/application.tsx", import.meta.url)).text(),
         Bun.file(new URL("../src/styles/globals.css", import.meta.url)).text(),
@@ -65,13 +65,44 @@ test("ModelPicker 样式独立加载，所有入口继承可用高度约束", as
     expect(menu).toMatch(/overflow-y:\s*auto\s*;/);
     expect(component).toContain('"--canvas-model-picker-available-height": `${availableHeight}px`');
 
-    // portal 和工作区覆盖只负责外观，不能重新取消共享菜单的高度或滚动限制。
+    // 桌面 portal 和工作区覆盖保留共享菜单的高度及滚动限制。
     const overrides = [...pickerStyles.matchAll(/[^{}]*\.creation-model-picker-menu(?:\.is-(?:brand|model)-list)?\s*\{([^}]+)\}/g)];
     expect(overrides.length).toBeGreaterThan(0);
     for (const [, declarations] of overrides) {
         expect(declarations).not.toMatch(/(?:max-)?height\s*:/);
         expect(declarations).not.toMatch(/overflow(?:-y)?\s*:\s*visible/);
     }
+});
+
+test("移动端模型菜单由 78dvh 底部 Sheet 限高，内容在 Sheet 内滚动", async () => {
+    const [sheet, sheetStyles, pickerStyles] = await Promise.all([
+        Bun.file(new URL("../src/components/ui/product/workspace-mobile-sheet.tsx", import.meta.url)).text(),
+        Bun.file(new URL("../src/components/ui/product/workspace-mobile-sheet.css", import.meta.url)).text(),
+        Bun.file(new URL("../src/styles/shared/model-picker.css", import.meta.url)).text(),
+    ]);
+
+    expect(sheet).toContain('useMediaQuery("(max-width: 767px)")');
+    expect(sheet).toContain('placement="bottom"');
+    expect(sheet).toMatch(/root:\s*\{\s*position:\s*"fixed"\s*\}/);
+    expect(sheet).toMatch(/wrapper:\s*\{[^}]*maxHeight:\s*"78dvh"/);
+    expect(sheet).toContain('className="workspace-mobile-sheet-scroll"');
+
+    expect(sheet).toContain('import "./workspace-mobile-sheet.css"');
+    const surface = sheetStyles.match(/\.workspace-mobile-sheet-surface\s*\{([^}]+)\}/)?.[1] || "";
+    expect(surface).toMatch(/max-height:\s*78dvh\s*;/);
+    expect(surface).toMatch(/overflow:\s*hidden\s*;/);
+
+    const scroll = sheetStyles.match(/\.workspace-mobile-sheet-scroll\s*\{([^}]+)\}/)?.[1] || "";
+    expect(scroll).toMatch(/max-height:\s*calc\(78dvh\s*-\s*72px\)\s*;/);
+    expect(scroll).toMatch(/overflow-x:\s*hidden\s*;/);
+    expect(scroll).toMatch(/overflow-y:\s*auto\s*;/);
+    expect(scroll).toMatch(/overscroll-behavior:\s*contain\s*;/);
+    expect(scroll).toContain("env(safe-area-inset-bottom)");
+
+    const menu = pickerStyles.match(/\.workspace-mobile-sheet-root\s+\.canvas-model-picker-menu\s*\{([^}]+)\}/)?.[1] || "";
+    expect(menu).toMatch(/width:\s*100%\s*;/);
+    expect(menu).toMatch(/max-height:\s*none\s*;/);
+    expect(menu).toMatch(/overflow:\s*visible\s*;/);
 });
 
 test("模型和渠道分别滚动，外层双栏不被长列表撑高", async () => {

@@ -69,7 +69,10 @@ export function EcommerceLandingExamples({ onScene, onTemplate, disabled }: { on
         <div className="ecs-landing-examples">
             <section className="ecs-landing-applications" aria-labelledby="ecs-applications-heading">
                 <header className="ecs-landing-section-heading">
-                    <h2 id="ecs-applications-heading">为你的商品，找到合适的表达</h2>
+                    <h2 id="ecs-applications-heading">
+                        <span className="ecs-application-desktop-title">为你的商品，找到合适的表达</span>
+                        <span className="ecs-application-mobile-title">营销应用 ✦</span>
+                    </h2>
                     <p>从一个创作场景开始</p>
                 </header>
                 <div className="ecs-landing-application-grid">
@@ -77,6 +80,7 @@ export function EcommerceLandingExamples({ onScene, onTemplate, disabled }: { on
                         const Icon = sceneIcons[index];
                         return (
                             <button key={scene.label} type="button" className="ecs-landing-application" disabled={disabled} onClick={() => onScene(scene)}>
+                                <img className="ecs-landing-application-preview" src={templates[index].image} alt="" loading="eager" decoding="async" />
                                 <span className="ecs-landing-application-icon">
                                     <Icon size={20} aria-hidden="true" />
                                 </span>

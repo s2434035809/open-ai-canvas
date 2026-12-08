@@ -2517,13 +2517,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 ).map((item) => {
                                     const isOpen = openLandingOption === item.key;
                                     return (
-                                        <button
-                                            key={item.key}
-                                            type="button"
-                                            className={`ecs-landing-option-pill${isOpen ? " is-open" : ""}`}
-                                            aria-expanded={isOpen}
-                                            onClick={() => toggleLandingOption(item.key)}
-                                        >
+                                        <button key={item.key} type="button" className={`ecs-landing-option-pill${isOpen ? " is-open" : ""}`} aria-expanded={isOpen} onClick={() => toggleLandingOption(item.key)}>
                                             <span>{item.label}</span>
                                             <ChevronDown size={14} aria-hidden="true" />
                                         </button>
@@ -2564,7 +2558,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                         </details>
                         <div className="ecs-composer-core">
                             <ComposerBlock title="商品素材" hint={scene ? `需要${scene.materials.required}${scene.materials.suggested ? `，建议补充${scene.materials.suggested}` : ""}` : undefined}>
-                                <div className="ecs-product-slot">
+                                <div className="ecs-product-slot" data-landing-reference-open={!workspaceActive ? openLandingOption === "reference" : undefined}>
                                     <ReferenceUploader
                                         key={session.id}
                                         compact

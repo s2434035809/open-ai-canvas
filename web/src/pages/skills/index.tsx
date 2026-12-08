@@ -48,7 +48,6 @@ import { fallbackSkillCategories, formatSkillCount, skillAccent, skillCategoryLa
 import { SkillDetailModal } from "@/pages/skills/skill-detail-drawer";
 import { SkillEditorDrawer } from "@/pages/skills/skill-editor-drawer";
 import { SkillInstallModal } from "@/pages/skills/skill-install-modal";
-import { SkillShowcaseCover } from "@/pages/skills/skill-showcase-cover";
 import {
     addSkill,
     createSkillLibraryCategory,
@@ -122,7 +121,7 @@ export default function SkillsPage() {
     const [categoryScope, setCategoryScope] = useState<"personal" | "platform">("personal");
     const [categorySaving, setCategorySaving] = useState(false);
     const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState(20);
+    const [pageSize, setPageSize] = useState(24);
     const [skills, setSkills] = useState<Skill[]>([]);
     const [mySkills, setMySkills] = useState<Skill[]>([]);
     const [mySkillsTotal, setMySkillsTotal] = useState(0);
@@ -447,27 +446,40 @@ export default function SkillsPage() {
         setCategoryEditorOpen(true);
     };
 
-    const renderSkillCard = (skill: Skill) => {
-        const rootId = curation?.enabled ? effectiveCurationRoot(skill, curation) : "";
-        const rootLabel = rootId ? curationRoots.find((root) => root.id === rootId)?.name : undefined;
+    const renderSkillGrid = (list: Skill[], extraClass?: string) => {
+        const usedFallbackCovers = new Set<string>();
+        for (const skill of list) {
+            const ownImage = skill.showcaseMedia?.find((item) => item.type === "image" && item.showcaseUrl)?.showcaseUrl;
+            if (ownImage) usedFallbackCovers.add(ownImage);
+        }
         return (
-            <SkillCard
-                key={skill.skillId}
-                skill={skill}
-                accentKey={rootId && rootId !== "__unassigned__" ? rootId : skill.tag}
-                categoryLabel={!isLibraryScope && !categoryFiltered ? rootLabel || skillCategoryLabel(skill.tag, categories) : undefined}
-                libraryCategories={libraryCategories}
-                canCategorize={isLibraryScope}
-                canManage={isAdmin && skill.isOwner}
-                loading={mutatingID === skill.skillId}
-                onOpen={() => void openSkill(skill)}
-                onAdd={() => void toggleAdded(skill)}
-                onLike={() => void toggleLiked(skill)}
-                onEdit={() => void openEditor(skill)}
-                onOpenWorkbench={() => openWorkbench(skill)}
-                onDelete={() => confirmDelete(skill)}
-                onSetLibraryCategory={(categoryId) => void assignLibraryCategory(skill, categoryId)}
-            />
+            <div className={cn("miora-skills-grid", extraClass, loading && !extraClass && "is-refreshing")} aria-busy={loading && !extraClass ? true : undefined}>
+                {list.map((skill) => {
+                    const rootId = curation?.enabled ? effectiveCurationRoot(skill, curation) : "";
+                    const rootLabel = rootId ? curationRoots.find((root) => root.id === rootId)?.name : undefined;
+                    const coverSrc = resolveSkillCover(skill, usedFallbackCovers);
+                    return (
+                        <SkillCard
+                            key={skill.skillId}
+                            skill={skill}
+                            coverSrc={coverSrc}
+                            accentKey={rootId && rootId !== "__unassigned__" ? rootId : skill.tag}
+                            categoryLabel={!isLibraryScope && !categoryFiltered ? rootLabel || skillCategoryLabel(skill.tag, categories) : undefined}
+                            libraryCategories={libraryCategories}
+                            canCategorize={isLibraryScope}
+                            canManage={isAdmin && skill.isOwner}
+                            loading={mutatingID === skill.skillId}
+                            onOpen={() => void openSkill(skill)}
+                            onAdd={() => void toggleAdded(skill)}
+                            onLike={() => void toggleLiked(skill)}
+                            onEdit={() => void openEditor(skill)}
+                            onOpenWorkbench={() => openWorkbench(skill)}
+                            onDelete={() => confirmDelete(skill)}
+                            onSetLibraryCategory={(categoryId) => void assignLibraryCategory(skill, categoryId)}
+                        />
+                    );
+                })}
+            </div>
         );
     };
 
@@ -477,9 +489,7 @@ export default function SkillsPage() {
         ) : loadError ? (
             <WorkspaceErrorState compact description={loadError} onRetry={reload} />
         ) : skills.length ? (
-            <div className={cn("miora-skills-grid", loading && "is-refreshing")} aria-busy={loading}>
-                {skills.map(renderSkillCard)}
-            </div>
+            renderSkillGrid(skills)
         ) : (
             <WorkspaceState
                 compact
@@ -634,7 +644,7 @@ export default function SkillsPage() {
                                     </button>
                                 </div>
                                 {filteredMySkills.length > 0 ? (
-                                    <div className="miora-skills-grid is-my-skills">{filteredMySkills.map(renderSkillCard)}</div>
+                                    renderSkillGrid(filteredMySkills, "is-my-skills")
                                 ) : (
                                     <div className="miora-my-skills-empty">
                                         {mySkillsFilter === "added"
@@ -898,10 +908,30 @@ const SKILL_COVER_POOL = [
     "/lovart-assets/skill-13.jpg",
     "/lovart-assets/skill-14.jpg",
     "/lovart-assets/skill-15.jpg",
+    "/lovart-assets/showcase-editorial-1.webp",
+    "/lovart-assets/showcase-editorial-2.webp",
+    "/lovart-assets/showcase-editorial-3.webp",
     "/lovart-assets/showcase-editorial-4.webp",
     "/lovart-assets/showcase-editorial-5.webp",
+    "/lovart-assets/showcase-editorial-6.webp",
+    "/lovart-assets/showcase-editorial-7.webp",
     "/lovart-assets/showcase-editorial-8.webp",
     "/lovart-assets/showcase-editorial-9.webp",
+    "/lovart-assets/showcase-editorial-10.webp",
+    "/lovart-assets/showcase-editorial-11.webp",
+    "/lovart-assets/sys-ecommerce-suite.jpg",
+    "/lovart-assets/sys-brand-craft.jpg",
+    "/lovart-assets/sys-creative-layers.jpg",
+    "/lovart-assets/sys-drama-cinema.jpg",
+    "/lovart-assets/sys-pack-actor.jpg",
+    "/lovart-assets/sys-pack-character.jpg",
+    "/lovart-assets/campaign-1.jpg",
+    "/lovart-assets/campaign-2.jpg",
+    "/lovart-assets/campaign-3.jpg",
+    "/lovart-assets/assets-bento-moodboard.webp",
+    "/lovart-assets/showcase-viral-video.jpg",
+    "/lovart-assets/schedule-2-competitor.webp",
+    "/lovart-assets/schedule-3-holiday.webp",
 ];
 
 function hashString(input: string): number {
@@ -913,61 +943,68 @@ function hashString(input: string): number {
     return h >>> 0;
 }
 
-function resolveSkillCover(skill: Skill): string {
+function pickUnusedCover(candidates: string[], seed: number, used?: Set<string>): string | undefined {
+    for (let offset = 0; offset < candidates.length; offset += 1) {
+        const pick = candidates[(seed + offset) % candidates.length];
+        if (!used || !used.has(pick)) {
+            used?.add(pick);
+            return pick;
+        }
+    }
+    return undefined;
+}
+
+function resolveSkillCover(skill: Skill, usedFallbackCovers?: Set<string>): string {
+    // 1. 优先使用技能自带的真实展示封面（showcaseMedia），避免双图和张冠李戴
+    const ownImage = skill.showcaseMedia?.find((item) => item.type === "image" && item.showcaseUrl)?.showcaseUrl;
+    if (ownImage) {
+        return ownImage;
+    }
+
+    // 2. 先用未占用的语义封面，再用完整图库；完整图库耗尽后才复用。
     const haystack = `${skill.skillName} ${skill.description || ""} ${skill.tag || ""}`.toLowerCase();
     const h = hashString(skill.skillId || skill.skillName);
 
     const semanticMatches: string[] = [];
     if (/电商|商品|详情页|主图|带货|橱窗|淘宝|天猫|亚马逊|ecommerce/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-ecommerce-suite.jpg", "/lovart-assets/campaign-1.jpg", "/lovart-assets/campaign-2.jpg");
+        semanticMatches.push("/lovart-assets/sys-ecommerce-suite.jpg", "/lovart-assets/campaign-1.jpg", "/lovart-assets/campaign-2.jpg", "/lovart-assets/skill-04.jpg", "/lovart-assets/skill-09.jpg");
     }
     if (/品牌|logo|vi|视觉全案|标志|包装|brand/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-brand-craft.jpg", "/lovart-assets/campaign-3.jpg");
+        semanticMatches.push("/lovart-assets/sys-brand-craft.jpg", "/lovart-assets/campaign-3.jpg", "/lovart-assets/skill-02.jpg", "/lovart-assets/showcase-editorial-6.webp");
     }
     if (/分镜|镜头|storyboard/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-storyboard.jpg", "/lovart-assets/sys-drama-cinema.jpg");
+        semanticMatches.push("/lovart-assets/sys-drama-cinema.jpg", "/lovart-assets/skill-01.jpg", "/lovart-assets/skill-07.jpg", "/lovart-assets/showcase-editorial-3.webp");
     }
     if (/剧本|脚本|台词|文案|故事|script/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-script.jpg", "/lovart-assets/showcase-editorial-2.webp");
+        semanticMatches.push("/lovart-assets/showcase-editorial-2.webp", "/lovart-assets/skill-05.jpg", "/lovart-assets/skill-11.jpg");
     }
     if (/角色|ip|人设|形象|吉祥物|character/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-character.jpg", "/lovart-assets/sys-pack-actor.jpg");
+        semanticMatches.push("/lovart-assets/sys-pack-character.jpg", "/lovart-assets/sys-pack-actor.jpg", "/lovart-assets/skill-06.jpg", "/lovart-assets/skill-12.jpg");
     }
     if (/演员|真人|模特|人像|写真|portrait|actor/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-actor.jpg", "/lovart-assets/showcase-editorial-1.webp");
+        semanticMatches.push("/lovart-assets/sys-pack-actor.jpg", "/lovart-assets/showcase-editorial-1.webp", "/lovart-assets/showcase-editorial-5.webp");
     }
     if (/剪辑|成片|视频|短剧|影视|电影|tiktok|抖音|video|drama/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-editing.jpg", "/lovart-assets/sys-drama-cinema.jpg", "/lovart-assets/showcase-viral-video.jpg");
-    }
-    if (/特效|后期|合成|光影|vfx/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-vfx.jpg", "/lovart-assets/tool-touch-edit.webp");
-    }
-    if (/喜剧|搞笑|趣味|娱乐|comedy/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-pack-comedy.jpg");
+        semanticMatches.push("/lovart-assets/sys-drama-cinema.jpg", "/lovart-assets/showcase-viral-video.jpg", "/lovart-assets/skill-08.jpg", "/lovart-assets/skill-14.jpg");
     }
     if (/社媒|小红书|公众号|爆款|营销|投放|广告|social/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-social-viral.jpg", "/lovart-assets/schedule-1-radar.webp");
+        semanticMatches.push("/lovart-assets/schedule-2-competitor.webp", "/lovart-assets/schedule-3-holiday.webp", "/lovart-assets/skill-10.jpg");
     }
-    if (/网页|ui|ux|app|界面|前端|原型|落地页|web/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-web-ui.jpg", "/lovart-assets/tool-mockup.webp");
-    }
-    if (/海报|平面|创意|艺术|插画|封面|poster|creative/.test(haystack)) {
-        semanticMatches.push("/lovart-assets/sys-creative-layers.jpg", "/lovart-assets/assets-bento-moodboard.webp");
+    if (/海报|平面|创意|艺术|插画|封面|波普|世界观|poster|creative/.test(haystack)) {
+        semanticMatches.push("/lovart-assets/sys-creative-layers.jpg", "/lovart-assets/assets-bento-moodboard.webp", "/lovart-assets/skill-03.jpg", "/lovart-assets/skill-13.jpg", "/lovart-assets/skill-15.jpg");
     }
 
-    if (semanticMatches.length > 0) {
-        return semanticMatches[h % semanticMatches.length];
-    }
-    return SKILL_COVER_POOL[h % SKILL_COVER_POOL.length];
+    return pickUnusedCover(semanticMatches, h, usedFallbackCovers) ?? pickUnusedCover(SKILL_COVER_POOL, h, usedFallbackCovers) ?? SKILL_COVER_POOL[h % SKILL_COVER_POOL.length];
 }
 
 /**
  * Miora 1:1 水平技能卡片：
- * 顶部标题 + 右上角更多操作与橙色启用开关（本人技能显示「我的」标签）；
- * 左侧两行简介 + 作者/收藏/加入数，右侧 128×76px 可视化封面预览图（hover 浮现暗色遮罩与白色胶囊 CTA）。
+ * 顶部标题 + 右上角更多操作与橙色启用开关（本人技能显示「我创建的」标签）；
+ * 左侧两行简介 + 作者/收藏/加入数，右侧唯一 128×76px 可视化封面预览图（优先使用技能自带封面）。
  */
 function SkillCard({
     skill,
+    coverSrc,
     libraryCategories,
     canCategorize,
     canManage,
@@ -981,6 +1018,7 @@ function SkillCard({
     onSetLibraryCategory,
 }: {
     skill: Skill;
+    coverSrc: string;
     accentKey: string;
     categoryLabel?: string;
     libraryCategories: SkillLibraryCategory[];
@@ -999,7 +1037,7 @@ function SkillCard({
     const libraryCategoryLabel = currentLibraryCategory?.name || (skill.libraryCategoryId ? "已归类" : "未分类");
     const author = skill.effectiveUser.name || "官方";
     const authorInitial = skillGlyph(author);
-    const coverSrc = resolveSkillCover(skill);
+    const [failedCoverUrl, setFailedCoverUrl] = useState("");
     const workbenchLabel = skill.sourceType === "github" ? "在工作台查看" : "在工作台编辑";
     const likeLabel = `${skill.isLike ? "取消收藏" : "收藏"}，${skill.likeCount} 人已收藏`;
     const menuItems = [
@@ -1092,7 +1130,6 @@ function SkillCard({
 
             <div className="miora-skill-card-body">
                 <div className="miora-skill-card-content">
-                    <SkillShowcaseCover media={skill.showcaseMedia} variant="card" />
                     <p className="miora-skill-card-desc" onClick={onOpen}>
                         {skill.description || "暂无技能简介"}
                     </p>
@@ -1155,18 +1192,18 @@ function SkillCard({
 
                 <div
                     className="miora-skill-cover-wrap"
-                    onClick={onOpen}
                     role="button"
                     tabIndex={0}
+                    aria-label={`查看 ${skill.skillName} 详情`}
+                    onClick={onOpen}
                     onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
+                        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                             event.preventDefault();
                             onOpen();
                         }
                     }}
-                    aria-label={`查看 ${skill.skillName} 详情`}
                 >
-                    <img src={coverSrc} alt={skill.skillName} loading="lazy" />
+                    {failedCoverUrl !== coverSrc ? <img src={coverSrc} alt={skill.skillName} loading="lazy" onError={() => setFailedCoverUrl(coverSrc)} /> : null}
                     <div className="miora-skill-cover-overlay">
                         <button
                             type="button"

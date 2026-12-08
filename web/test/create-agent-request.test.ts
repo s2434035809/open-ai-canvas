@@ -52,9 +52,14 @@ test("默认媒体模型作为偏好传递，固定模型不因自动参数而�
 });
 
 test("只读权限的媒体任务预算恒为零，手动参数作为约束传递", () => {
-    const input = (request as any).buildCreationAgentRunInput?.({ ...base, permissionMode: "read_only", imageParameters: { parameterMode: "manual", size: "1:1", quality: "high", count: 2 } });
+    const input = request.buildCreationAgentRunInput({ ...base, permissionMode: "read_only", imageParameters: { parameterMode: "manual", size: "1:1", imageResolution: "2k", quality: "high", count: 2 } });
     expect(input.budget).toMatchObject({ maxGenerationTasks: 0, maxVideoSeconds: 0 });
-    expect(input.mediaSettings.image).toMatchObject({ parameterMode: "manual", size: "1:1", quality: "high", count: 2 });
+    expect(input.mediaSettings?.image).toMatchObject({ parameterMode: "manual", size: "1:1", imageResolution: "2k", quality: "high", count: 2 });
+});
+
+test("自动参数不携带残留的图片分辨率或质量手动约束", () => {
+    const input = request.buildCreationAgentRunInput({ ...base, imageParameters: { parameterMode: "auto", imageResolution: "2k", quality: "high" } });
+    expect(input.mediaSettings?.image).toEqual({ selection: base.imageSelection, selectionMode: "preferred", parameterMode: "auto" });
 });
 
 test("不把本地 URL 或文档伪装成受管媒体附件", () => {

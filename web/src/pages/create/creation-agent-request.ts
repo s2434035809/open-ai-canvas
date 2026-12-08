@@ -78,7 +78,7 @@ export function buildCreationAgentRunInput(input: CreationAgentRequestOptions): 
                   selection,
                   selectionMode: parameters?.selectionMode || "preferred",
                   parameterMode: parameters?.parameterMode || "auto",
-                  ...(parameters?.parameterMode === "manual" ? { size: parameters.size, quality: parameters.quality, durationSeconds: parameters.durationSeconds, count: parameters.count } : {}),
+                  ...(parameters?.parameterMode === "manual" ? { size: parameters.size, imageResolution: parameters.imageResolution, quality: parameters.quality, durationSeconds: parameters.durationSeconds, count: parameters.count } : {}),
               }
             : undefined;
     return {

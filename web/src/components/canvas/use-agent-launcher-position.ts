@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { AGENT_LAUNCHER_POSITION_KEY, clampAgentLauncherPosition, moveAgentLauncher, restoreAgentLauncherPosition, type AgentLauncherGesture, type AgentLauncherPosition } from "@/lib/canvas/agent-launcher-position";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY, AGENT_LAUNCHER_POSITION_KEY, clampAgentLauncherPosition, moveAgentLauncher, restoreAgentLauncherPosition, type AgentLauncherGesture, type AgentLauncherPosition } from "@/lib/canvas/agent-launcher-position";
 
 const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
 
@@ -7,37 +7,50 @@ const viewport = () => ({ width: window.innerWidth, height: window.innerHeight }
  * 入口的拖拽、点击与键盘移动。指针处理器（onPointer*）可以挂在入口按钮上，也可以挂在按钮内的身体热区上
  * （大形象外框不接收指针）；指针捕获落在挂处理器的元素上，因此该元素必须能被命中。
  */
-export function useAgentLauncherPosition(onOpen: () => void, width = 76, height = 76, inCanvasEditor = true, minRight = 0) {
+export function useAgentLauncherPosition(onOpen: () => void, width = 76, height = 76, inCanvasEditor = true, minRight = 0, mobileHome = false) {
     const size = { width, height };
-    const preference = useRef<string | null>(null);
+    const positionKey = mobileHome ? AGENT_LAUNCHER_MOBILE_HOME_POSITION_KEY : AGENT_LAUNCHER_POSITION_KEY;
+    const preference = useRef<{ key: string; raw: string | null }>({ key: positionKey, raw: null });
     const [position, setPosition] = useState(() => {
         try {
-            preference.current = localStorage.getItem(AGENT_LAUNCHER_POSITION_KEY);
+            preference.current.raw = localStorage.getItem(positionKey);
         } catch (error) {
             console.warn("Agent 入口位置无法读取", error);
         }
-        return restoreAgentLauncherPosition(preference.current, viewport(), size, inCanvasEditor);
+        return restoreAgentLauncherPosition(preference.current.raw, viewport(), size, inCanvasEditor, mobileHome);
     });
-    const shown = position.right < minRight ? clampAgentLauncherPosition({ ...position, right: minRight }, viewport(), size) : position;
+    const shown = position.right < minRight ? clampAgentLauncherPosition({ ...position, right: minRight }, viewport(), size, mobileHome) : position;
     const [dragging, setDragging] = useState(false);
     const gestureRef = useRef<(AgentLauncherGesture & { pointerId: number }) | null>(null);
     const suppressClick = useRef(false);
 
     const save = (next: AgentLauncherPosition) => {
-        preference.current = JSON.stringify(next);
+        const raw = JSON.stringify(next);
+        preference.current = { key: positionKey, raw };
         try {
-            localStorage.setItem(AGENT_LAUNCHER_POSITION_KEY, preference.current);
+            localStorage.setItem(positionKey, raw);
         } catch (error) {
             console.warn("Agent 入口位置无法保存", error);
         }
     };
 
-    useEffect(() => {
-        const resize = () => setPosition((current) => (gestureRef.current ? clampAgentLauncherPosition(current, viewport(), size) : restoreAgentLauncherPosition(preference.current, viewport(), size, inCanvasEditor)));
+    useLayoutEffect(() => {
+        if (preference.current.key !== positionKey) {
+            preference.current = { key: positionKey, raw: null };
+            try {
+                preference.current.raw = localStorage.getItem(positionKey);
+            } catch (error) {
+                console.warn("Agent 入口位置无法读取", error);
+            }
+            if (gestureRef.current) suppressClick.current = true;
+            gestureRef.current = null;
+            setDragging(false);
+        }
+        const resize = () => setPosition((current) => (gestureRef.current ? clampAgentLauncherPosition(current, viewport(), size, mobileHome) : restoreAgentLauncherPosition(preference.current.raw, viewport(), size, inCanvasEditor, mobileHome)));
         resize();
         window.addEventListener("resize", resize);
         return () => window.removeEventListener("resize", resize);
-    }, [width, height, inCanvasEditor]);
+    }, [width, height, inCanvasEditor, mobileHome, positionKey]);
 
     const onPointerDown = (event: PointerEvent<HTMLElement>) => {
         event.stopPropagation();
@@ -50,7 +63,7 @@ export function useAgentLauncherPosition(onOpen: () => void, width = 76, height 
         event.stopPropagation();
         const gesture = gestureRef.current;
         if (!gesture || gesture.pointerId !== event.pointerId) return;
-        const next = moveAgentLauncher(gesture, event.clientX, event.clientY, viewport(), size);
+        const next = moveAgentLauncher(gesture, event.clientX, event.clientY, viewport(), size, mobileHome);
         gesture.dragged = next.dragged;
         if (!next.dragged) return;
         event.preventDefault();
@@ -63,7 +76,7 @@ export function useAgentLauncherPosition(onOpen: () => void, width = 76, height 
         const gesture = gestureRef.current;
         if (!gesture || gesture.pointerId !== event.pointerId) return;
         gestureRef.current = null;
-        const next = cancelled ? { dragged: gesture.dragged, position: clampAgentLauncherPosition(position, viewport(), size) } : moveAgentLauncher(gesture, event.clientX, event.clientY, viewport(), size);
+        const next = cancelled ? { dragged: gesture.dragged, position: clampAgentLauncherPosition(position, viewport(), size, mobileHome) } : moveAgentLauncher(gesture, event.clientX, event.clientY, viewport(), size, mobileHome);
         suppressClick.current = cancelled || next.dragged;
         setDragging(false);
         if (next.dragged || cancelled) setPosition(next.position);
@@ -86,7 +99,7 @@ export function useAgentLauncherPosition(onOpen: () => void, width = 76, height 
         const offset = offsets[event.key];
         if (!offset) return;
         event.preventDefault();
-        const next = clampAgentLauncherPosition({ right: shown.right + offset[0], bottom: shown.bottom + offset[1] }, viewport(), size);
+        const next = clampAgentLauncherPosition({ right: shown.right + offset[0], bottom: shown.bottom + offset[1] }, viewport(), size, mobileHome);
         setPosition(next);
         save(next);
     };

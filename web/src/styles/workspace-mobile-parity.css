@@ -1,0 +1,748 @@
+/* Mobile product geometry shared by route chunks; editor and custom skins opt out. */
+.creation-thinking-mobile-label {
+    display: none;
+}
+
+.creation-context-unmeasured {
+    display: contents;
+}
+
+@media (max-width: 1023px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        --user-page-bg: #efeff1;
+        --user-surface: #ffffff;
+        --mobile-page-gutter: 24px;
+
+        & .canvas-home-page .canvas-home-mode-button.is-active {
+            color: #ffffff !important;
+        }
+
+        & .app-workspace-shell:is(.is-studio-workbench, .is-miora-full-bleed) .app-workspace-stage {
+            padding-top: 0;
+        }
+
+        & .miora-studio-page-backdrop {
+            display: block !important;
+            position: absolute;
+            inset: 0 0 auto;
+            height: 220px;
+            width: 100%;
+            max-width: none;
+            aspect-ratio: auto;
+            pointer-events: none;
+        }
+
+        & :is(.miora-studio-hero-art, .miora-studio-hero-window) {
+            display: block !important;
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 100%;
+            height: 220px;
+            aspect-ratio: auto;
+        }
+
+        & .miora-studio-hero-media {
+            width: 100%;
+            height: 220px;
+            object-fit: cover;
+            object-position: top right;
+            mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.65) 56%, #000 80%), linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+            mask-composite: intersect;
+            -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.65) 56%, #000 80%), linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+            -webkit-mask-composite: source-in;
+        }
+
+        & :is(.miora-studio-page > .miora-studio-shell, .ecs-page.is-landing-page, .ecs-page.is-landing-page .ecs-shell.is-landing, .lovart-hub-shell:has(.miora-art-hero) .lovart-hub-container) {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding-inline: var(--mobile-page-gutter) !important;
+        }
+
+        & :is(.miora-studio-page > .miora-studio-shell, .ecs-page.is-landing-page .ecs-shell.is-landing) {
+            padding-top: 60px !important;
+        }
+
+        & .ecs-page.is-landing-page {
+            padding: 0 !important;
+        }
+
+        & :is(.miora-skills-shell, .miora-connectors-shell) {
+            padding: 56px var(--mobile-page-gutter) 48px !important;
+        }
+
+        & .miora-connectors-subnav {
+            gap: 16px;
+            padding: 0 0 10px !important;
+            margin-bottom: 24px;
+        }
+
+        & .miora-connectors-subnav a {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        & .miora-connectors-subnav-link.is-active::after {
+            background: var(--user-ink);
+        }
+
+    }
+
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace {
+        --user-page-bg: #0c0c0c;
+        --user-surface: #161616;
+        --miora-pill-active-ink: #ffffff;
+    }
+
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace :is(.creation-mode-folder-button[aria-pressed="true"], .miora-studio-filter-pill.is-active, .miora-skills-cat-pill.is-active, .lovart-hub-top-tab.is-active) {
+        color: #ffffff !important;
+    }
+}
+
+@media (max-width: 1023px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) body.app-product-overlays:has(.app-product-workspace) :is(.canvas-agent-launcher, .canvas-agent-launcher-toggle) {
+        display: none !important;
+    }
+}
+
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        & :is(.miora-studio-title, .canvas-home-page .miora-studio-title) {
+            font-size: 28px !important;
+            line-height: 1.28 !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.02em !important;
+            margin: 0 0 10px !important;
+        }
+
+        & .canvas-home-desktop-copy {
+            display: inline;
+        }
+
+        & :is(.canvas-home-mobile-copy, .canvas-home-filter-label) {
+            display: none;
+        }
+
+        & .miora-studio-subtitle {
+            display: block;
+            max-width: 100%;
+            font-size: 13px !important;
+            line-height: 1.55 !important;
+            margin: 0 0 16px !important;
+        }
+
+        & :is(.miora-studio-hero, .canvas-home-page .miora-studio-hero, .lovart-home-hero.miora-art-hero) {
+            padding: 0 !important;
+            margin-bottom: 24px;
+        }
+
+        & .miora-studio-hero-copy {
+            min-height: 0;
+            width: 100%;
+            max-width: 100%;
+            margin-bottom: 0;
+        }
+
+        & :is(.miora-studio-composer:not(.canvas-home-composer), .lovart-hero-composer) {
+            width: 100% !important;
+            max-width: 100%;
+            min-height: 144px;
+            margin: 0;
+            padding: 14px !important;
+            border: 1px solid var(--user-border) !important;
+            border-radius: 20px !important;
+            background: var(--user-surface) !important;
+            box-shadow: 0 8px 28px rgb(15 23 42 / 6%) !important;
+        }
+
+        & :is(.miora-studio-composer-input:not(.canvas-home-editor), .lovart-hero-input-wrap textarea) {
+            min-height: 56px;
+            font-size: 16px !important;
+            line-height: 1.5;
+        }
+
+        & :is(.miora-studio-composer-bar, .lovart-hero-bar):not(.canvas-home-composer *) {
+            display: flex;
+            flex-wrap: nowrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            padding-top: 0;
+            border-top: 0;
+        }
+
+        & :is(.miora-studio-composer-left, .miora-studio-composer-right):not(.canvas-home-composer *) {
+            flex-wrap: nowrap;
+            min-width: 0;
+            gap: 4px;
+        }
+
+        & .miora-studio-quick-row:not(.canvas-home-page *) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            width: 100%;
+            margin-top: 14px;
+        }
+
+        & .miora-studio-quick-card:not(.canvas-home-page *) {
+            width: 100%;
+            min-width: 0;
+            min-height: 64px;
+            gap: 8px;
+            padding: 10px;
+            border-radius: 14px;
+            background: var(--user-surface);
+        }
+
+        & .miora-studio-quick-card:last-child:nth-child(odd):not(.canvas-home-page *) {
+            grid-column: 1 / -1;
+        }
+
+        & .miora-studio-quick-copy:not(.canvas-home-page *) {
+            min-width: 0;
+        }
+
+        & .miora-studio-quick-copy:not(.canvas-home-page *) > * {
+            display: block;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        & .miora-studio-tab-bar:not(.canvas-home-page *) {
+            flex-wrap: nowrap;
+        }
+
+        & .miora-studio-tab.is-active {
+            border-bottom: 2px solid var(--miora-brand, #fa7014);
+        }
+
+        & .miora-studio-controls {
+            display: grid;
+            gap: 12px;
+        }
+
+        & .miora-studio-pills {
+            display: flex;
+            flex-wrap: nowrap;
+            width: 100%;
+            gap: 8px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            padding-bottom: 2px;
+            margin-bottom: 10px;
+        }
+
+        & .miora-studio-pills > * {
+            flex: 0 0 auto;
+            min-height: 40px;
+            white-space: nowrap;
+        }
+
+        & .miora-studio-tools {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 8px;
+            width: 100% !important;
+        }
+
+        & .miora-studio-tools :is(.list-search-field, .list-search-field.ant-input-affix-wrapper) {
+            flex: 1 1 auto !important;
+            width: 100% !important;
+            max-width: none !important;
+            min-width: 0 !important;
+        }
+
+        & .drama-library .miora-studio-composer-left .miora-studio-pill-btn {
+            height: 36px;
+            min-height: 36px;
+            padding-inline: 10px;
+            font-size: 12px;
+            gap: 4px;
+        }
+
+        & .drama-library .miora-studio-pill-btn.is-primary {
+            height: 36px;
+            min-height: 36px;
+            padding-inline: 14px;
+            font-size: 12.5px;
+        }
+
+        & .miora-studio-tools > button {
+            min-width: 40px;
+            min-height: 40px;
+            padding-inline: 8px;
+        }
+
+        & :is(.miora-studio-page, .miora-skills-page, .miora-connectors-page, .assets-library-page, .task-center-page, .plugins-page) :is(input, textarea, select) {
+            font-size: 16px !important;
+        }
+
+        & :is(.lovart-campaign-cards, .lovart-tools-grid, .ecs-landing-application-grid, .ecs-landing-template-grid, .assets-library-grid, .task-center-grid) {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        & .drama-library-empty-desktop {
+            display: none;
+        }
+
+        & .drama-library-empty-mobile {
+            display: grid;
+            gap: 8px;
+            padding: 20px;
+            border-radius: 16px;
+            background: var(--user-surface);
+            color: var(--user-ink-muted);
+        }
+
+        & .drama-library-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+            gap: 12px;
+        }
+
+        & .drama-library-cover {
+            aspect-ratio: 16 / 9;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        & .drama-library-cover:not(.is-empty) > span,
+        & .drama-library-cover:not(.is-empty) img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        & .lovart-hub-main {
+            padding-top: 0;
+        }
+
+        & .lovart-campaign-banner {
+            display: grid;
+            gap: 16px;
+            padding: 16px;
+        }
+
+        & .lovart-campaign-cards {
+            width: 100%;
+        }
+
+        & :is(.lovart-tab-kbd, .creation-mobile-pill-hint, .miora-connectors-search kbd) {
+            display: none;
+        }
+
+        & :is(.workspace-mobile-sheet-close, .ant-modal-close, .ant-drawer-close):focus:not(:focus-visible) {
+            outline: none;
+            box-shadow: none;
+        }
+
+        & .workspace-mobile-sheet-scroll :is(.lovart-hero-add-menu, .lovart-hero-model-popover) {
+            position: static !important;
+            width: 100% !important;
+            max-width: 100%;
+            padding: 0 !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            background: var(--user-surface) !important;
+            color: var(--user-ink);
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-add-menu div[style*="absolute"] {
+            position: static !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0;
+            margin: 8px 0 !important;
+            box-shadow: none !important;
+            background: var(--user-surface-muted) !important;
+        }
+
+        & .workspace-mobile-sheet-scroll :is(.lovart-hub-nav-item, .lovart-hero-model-popover button) {
+            min-height: 40px;
+            color: var(--user-ink) !important;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-model-popover :is(strong, span, div) {
+            color: var(--user-ink-muted) !important;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-add-menu :is(button, input, span) {
+            color: var(--user-ink) !important;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-skills-toolbar {
+            flex-wrap: wrap;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-skills-search {
+            min-width: 0;
+            min-height: 40px;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-skills-search input {
+            width: 0;
+            min-width: 0;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-model-mode-tabs {
+            background: var(--user-surface-muted) !important;
+        }
+
+        & .workspace-mobile-sheet-scroll .lovart-hero-model-popover button[aria-pressed="true"] {
+            background: var(--user-control-pressed) !important;
+            border-color: var(--user-border-strong) !important;
+        }
+
+        & .ecs-page.is-landing-page :is(.ecs-mobile-tabs, .commerce-output-gallery, .ecs-prompt-meta, .ecs-estimate > span, .ecommerce-plan-button, .ecs-landing-option:not([open]) > summary) {
+            display: none !important;
+        }
+
+        & .ecs-page.is-landing-page .ecs-composer {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        & .ecs-page.is-landing-page .ecs-composer-scroll {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow: visible;
+            padding: 0;
+        }
+
+        & .ecs-page.is-landing-page .ecs-landing-option-bar {
+            order: 1;
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            max-width: 100%;
+            gap: 8px;
+            scrollbar-width: none;
+            padding: 0;
+        }
+
+        & .ecs-landing-option-bar > button {
+            flex: 0 0 auto;
+            min-height: 40px;
+            white-space: nowrap;
+            font-size: 12px;
+        }
+
+        & .ecs-page.is-landing-page :is(.ecs-composer-core, .ecs-block) {
+            display: contents;
+        }
+
+        & .ecs-page.is-landing-page .ecs-block > header {
+            display: none;
+        }
+
+        & .ecs-page.is-landing-page .ecs-product-slot {
+            order: 2;
+        }
+
+        & .ecs-page.is-landing-page .ecs-product-slot:not([data-landing-reference-open="true"]):not(:has(.commerce-reference-item)) {
+            display: none;
+        }
+
+        & .ecs-page.is-landing-page .ecs-prompt {
+            order: -1;
+            padding: 0;
+            border: 0;
+            background: transparent;
+        }
+
+        & .ecs-page.is-landing-page .ecs-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 0;
+            border: 0;
+        }
+
+        & .ecs-page.is-landing-page .ecs-submit {
+            flex: none;
+            width: auto;
+            min-height: 40px;
+            border-radius: 999px;
+        }
+
+        & .ecs-landing-application {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+            padding: 8px;
+            border-radius: 14px;
+            background: var(--user-surface);
+        }
+
+        & .ecs-application-desktop-title {
+            display: none;
+        }
+
+        & .ecs-application-mobile-title {
+            display: inline;
+        }
+
+        & .ecs-landing-application-preview {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            object-fit: cover;
+            border-radius: 10px;
+        }
+
+        & :is(.ecs-landing-application-icon, .ecs-landing-application-arrow, .ecs-landing-application > span:not(.ecs-landing-application-icon)) {
+            display: none;
+        }
+
+        & :is(.miora-skills-hero, .miora-connectors-hero) {
+            min-height: 0;
+            padding: 0;
+            margin-bottom: 24px;
+        }
+
+        & :is(.miora-skills-hero-copy, .miora-connectors-hero-copy) {
+            width: 100%;
+            max-width: 100%;
+        }
+
+        & :is(.miora-skills-hero-copy, .miora-connectors-hero-copy) h1 {
+            font-size: 28px;
+            line-height: 1.28;
+            letter-spacing: -0.02em;
+        }
+
+        & :is(.miora-skills-hero-copy, .miora-connectors-hero-copy) p {
+            font-size: 13px;
+            line-height: 1.55;
+        }
+
+        & .miora-skills-hero-actions {
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        & .miora-skills-cat-pills {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        & .miora-skills-cat-pill {
+            flex: 0 0 auto;
+            min-height: 40px;
+        }
+
+        & .miora-skills-cat-pill.is-active {
+            background: var(--miora-brand, #fa7014);
+            color: #fff;
+        }
+
+        & :is(.miora-skills-grid, .miora-connectors-featured-grid, .miora-connectors-grid) {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 12px;
+        }
+
+        & :is(.miora-skill-icon-btn, .miora-skill-switch, .miora-skill-metric-btn) {
+            min-width: 40px;
+            min-height: 40px;
+        }
+
+        & .miora-skill-switch {
+            background-clip: content-box;
+            padding-block: 10px;
+        }
+
+        & .miora-skill-card-desc {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        & .miora-skill-card {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 128px;
+            grid-template-rows: auto minmax(0, 1fr) auto;
+            gap: 8px 12px;
+        }
+
+        & .miora-skill-card-top,
+        & .miora-skill-card-body {
+            display: contents;
+        }
+
+        & .miora-skill-card-title-btn {
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        & .miora-skill-card-content {
+            grid-column: 1;
+            grid-row: 2 / span 2;
+        }
+
+        & .miora-skill-card-top-actions {
+            grid-column: 2;
+            grid-row: 3;
+            align-self: end;
+            justify-content: flex-end;
+        }
+
+        & .miora-skill-cover-wrap {
+            grid-column: 2;
+            grid-row: 1 / span 2;
+            align-self: start;
+        }
+
+        & .miora-skill-cover-wrap:not(:has(img)) {
+            display: none;
+        }
+
+        & .miora-connectors-hero-controls {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 8px;
+            width: 100%;
+        }
+
+        & .miora-connectors-custom-btn {
+            flex: 0 0 auto;
+            min-height: 40px;
+            padding-inline: 12px;
+            font-size: 12px;
+        }
+
+        & .miora-connectors-search {
+            flex: 1;
+            min-width: 0;
+            width: 0;
+            min-height: 40px;
+        }
+
+        & .miora-connectors-featured-preview {
+            aspect-ratio: 16 / 9;
+        }
+
+        & .miora-connectors-featured-meta > div > span {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        & .assets-library-page {
+            padding: 12px var(--mobile-page-gutter) 32px !important;
+        }
+
+        & .task-center-page {
+            padding: 60px var(--mobile-page-gutter) 32px !important;
+        }
+
+        & .plugins-page-layout {
+            width: 100%;
+            grid-template-columns: minmax(0, 1fr);
+            margin: 0;
+            padding: 60px var(--mobile-page-gutter) 32px;
+            gap: 16px;
+        }
+
+        & .plugins-sidebar-nav {
+            display: flex;
+            overflow-x: auto;
+            gap: 8px;
+            scrollbar-width: none;
+        }
+
+        & .plugins-sidebar-item {
+            flex: 0 0 auto;
+            min-height: 40px;
+        }
+
+        & :is(.library-toolbar, .plugins-toolbar-actions, .assets-library-page .collection-toolbar, .task-center-page .collection-toolbar) {
+            flex-wrap: wrap;
+            min-width: 0;
+            gap: 8px;
+        }
+
+        & :is(.assets-library-page, .task-center-page) :is(.collection-toolbar-controls, .collection-toolbar-actions, .library-header-actions) {
+            flex-wrap: wrap;
+            min-width: 0;
+            gap: 8px;
+        }
+
+        & :is(.assets-library-page, .task-center-page, .plugins-page) :is(button, .ant-select-selector, .list-search-field) {
+            min-height: 40px;
+        }
+
+        & .creation-context-unmeasured {
+            display: none;
+        }
+
+        & .creation-thinking-mobile-label {
+            display: inline;
+            flex: none;
+            font-size: 11px;
+        }
+
+        & .creation-launchpad .creation-chat-composer.is-empty .creation-prompt-optimizer-control > button {
+            padding-inline: 8px !important;
+        }
+
+        & .creation-launchpad .creation-chat-composer.is-empty .creation-prompt-optimizer-control > button > span {
+            display: none;
+        }
+
+        & .creation-launchpad .creation-thinking-inline {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            max-width: 144px;
+        }
+
+        & .inspiration-mobile-skeleton-grid {
+            column-count: 2;
+            column-gap: 8px;
+        }
+
+        & .inspiration-mobile-skeleton-grid .inspiration-cover-skeleton {
+            display: block;
+            position: relative;
+            inset: auto;
+            width: 100%;
+            margin-bottom: 8px;
+            border-radius: 14px;
+            break-inside: avoid;
+        }
+    }
+
+}
+
+@media (max-width: 1023px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .app-workspace-sidebar-brand-button,
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .app-workspace-sidebar .app-workspace-sidebar-brand-button:hover {
+        background: transparent !important;
+        border-radius: 0 !important;
+    }
+}
+
+.drama-library-empty-mobile,
+.ecs-application-mobile-title,
+.ecs-landing-application-preview {
+    display: none;
+}
+
+@media (max-width: 360px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace {
+        --mobile-page-gutter: 16px;
+    }
+}

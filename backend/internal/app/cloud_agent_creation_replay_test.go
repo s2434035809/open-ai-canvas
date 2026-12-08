@@ -20,7 +20,11 @@ func TestCreationRetryReplaysFrozenInputsWithoutPlanning(t *testing.T) {
 	}
 	completeCreationReferenceRun(t, db, root.ID)
 	for _, id := range []string{"ref-one", "ref-two"} {
-		input := map[string]any{"mode": "image", "prompt": "Keep original " + id, "config": map[string]any{"channelId": "channel", "channelModelKey": "image-test", "model": "image-test", "size": "1024x1024", "count": "1"}, "referenceImages": []map[string]any{{"id": id, "storageKey": "resource:" + id, "type": "image/png", "role": "reference"}}, "metadata": map[string]any{"source": "cloud_agent_creation", "title": id, "agentRunId": root.ID}}
+		count := "1"
+		if id == "ref-one" {
+			count = "4"
+		}
+		input := map[string]any{"mode": "image", "prompt": "Keep original " + id, "config": map[string]any{"channelId": "channel", "channelModelKey": "image-test", "model": "image-test", "size": "1024x1024", "count": count}, "referenceImages": []map[string]any{{"id": id, "storageKey": "resource:" + id, "type": "image/png", "role": "reference"}}, "metadata": map[string]any{"source": "cloud_agent_creation", "title": id, "agentRunId": root.ID}}
 		task := model.Task{ID: "failed-" + id, UserID: "user", AgentRunID: root.ID, Type: "canvas_image", Operation: "image_to_image", Model: "image-test", Prompt: "Keep original " + id, InputJSON: mustMarshal(input), Status: model.TaskStatusFailed}
 		if err := db.Create(&task).Error; err != nil {
 			t.Fatal(err)
@@ -50,6 +54,9 @@ func TestCreationRetryReplaysFrozenInputsWithoutPlanning(t *testing.T) {
 			t.Fatalf("retry invoked planner: %s", task.Type)
 		}
 		var input struct {
+			Config struct {
+				Count string `json:"count"`
+			} `json:"config"`
 			References []struct {
 				ID string `json:"id"`
 			} `json:"referenceImages"`
@@ -59,6 +66,13 @@ func TestCreationRetryReplaysFrozenInputsWithoutPlanning(t *testing.T) {
 		}
 		if len(input.References) != 1 || task.Prompt != "Keep original "+input.References[0].ID {
 			t.Fatalf("lost original prompt/reference mapping: %s", task.InputJSON)
+		}
+		wantCount := "1"
+		if input.References[0].ID == "ref-one" {
+			wantCount = "4"
+		}
+		if input.Config.Count != wantCount {
+			t.Fatalf("retry changed the frozen image count: %s", task.InputJSON)
 		}
 		if err := db.Model(&task).Updates(map[string]any{"status": model.TaskStatusSucceeded, "result_json": `{"images":[]}`}).Error; err != nil {
 			t.Fatal(err)

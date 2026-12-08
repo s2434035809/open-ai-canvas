@@ -168,6 +168,22 @@
     color: var(--user-ink-soft);
 }
 
+@media (max-width: 760px) {
+    .miora-connectors-page .miora-connectors-subnav {
+        gap: 12px;
+        padding-left: 0 !important;
+    }
+
+    .miora-connectors-page .miora-connectors-subnav-link {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+
+    .miora-connectors-search input {
+        font-size: 16px;
+    }
+}
+
 .miora-connectors-search kbd {
     display: inline-flex;
     align-items: center;

@@ -2,7 +2,7 @@ import { hasSkillLibraryAccess, useSkillLibraryAccess } from "@/lib/skill-access
 import { createClientUUID } from "@/lib/client-id";
 import { lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent as ReactDragEvent } from "react";
 import { UNSAFE_LocationContext as LocationContext, useInRouterContext, useNavigate } from "react-router";
-import { App, Button } from "antd";
+import { App, Button, ConfigProvider } from "antd";
 import { createPortal } from "react-dom";
 import { appQueryClient } from "@/lib/query-client";
 import { AGENT_CHANNELS_CHANGED, dramaAgentDestination, dramaProjectDestination, workspaceAgentDestination, sameAgentRequestTarget, type AgentRequestTarget } from "@/lib/agent-page-context";
@@ -62,8 +62,9 @@ import {
 } from "@/services/api/agent";
 import { agentApprovalMatchesSettings, agentApprovalTargetGenerating } from "@/lib/canvas/agent-media-approval";
 import { appendAgentPromptPrefill, resolveAgentPromptPrefill } from "@/lib/canvas/agent-prompt-prefill";
-import type { CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { AgentMediaSettings } from "@/services/api/agent";
+import type { AgentRunMediaSettings } from "@/services/api/agent";
 import { addSkill, listAddedSkills, listSkillLibraryCategories, listSkills, listSkillPresets, setSkillAgentMode, type Skill, type SkillAgentMode, type SkillCategory, type SkillLibraryCategory, type SkillPreset } from "@/services/api/skills";
 import { SkillRecommendationsModal } from "@/components/skills/skill-recommendations-modal";
 import { reconcileSkillSelection } from "@/services/skill-runtime";
@@ -138,6 +139,7 @@ import { CanvasCloudAgentSettings, agentPermissionLabel, type AgentContextKey } 
 import { AgentConnectorsBar, type AgentMCPDestination } from "./canvas-cloud-agent-connectors";
 import { AgentOutboxTray, type AgentOutboxPrimaryAction } from "./canvas-cloud-agent-outbox";
 import { useAgentPanelLayout } from "./use-agent-panel-layout";
+import type { AgentPanelAnchor } from "@/lib/canvas/agent-panel-layout";
 import { useAgentPanelDock } from "./use-agent-panel-dock";
 import { useAgentReasoningPreference } from "./use-agent-reasoning-preference";
 import "./canvas-cloud-agent.css";
@@ -168,7 +170,15 @@ type AgentDraftAttachment = {
 };
 /** 来自输入框的消息额外带上的内容：附件节点引用（排在选区前作为重点），以及是否不带选区。 */
 type ComposerExtras = { attachmentNodeIds: string[]; excludeSelection: boolean };
-type AgentDraftPresentation = CloudAgentMessagePresentation & { requiresVision?: boolean; target?: AgentRequestTarget };
+type AgentDraftPresentation = CloudAgentMessagePresentation & {
+    requiresVision?: boolean;
+    target?: AgentRequestTarget;
+    permissionMode?: AgentPermissionMode;
+    model?: string;
+    assetMediaKind?: "image" | "video" | "audio";
+    assetModel?: string;
+    mediaSettings?: AgentRunMediaSettings;
+};
 
 function currentAgentTarget(): AgentRequestTarget {
     const { canvas, page } = useGlobalAgentStore.getState();
@@ -257,7 +267,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const routeLocation = useContext(LocationContext);
     const pathname = routeLocation?.location.pathname ?? (typeof window === "undefined" ? "" : window.location.pathname);
     const locationKey = routeLocation?.location.key ?? (typeof window === "undefined" ? "" : `${window.location.pathname}${window.location.search}${window.location.hash}`);
-    const inDesignStudio = pathname === "/plugins/design" || pathname.startsWith("/plugins/design/") || pathname === "/art" || pathname.startsWith("/art/");
+    const inDesignStudio = pathname === "/plugins/design" || pathname.startsWith("/plugins/design/");
     const routerNavigateRef = useRef<((to: string, options?: { state?: unknown }) => void) | null>(null);
     const navigate = useCallback((to: string, options?: { state?: unknown }) => {
         routerNavigateRef.current?.(to, options);
@@ -492,6 +502,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         return () => window.removeEventListener("keydown", onKeyDown);
     }, []);
     const panelLayout = useAgentPanelLayout(dock);
+    const { placeAtLauncher } = panelLayout;
+    const openAtLauncher = useCallback(
+        (anchor: AgentPanelAnchor) => {
+            placeAtLauncher(anchor);
+            onOpen();
+        },
+        [onOpen, placeAtLauncher],
+    );
     const lastSeqRef = useRef(0);
     const replayCursorRef = useRef({ runId: "", seq: 0 });
     const canvasSyncRef = useRef<ReturnType<typeof createAgentCanvasSync> | null>(null);
@@ -751,10 +769,32 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         if (!prefillRequest.text.trim()) return;
         setView("chat");
         const prepared = { ...prefillRequest, target: prefillRequest.target || currentAgentTarget() };
+        if (prepared.permissionMode) setPermissionMode(prepared.permissionMode);
+        if (prepared.model) setModel(prepared.model);
         // 自动发送的预填直接进入队列：空闲时立即发出，运行中排在队尾，可见、可删，只发一次。
         if (prefillRequest.autoSubmit) {
-            if (enqueueOutboxItem(outboxItemFromDraft(prepared.text, prepared))) return;
+            if (enqueueOutboxItem(outboxItemFromDraft(prepared.text, prepared, { attachmentNodeIds: prepared.attachmentNodeIds ?? EMPTY_IDS, excludeSelection: false }))) return;
             void appMessage.warning(`排队消息已满 ${AGENT_OUTBOX_MAX_ITEMS} 条，这条已放进输入框`);
+        }
+        if (prepared.attachmentNodeIds?.length && prepared.target.canvasId === canvasId) {
+            const nodes = useGlobalAgentStore.getState().canvas?.canvasNodes;
+            const existing = new Set(draftAttachmentsRef.current.map((item) => item.nodeId));
+            appendDraftAttachments(
+                prepared.attachmentNodeIds
+                    .filter((nodeId) => !existing.has(nodeId))
+                    .map<AgentDraftAttachment>((nodeId) => {
+                        const node = nodes?.find((item) => item.id === nodeId);
+                        return {
+                            nodeId,
+                            name: node?.title || "参考素材",
+                            url: node?.metadata?.content || "",
+                            kind: node?.type === CanvasNodeType.Video ? "video" : node?.type === CanvasNodeType.Audio ? "audio" : node?.type === CanvasNodeType.Text ? "text" : "image",
+                            canvasId,
+                            createdHere: false,
+                            ...(!node ? { failure: "参考素材未能完成上传，请移除后重新添加" } : {}),
+                        };
+                    }),
+            );
         }
         setPrompt((current) => {
             const shown = appendAgentPromptPrefill(current, prepared.displayText || prepared.text);
@@ -1521,12 +1561,13 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         return next;
     };
     const pauseOutbox = (reason: AgentOutboxPauseReason, detail?: string) => updateOutbox(conversationScope, (current) => pauseAgentOutbox(current, reason, detail));
-    const currentRunSettings = (): AgentRunSettings => ({
+    const currentRunSettings = (extras?: ComposerExtras, target?: AgentRequestTarget): AgentRunSettings => ({
         model: selectedModel,
         permissionMode,
         reasoningMode,
         skillIds: hasSkillLibraryAccess() ? [...selectedSkillIds] : [],
-        contextScope: [...contextScope],
+        // 显式附加的参考需要本轮读取画布，不改变用户后续对话的上下文偏好。
+        contextScope: target?.canvasId && extras?.attachmentNodeIds.length ? [...new Set<AgentContextKey>([...contextScope, "canvas"])] : [...contextScope],
         maxCredits,
         maxGenerationTasks,
         maxVideoSeconds,
@@ -1556,7 +1597,15 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
             ...(presentation?.requiresVision ? { requiresVision: true } : {}),
             ...target,
             ...(target.canvasId === canvasId ? liveFocusSnapshot(extras) : { focusNodeIds: [], focusNodeOmittedCount: 0 }),
-            settings: currentRunSettings(),
+            // React 的设置更新还没重渲染；首页启动的首轮必须直接使用这次预填携带的设置。
+            settings: {
+                ...currentRunSettings(extras, target),
+                ...(presentation?.permissionMode ? { permissionMode: presentation.permissionMode } : {}),
+                ...(presentation?.model ? { model: presentation.model } : {}),
+                ...(presentation?.assetMediaKind ? { assetMediaKind: presentation.assetMediaKind } : {}),
+                ...(presentation?.assetModel ? { assetModel: presentation.assetModel } : {}),
+                ...(presentation?.mediaSettings ? { mediaSettings: presentation.mediaSettings } : {}),
+            },
             status: "queued",
             createdAt: new Date().toISOString(),
         };
@@ -1758,7 +1807,15 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         }
         let value = matchesPending ? pendingRequest!.request!.prompt : matchesPrefill ? prefilled!.text : draft;
         options = outboxItem
-            ? { displayText: outboxItem.displayText, canvasReferenceNodeId: outboxItem.canvasReferenceNodeId, requiresVision: outboxItem.requiresVision, outboxItem }
+            ? {
+                  displayText: outboxItem.displayText,
+                  canvasReferenceNodeId: outboxItem.canvasReferenceNodeId,
+                  requiresVision: outboxItem.requiresVision,
+                  assetMediaKind: outboxItem.settings.assetMediaKind,
+                  assetModel: outboxItem.settings.assetModel,
+                  mediaSettings: outboxItem.settings.mediaSettings,
+                  outboxItem,
+              }
             : matchesPending
               ? { ...options, displayText: pendingRequest!.displayText, canvasReferenceNodeId: pendingRequest!.canvasReferenceNodeId }
               : matchesPrefill
@@ -1797,7 +1854,14 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
         // 队列项交给待确认提交之后就由它持有（不再留在队列里），失败时按它的结果处理。
         let outboxReleased = false;
         let bubbleId: string | undefined;
-        const settings = outboxItem ? outboxItem.settings : currentRunSettings();
+        const settings = outboxItem
+            ? outboxItem.settings
+            : {
+                  ...currentRunSettings(composerExtras, target),
+                  ...(matchesPrefill && prefilled?.mediaSettings ? { mediaSettings: prefilled.mediaSettings } : {}),
+                  ...(matchesPrefill && prefilled?.assetMediaKind ? { assetMediaKind: prefilled.assetMediaKind } : {}),
+                  ...(matchesPrefill && prefilled?.assetModel ? { assetModel: prefilled.assetModel } : {}),
+              };
         try {
             const effectiveModel = options?.requiresVision ? selectImageInspectionModel(config, settings.model) : settings.model;
             if (options?.requiresVision && !effectiveModel) throw new Error("当前没有配置支持图片输入的文本模型，请在模型能力设置中为一个文本模型开启图片输入后重试");
@@ -1846,6 +1910,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                         maxGenerationTasks: settings.permissionMode === "read_only" ? 0 : Number(settings.maxGenerationTasks),
                         maxVideoSeconds: settings.permissionMode === "read_only" ? 0 : Number(settings.maxVideoSeconds),
                     },
+                    ...(settings.mediaSettings ? { mediaSettings: settings.mediaSettings } : {}),
                 };
                 const fingerprint = JSON.stringify({ scope, parent: run?.id, input });
                 if (pending && pending.fingerprint !== fingerprint) throw new Error("上一条请求尚未确认，请恢复原消息与设置后核对，不能覆盖原幂等记录");
@@ -2862,439 +2927,452 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
     const studioLauncherStatus = approval ? "待审批" : running ? statusLabel : "";
     const studioLauncherLabel = `${open ? "收起" : "打开"}小影助手${studioLauncherStatus ? `（${studioLauncherStatus}）` : ""}`;
 
-    return (
-        <>
-            {inRouter ? <AgentRouterNavigateBridge navigateRef={routerNavigateRef} /> : null}
-            {launcherHost ? (
-                createPortal(
-                    <Button
-                        type="text"
-                        className="drama-topbar-icon drama-topbar-command"
-                        data-agent-entry
-                        aria-label={studioLauncherLabel}
-                        title={studioLauncherLabel}
-                        aria-expanded={open}
-                        onClick={open ? onCollapse : onOpen}
-                        icon={
-                            <svg aria-hidden="true" focusable="false" className="size-4" viewBox="0 0 24 24" fill="none">
-                                <path d="M3 10h18v8.5A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5z" fill="var(--product-accent-blue)" />
-                                <g transform="rotate(-12 3 9)">
-                                    <rect x="3" y="4.5" width="18" height="4.5" rx="1" fill="var(--foreground)" />
-                                    <path d="m7 4.5 2.5 4.5m4-4.5L16 9" stroke="var(--workspace-surface)" strokeWidth="2" />
-                                </g>
-                                <path d="M9 14v2m5-2v2" stroke="var(--workspace-surface)" strokeWidth="2.2" strokeLinecap="round" />
-                                {studioLauncherStatus && <circle cx="20" cy="19" r="3" fill={approval ? "var(--status-warning)" : statusColor} stroke="var(--workspace-surface)" strokeWidth="1.5" />}
-                            </svg>
-                        }
-                    >
-                        小影
-                    </Button>,
-                    launcherHost,
-                )
-            ) : (
-                <AgentLauncher theme={theme} statusColor={statusColor} approvalPending={Boolean(approval)} reducedMotion={Boolean(reducedMotion)} status={status} hidden={open || inDesignStudio} onOpen={onOpen} />
-            )}
-            <AnimatePresence>
-                {open ? (
-                    <motion.aside
-                        ref={panelElementRef}
-                        initial={reducedMotion ? { opacity: 0 } : dock.active ? { opacity: 0, x: 24 } : { opacity: 0, y: 20, scale: 0.975 }}
-                        animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                        exit={reducedMotion ? { opacity: 0 } : dock.active ? { opacity: 0, x: 24 } : { opacity: 0, y: 12, scale: 0.985 }}
-                        transition={{ duration: reducedMotion ? 0 : 0.26, ease: [0.16, 1, 0.3, 1] }}
-                        className={`canvas-agent-panel fixed z-[calc(var(--z-toast)+1)] flex min-w-0 flex-col overflow-hidden${dock.active ? " is-docked" : ""}`}
-                        style={
-                            { ...panelLayout.style, "--agent-surface-base": theme.node.panel, "--agent-ink": theme.node.text, "--agent-accent": theme.accent.primary, "--agent-shadow-color": theme.spatial.shadow } as CSSProperties &
-                                Record<`--${string}`, string>
-                        }
-                        aria-label="Agent 工作台"
-                        data-popover-anchor-container
-                        data-canvas-no-zoom
-                        data-canvas-wheel-scroll
-                        {...panelLayout.pointerHandlers}
-                        {...panelDropHandlers}
-                        onWheel={(event) => event.stopPropagation()}
-                    >
-                        {dropActive ? (
-                            <div className="agent-drop-overlay" aria-hidden="true">
-                                <ImagePlus className="size-5" />
-                                <span>{insertAgentFiles ? "松开以添加到对话：图片会放到画布上，再引用给 Agent" : "进入画布后才能添加图片"}</span>
-                            </div>
-                        ) : null}
-                        {dock.active ? (
-                            // 停靠时只保留左边缘：拖动或用左右方向键调宽，画布同步让出空间。
-                            <div
-                                role="separator"
-                                tabIndex={0}
-                                aria-orientation="vertical"
-                                aria-label="调整 Agent 面板宽度"
-                                aria-valuenow={dock.width}
-                                aria-valuemin={dock.bounds.min}
-                                aria-valuemax={dock.bounds.max}
-                                title="拖动调整宽度，也可用左右方向键调整"
-                                data-agent-resize="dock"
-                                className="agent-panel-dock-resizer"
+    const launcher = launcherHost ? (
+        createPortal(
+            <Button
+                type="text"
+                className="drama-topbar-icon drama-topbar-command"
+                data-agent-entry
+                aria-label={studioLauncherLabel}
+                title={studioLauncherLabel}
+                aria-expanded={open}
+                onClick={open ? onCollapse : onOpen}
+                icon={
+                    <svg aria-hidden="true" focusable="false" className="size-4" viewBox="0 0 24 24" fill="none">
+                        <path d="M3 10h18v8.5A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5z" fill="var(--product-accent-blue)" />
+                        <g transform="rotate(-12 3 9)">
+                            <rect x="3" y="4.5" width="18" height="4.5" rx="1" fill="var(--foreground)" />
+                            <path d="m7 4.5 2.5 4.5m4-4.5L16 9" stroke="var(--workspace-surface)" strokeWidth="2" />
+                        </g>
+                        <path d="M9 14v2m5-2v2" stroke="var(--workspace-surface)" strokeWidth="2.2" strokeLinecap="round" />
+                        {studioLauncherStatus && <circle cx="20" cy="19" r="3" fill={approval ? "var(--status-warning)" : statusColor} stroke="var(--workspace-surface)" strokeWidth="1.5" />}
+                    </svg>
+                }
+            >
+                小影
+            </Button>,
+            launcherHost,
+        )
+    ) : (
+        <AgentLauncher theme={theme} statusColor={statusColor} approvalPending={Boolean(approval)} reducedMotion={Boolean(reducedMotion)} status={status} hidden={open || inDesignStudio} onOpen={openAtLauncher} />
+    );
+    const panel = (
+        <AnimatePresence onExitComplete={panelLayout.clearLauncherAnchor}>
+            {open ? (
+                <motion.aside
+                    ref={panelElementRef}
+                    initial={reducedMotion ? { opacity: 0 } : { opacity: 0, transform: dock.active ? "translateX(24px)" : panelLayout.launcherOrigin ? "scale(0.94)" : "translateY(20px) scale(0.975)" }}
+                    animate={{ opacity: 1, transform: "translate(0px, 0px) scale(1)", pointerEvents: "auto" }}
+                    exit={reducedMotion ? { opacity: 0, pointerEvents: "none" } : { opacity: 0, transform: dock.active ? "translateX(24px)" : panelLayout.launcherOrigin ? "scale(0.94)" : "translateY(12px) scale(0.985)", pointerEvents: "none" }}
+                    transition={{ duration: reducedMotion ? 0 : 0.26, ease: [0.16, 1, 0.3, 1] }}
+                    className={`canvas-agent-panel fixed z-[var(--z-agent-panel)] flex min-w-0 flex-col overflow-hidden${dock.active ? " is-docked" : ""}`}
+                    style={
+                        {
+                            ...panelLayout.style,
+                            transformOrigin: panelLayout.launcherOrigin,
+                            "--agent-surface-base": theme.node.panel,
+                            "--agent-ink": theme.node.text,
+                            "--agent-accent": theme.accent.primary,
+                            "--agent-shadow-color": theme.spatial.shadow,
+                        } as CSSProperties & Record<`--${string}`, string>
+                    }
+                    aria-label="Agent 工作台"
+                    data-popover-anchor-container
+                    data-canvas-no-zoom
+                    data-canvas-wheel-scroll
+                    {...panelLayout.pointerHandlers}
+                    {...panelDropHandlers}
+                    onWheel={(event) => event.stopPropagation()}
+                >
+                    {dropActive ? (
+                        <div className="agent-drop-overlay" aria-hidden="true">
+                            <ImagePlus className="size-5" />
+                            <span>{insertAgentFiles ? "松开以添加到对话：图片会放到画布上，再引用给 Agent" : "进入画布后才能添加图片"}</span>
+                        </div>
+                    ) : null}
+                    {dock.active ? (
+                        // 停靠时只保留左边缘：拖动或用左右方向键调宽，画布同步让出空间。
+                        <div
+                            role="separator"
+                            tabIndex={0}
+                            aria-orientation="vertical"
+                            aria-label="调整 Agent 面板宽度"
+                            aria-valuenow={dock.width}
+                            aria-valuemin={dock.bounds.min}
+                            aria-valuemax={dock.bounds.max}
+                            title="拖动调整宽度，也可用左右方向键调整"
+                            data-agent-resize="dock"
+                            className="agent-panel-dock-resizer"
+                            onKeyDown={panelLayout.onResizeKeyDown}
+                        />
+                    ) : (
+                        <>
+                            <div data-agent-resize="north" className="absolute inset-x-5 top-0 z-10 hidden h-2 cursor-n-resize touch-none sm:block" />
+                            <div data-agent-resize="west" className="absolute bottom-5 left-0 top-5 z-10 hidden w-2 cursor-w-resize touch-none sm:block" />
+                            <button
+                                type="button"
+                                aria-label="调整 Agent 面板大小"
+                                title="拖动调整宽高，也可用方向键调整"
+                                data-agent-resize="northwest"
+                                className="agent-panel-resize-corner absolute left-1 top-2 z-10 hidden size-5 cursor-nw-resize touch-none place-items-center rounded-md opacity-60 transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-2 sm:grid"
                                 onKeyDown={panelLayout.onResizeKeyDown}
-                            />
-                        ) : (
-                            <>
-                                <div data-agent-resize="north" className="absolute inset-x-5 top-0 z-10 hidden h-2 cursor-n-resize touch-none sm:block" />
-                                <div data-agent-resize="west" className="absolute bottom-5 left-0 top-5 z-10 hidden w-2 cursor-w-resize touch-none sm:block" />
-                                <button
-                                    type="button"
-                                    aria-label="调整 Agent 面板大小"
-                                    title="拖动调整宽高，也可用方向键调整"
-                                    data-agent-resize="northwest"
-                                    className="agent-panel-resize-corner absolute left-1 top-2 z-10 hidden size-5 cursor-nw-resize touch-none place-items-center rounded-md opacity-60 transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-2 sm:grid"
-                                    onKeyDown={panelLayout.onResizeKeyDown}
-                                    style={{ color: theme.node.muted }}
-                                >
-                                    <MoveDiagonal2 className="size-3" aria-hidden="true" />
-                                </button>
-                            </>
-                        )}
-                        <AnimatePresence mode="wait" initial={false}>
-                            {view === "settings" ? (
-                                <motion.div key="settings" className="flex min-h-0 flex-1" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 18 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
-                                    <CanvasCloudAgentSettings
-                                        initialSection={settingsSection}
-                                        initialMcpTab={settingsMcpTab}
-                                        theme={theme}
-                                        config={config}
-                                        selectedModel={selectedModel}
-                                        permissionMode={permissionMode}
-                                        contextScope={contextScope}
-                                        nodeCount={canvasId ? nodeCount : null}
-                                        installedSkills={installedSkills}
-                                        marketSkills={marketSkills}
-                                        selectedSkillIds={selectedSkillIds}
-                                        skillSearch={skillSearch}
-                                        skillsLoading={skillsLoading}
-                                        skillHasMore={skillHasMore}
-                                        maxCredits={maxCredits}
-                                        maxGenerationTasks={maxGenerationTasks}
-                                        maxVideoSeconds={maxVideoSeconds}
-                                        onBack={() => setView("chat")}
-                                        onCollapse={onCollapse}
-                                        onModelChange={setModel}
-                                        onPermissionChange={setPermissionMode}
-                                        reasoningMode={reasoningMode}
-                                        onReasoningModeChange={setReasoningMode}
-                                        profileView={profileView}
-                                        profileLoading={profileLoading}
-                                        profileSaving={profileSaving}
-                                        profileError={profileError}
-                                        projectId={domainProjectId}
-                                        canvasId={canvasId}
-                                        onReloadProfile={reloadProfile}
-                                        onSaveProfile={saveProfile}
-                                        onContextToggle={(value) => setContextScope((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]))}
-                                        onSkillSearch={setSkillSearch}
-                                        onSkillToggle={(id) => setSelectedSkillIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
-                                        onSkillInstall={installSkill}
-                                        onSkillAgentModeChange={changeSkillAgentMode}
-                                        onOpenSkillRecommendations={() => setSkillRecommendationsOpen(true)}
-                                        onLoadMoreSkills={loadMoreSkills}
-                                        onMaxCreditsChange={setMaxCredits}
-                                        onMaxGenerationTasksChange={setMaxGenerationTasks}
-                                        onMaxVideoSecondsChange={setMaxVideoSeconds}
-                                    />
-                                </motion.div>
-                            ) : view === "history" ? (
-                                <motion.div key="history" className="flex min-h-0 flex-1" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 18 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
-                                    <AgentHistory
-                                        conversations={conversations}
-                                        activeConversationId={activeConversationId}
-                                        disabledReason={canSwitchConversation() ? undefined : running || busy ? "本轮结束后可切换对话" : cloudOpeningId ? "正在打开对话…" : "当前对话尚未就绪，暂时无法切换"}
-                                        onBack={() => setView("chat")}
-                                        onNew={newConversation}
-                                        onOpen={(conversation) => void openConversation(conversation)}
-                                        onDelete={deleteConversation}
-                                        loading={cloudHistoryLoading}
-                                        error={cloudHistoryError}
-                                        openingId={cloudOpeningId}
-                                        deletingId={cloudDeletingId}
-                                        onRefresh={() => setCloudRefreshEpoch((value) => value + 1)}
-                                        onCollapse={onCollapse}
-                                    />
-                                </motion.div>
-                            ) : cloudMissing ? (
-                                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5" role="region" aria-label="对话恢复">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <strong>这段对话在云端已不可用</strong>
-                                        <Button size="small" onClick={onCollapse}>
-                                            收起
-                                        </Button>
-                                    </div>
-                                    {prompt ? (
-                                        <label className="grid gap-1 text-sm">
-                                            本机保留的草稿
-                                            <textarea className="resize-y rounded border bg-transparent p-2" readOnly value={prompt} />
-                                        </label>
-                                    ) : null}
-                                    {pendingSubmission.current ? <p role="status">上一条消息的结果待确认。请先到任务中心核对，再决定是否重新发送。</p> : null}
-                                    <div className="flex gap-2">
-                                        <Button type="primary" disabled={!canSwitchConversation()} onClick={newConversation}>
-                                            开始新对话
-                                        </Button>
-                                        <Button onClick={() => setView("history")}>查看历史对话</Button>
-                                    </div>
+                                style={{ color: theme.node.muted }}
+                            >
+                                <MoveDiagonal2 className="size-3" aria-hidden="true" />
+                            </button>
+                        </>
+                    )}
+                    <AnimatePresence mode="wait" initial={false}>
+                        {view === "settings" ? (
+                            <motion.div key="settings" className="flex min-h-0 flex-1" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 18 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
+                                <CanvasCloudAgentSettings
+                                    initialSection={settingsSection}
+                                    initialMcpTab={settingsMcpTab}
+                                    theme={theme}
+                                    config={config}
+                                    selectedModel={selectedModel}
+                                    permissionMode={permissionMode}
+                                    contextScope={contextScope}
+                                    nodeCount={canvasId ? nodeCount : null}
+                                    installedSkills={installedSkills}
+                                    marketSkills={marketSkills}
+                                    selectedSkillIds={selectedSkillIds}
+                                    skillSearch={skillSearch}
+                                    skillsLoading={skillsLoading}
+                                    skillHasMore={skillHasMore}
+                                    maxCredits={maxCredits}
+                                    maxGenerationTasks={maxGenerationTasks}
+                                    maxVideoSeconds={maxVideoSeconds}
+                                    onBack={() => setView("chat")}
+                                    onCollapse={onCollapse}
+                                    onModelChange={setModel}
+                                    onPermissionChange={setPermissionMode}
+                                    reasoningMode={reasoningMode}
+                                    onReasoningModeChange={setReasoningMode}
+                                    profileView={profileView}
+                                    profileLoading={profileLoading}
+                                    profileSaving={profileSaving}
+                                    profileError={profileError}
+                                    projectId={domainProjectId}
+                                    canvasId={canvasId}
+                                    onReloadProfile={reloadProfile}
+                                    onSaveProfile={saveProfile}
+                                    onContextToggle={(value) => setContextScope((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]))}
+                                    onSkillSearch={setSkillSearch}
+                                    onSkillToggle={(id) => setSelectedSkillIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+                                    onSkillInstall={installSkill}
+                                    onSkillAgentModeChange={changeSkillAgentMode}
+                                    onOpenSkillRecommendations={() => setSkillRecommendationsOpen(true)}
+                                    onLoadMoreSkills={loadMoreSkills}
+                                    onMaxCreditsChange={setMaxCredits}
+                                    onMaxGenerationTasksChange={setMaxGenerationTasks}
+                                    onMaxVideoSecondsChange={setMaxVideoSeconds}
+                                />
+                            </motion.div>
+                        ) : view === "history" ? (
+                            <motion.div key="history" className="flex min-h-0 flex-1" initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 18 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
+                                <AgentHistory
+                                    conversations={conversations}
+                                    activeConversationId={activeConversationId}
+                                    disabledReason={canSwitchConversation() ? undefined : running || busy ? "本轮结束后可切换对话" : cloudOpeningId ? "正在打开对话…" : "当前对话尚未就绪，暂时无法切换"}
+                                    onBack={() => setView("chat")}
+                                    onNew={newConversation}
+                                    onOpen={(conversation) => void openConversation(conversation)}
+                                    onDelete={deleteConversation}
+                                    loading={cloudHistoryLoading}
+                                    error={cloudHistoryError}
+                                    openingId={cloudOpeningId}
+                                    deletingId={cloudDeletingId}
+                                    onRefresh={() => setCloudRefreshEpoch((value) => value + 1)}
+                                    onCollapse={onCollapse}
+                                />
+                            </motion.div>
+                        ) : cloudMissing ? (
+                            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-5" role="region" aria-label="对话恢复">
+                                <div className="flex items-center justify-between gap-2">
+                                    <strong>这段对话在云端已不可用</strong>
+                                    <Button size="small" onClick={onCollapse}>
+                                        收起
+                                    </Button>
                                 </div>
-                            ) : (
-                                <motion.div
-                                    key="chat"
-                                    className={`flex min-h-0 flex-1 flex-col${pendingQuestion ? " overflow-y-auto overscroll-contain" : ""}`}
-                                    initial={{ opacity: 0, x: -12 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    exit={{ opacity: 0, x: -12 }}
-                                    transition={{ duration: reducedMotion ? 0 : 0.18 }}
-                                >
-                                    <AgentHeader
-                                        theme={theme}
-                                        hasMessages={messages.length > 0}
-                                        statusLabel={statusLabel}
-                                        statusColor={statusColor}
-                                        live={running}
-                                        conversationTitle={selectedHistory?.title}
-                                        onNew={newConversation}
-                                        onHistory={() => setView("history")}
-                                        exporting={exporting}
-                                        onExport={() => {
-                                            if (exporting) return;
-                                            setExporting(true);
-                                            void (async () => {
-                                                let snapshot = run;
-                                                let snapshotError: string | undefined;
-                                                if (run?.id) {
-                                                    try {
-                                                        snapshot = (await getAgentRun(run.id, AbortSignal.timeout(15_000))).run;
-                                                    } catch (cause) {
-                                                        snapshotError = cause instanceof Error ? cause.message : String(cause);
-                                                    }
+                                {prompt ? (
+                                    <label className="grid gap-1 text-sm">
+                                        本机保留的草稿
+                                        <textarea className="resize-y rounded border bg-transparent p-2" readOnly value={prompt} />
+                                    </label>
+                                ) : null}
+                                {pendingSubmission.current ? <p role="status">上一条消息的结果待确认。请先到任务中心核对，再决定是否重新发送。</p> : null}
+                                <div className="flex gap-2">
+                                    <Button type="primary" disabled={!canSwitchConversation()} onClick={newConversation}>
+                                        开始新对话
+                                    </Button>
+                                    <Button onClick={() => setView("history")}>查看历史对话</Button>
+                                </div>
+                            </div>
+                        ) : (
+                            <motion.div
+                                key="chat"
+                                className={`flex min-h-0 flex-1 flex-col${pendingQuestion ? " overflow-y-auto overscroll-contain" : ""}`}
+                                initial={{ opacity: 0, x: -12 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: -12 }}
+                                transition={{ duration: reducedMotion ? 0 : 0.18 }}
+                            >
+                                <AgentHeader
+                                    theme={theme}
+                                    hasMessages={messages.length > 0}
+                                    statusLabel={statusLabel}
+                                    statusColor={statusColor}
+                                    live={running}
+                                    conversationTitle={selectedHistory?.title}
+                                    onNew={newConversation}
+                                    onHistory={() => setView("history")}
+                                    exporting={exporting}
+                                    onExport={() => {
+                                        if (exporting) return;
+                                        setExporting(true);
+                                        void (async () => {
+                                            let snapshot = run;
+                                            let snapshotError: string | undefined;
+                                            if (run?.id) {
+                                                try {
+                                                    snapshot = (await getAgentRun(run.id, AbortSignal.timeout(15_000))).run;
+                                                } catch (cause) {
+                                                    snapshotError = cause instanceof Error ? cause.message : String(cause);
                                                 }
-                                                const text = buildAgentDebugExport({ canvasId, conversationId: activeConversationId, messages, run: snapshot, approval, model: selectedModel, permissionMode, snapshotError });
-                                                saveAs(new Blob([text], { type: "application/json;charset=utf-8" }), `agent-debug-${activeConversationId}-${Date.now()}.json`);
-                                            })()
-                                                .catch((cause) => setMessages((current) => appendAgentError(current, `export-${Date.now()}`, cause, "导出失败")))
-                                                .finally(() => setExporting(false));
-                                        }}
-                                        onSettings={() => {
-                                            setSettingsSection(undefined);
-                                            setView("settings");
-                                        }}
-                                        onResetLayout={panelLayout.reset}
-                                        docked={dock.active}
-                                        onToggleDock={dock.available ? () => setDocked(!dock.active) : undefined}
-                                        onCollapse={onCollapse}
-                                    />
-                                    {cloudHistoryError || (canvasId && !cloudHistoryReady) ? (
-                                        <div role="status" className="flex items-center justify-between gap-2 px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
-                                            <span>{cloudHistoryError ? "云端对话暂时未同步，本机草稿已保留。" : "正在同步此画布的云端对话…"}</span>
-                                            {cloudHistoryError ? (
-                                                <Button size="small" loading={cloudHistoryLoading} onClick={() => setCloudRefreshEpoch((value) => value + 1)}>
-                                                    重新同步
-                                                </Button>
-                                            ) : null}
-                                        </div>
-                                    ) : null}
-                                    {run && connectionStatus !== "connected" ? (
-                                        <div role="status" className="flex items-center justify-between gap-2 px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
-                                            <span>
-                                                {connectionStatus === "disconnected"
-                                                    ? run && ["queued", "running", "waiting_approval"].includes(run.status)
-                                                        ? "连接已断开；上一次任务尚未完成，点击“重新连接”查看状态"
-                                                        : "连接已断开；服务端任务可能仍在执行，可点击“重新连接”确认状态"
-                                                    : "正在连接并校准运行状态，审批仍可直接提交…"}
-                                            </span>
-                                            {connectionStatus === "disconnected" ? (
-                                                <Button size="small" onClick={() => void reconnectAgent()}>
-                                                    重新连接
-                                                </Button>
-                                            ) : null}
-                                        </div>
-                                    ) : null}
-                                    <AgentConversation
-                                        key={activeConversationId}
-                                        theme={theme}
-                                        messages={messages}
-                                        nodeCount={canvasId ? nodeCount : null}
-                                        dramaPageLabel={pageContext?.kind === "drama" ? pageLabel : undefined}
-                                        workspacePageLabel={pageContext?.kind === "workspace" ? pageLabel : undefined}
-                                        onChooseSkill={() => setSkillsOpen(true)}
-                                        onDraftPrompt={historyHydrated && pendingHydrated && !cloudOpeningId && (!canvasId || cloudHistoryReady) ? draftWelcomePrompt : undefined}
-                                        onFocusNode={onFocusNode}
-                                        onUndo={busy || running || otherAgentRunning ? undefined : (target) => void undoCanvasStep(target)}
-                                        undoStates={undoStates}
-                                        references={conversationReferences}
-                                        busy={busy || running}
-                                        activity={stopping ? "stopping" : busy ? "submitting" : status === "queued" ? "queued" : "running"}
-                                        approval={approval}
-                                        approvalTargetGenerating={approvalTargetGenerating}
-                                        approvalSubmitting={approvalSubmitting}
-                                        approvalBlockedReason={approvalBlockedReason}
-                                        onApprovalReasonChange={(reason) => setApproval((current) => (current ? { ...current, reason } : current))}
-                                        onApprove={(settings) => void submitApproval("approve", settings)}
-                                        onReject={() => void submitApproval("reject")}
-                                        onWithdrawInterjection={running && !otherAgentRunning ? (messageId) => void withdrawInterjection(messageId) : undefined}
-                                        withdrawingInterjectionId={withdrawingInterjectionId}
-                                        onRequeueInterjection={outboxReady && !otherAgentRunning ? requeueInterjection : undefined}
-                                        retryableErrorId={retryableErrorId}
-                                        onRetryRun={retryableErrorId ? () => void retryFailedRun() : undefined}
-                                        retryingRun={retryingRun}
-                                        // ask_user 提问条在输入区上方时不再重复出选项卡片。
-                                        onReplyOption={pendingQuestion ? undefined : (text) => void submit(text)}
-                                        replyOptionsDisabled={
-                                            otherAgentRunning || Boolean(pendingSubmission.current?.request) || !historyHydrated || !pendingHydrated || Boolean(canvasId && !cloudHistoryReady) || Boolean(cloudOpeningId) || Boolean(modelRestoreError)
-                                        }
-                                    />
-                                    {canvasCloudConversation && !canvasCloudConversationIsCurrent ? (
-                                        <div role="status" className="flex items-center justify-between gap-2 px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
-                                            <span>此画布有可接续的云端对话。{prompt.trim() ? "未发送内容会保留在原对话。" : "手机、电脑可查看同一进度。"}</span>
-                                            <Button
-                                                size="small"
-                                                loading={cloudOpeningId === canvasCloudConversation.id}
-                                                disabled={busy || running || !pendingHydrated || Boolean(pendingSubmission.current) || Boolean(cloudOpeningId)}
-                                                onClick={() => void openConversation(canvasCloudConversation)}
-                                            >
-                                                接续此画布对话
+                                            }
+                                            const text = buildAgentDebugExport({ canvasId, conversationId: activeConversationId, messages, run: snapshot, approval, model: selectedModel, permissionMode, snapshotError });
+                                            saveAs(new Blob([text], { type: "application/json;charset=utf-8" }), `agent-debug-${activeConversationId}-${Date.now()}.json`);
+                                        })()
+                                            .catch((cause) => setMessages((current) => appendAgentError(current, `export-${Date.now()}`, cause, "导出失败")))
+                                            .finally(() => setExporting(false));
+                                    }}
+                                    onSettings={() => {
+                                        setSettingsSection(undefined);
+                                        setView("settings");
+                                    }}
+                                    onResetLayout={panelLayout.reset}
+                                    docked={dock.active}
+                                    onToggleDock={dock.available ? () => setDocked(!dock.active) : undefined}
+                                    onCollapse={onCollapse}
+                                />
+                                {cloudHistoryError || (canvasId && !cloudHistoryReady) ? (
+                                    <div role="status" className="flex items-center justify-between gap-2 px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
+                                        <span>{cloudHistoryError ? "云端对话暂时未同步，本机草稿已保留。" : "正在同步此画布的云端对话…"}</span>
+                                        {cloudHistoryError ? (
+                                            <Button size="small" loading={cloudHistoryLoading} onClick={() => setCloudRefreshEpoch((value) => value + 1)}>
+                                                重新同步
                                             </Button>
-                                        </div>
-                                    ) : otherAgentRunning ? (
-                                        <div role="status" className="px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
-                                            {canvasAgent?.cleanupPending ? "当前画布的 Agent 正在收尾，完成后即可使用" : "当前画布有正在执行的 Agent 任务，正在同步对话；同步前暂不重复发送"}
-                                        </div>
-                                    ) : null}
-                                    {planVisible ? (
-                                        <AgentPlanBar
-                                            items={planItems}
-                                            theme={theme}
-                                            minimized={planMinimized}
-                                            terminal={planTerminal || Boolean(run && ["completed", "failed", "cancelled", "rejected"].includes(run.status))}
-                                            waitingUser={Boolean(pendingQuestion)}
-                                            onToggle={() => setPlanMinimized((value) => !value)}
-                                        />
-                                    ) : null}
-                                    {mediaBatch && mediaBatch.batchId !== dismissedMediaBatchId && mediaBatch.phase !== "approval" ? (
-                                        <AgentMediaBatchBar batch={mediaBatch} theme={theme} onFocusNode={onFocusNode} onDismiss={() => setDismissedMediaBatchId(mediaBatch.batchId)} />
-                                    ) : null}
-                                    {pendingQuestion ? (
-                                        <AgentQuestionBar
-                                            question={pendingQuestion}
-                                            theme={theme}
-                                            disabled={otherAgentRunning || approvalSubmitting || connectionStatus !== "connected"}
-                                            onAnswer={(label) => void submit(label)}
-                                            onRecordDecision={insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
-                                        />
-                                    ) : null}
-                                    {historyHydrated && !pendingHydrated ? (
-                                        <div className="flex items-center gap-2 px-5 py-2 text-xs" role="status">
-                                            <span>提交记录尚未确认，输入保留；画布可继续编辑。</span>
-                                            <Button size="small" onClick={() => setHistoryRestoreAttempt((attempt) => attempt + 1)}>
-                                                重新读取记录
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                                {run && connectionStatus !== "connected" ? (
+                                    <div role="status" className="flex items-center justify-between gap-2 px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
+                                        <span>
+                                            {connectionStatus === "disconnected"
+                                                ? run && ["queued", "running", "waiting_approval"].includes(run.status)
+                                                    ? "连接已断开；上一次任务尚未完成，点击“重新连接”查看状态"
+                                                    : "连接已断开；服务端任务可能仍在执行，可点击“重新连接”确认状态"
+                                                : "正在连接并校准运行状态，审批仍可直接提交…"}
+                                        </span>
+                                        {connectionStatus === "disconnected" ? (
+                                            <Button size="small" onClick={() => void reconnectAgent()}>
+                                                重新连接
                                             </Button>
-                                        </div>
-                                    ) : null}
-                                    {modelRestoreError ? (
-                                        <div className="px-5 py-2 text-xs" role="status" style={{ color: theme.node.muted }}>
-                                            {modelRestoreError}
-                                        </div>
-                                    ) : null}
-                                    <AgentChatComposer
-                                        prompt={prompt}
-                                        submitDisabled={composerSubmitDisabled}
-                                        submitMode={composerSubmitMode}
-                                        primaryDisabled={composerSubmitMode === "queue" && outboxIsFull}
-                                        sending={busy}
-                                        running={running}
-                                        placeholder={
-                                            pageContext?.kind === "workspace"
-                                                ? `问问${pageLabel}怎么用，或告诉小影你要做什么…`
-                                                : pageContext?.kind === "drama"
-                                                  ? "问制作进度、比较模型，或打开某集剧本…"
-                                                  : ["说说你的创作想法", canvasId && "@ 引用节点", canUseSkills && "/ 或 、 引用技能"].filter(Boolean).join("，")
-                                        }
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                                <AgentConversation
+                                    key={activeConversationId}
+                                    theme={theme}
+                                    messages={messages}
+                                    nodeCount={canvasId ? nodeCount : null}
+                                    dramaPageLabel={pageContext?.kind === "drama" ? pageLabel : undefined}
+                                    workspacePageLabel={pageContext?.kind === "workspace" ? pageLabel : undefined}
+                                    onChooseSkill={() => setSkillsOpen(true)}
+                                    onDraftPrompt={historyHydrated && pendingHydrated && !cloudOpeningId && (!canvasId || cloudHistoryReady) ? draftWelcomePrompt : undefined}
+                                    onFocusNode={onFocusNode}
+                                    onUndo={busy || running || otherAgentRunning ? undefined : (target) => void undoCanvasStep(target)}
+                                    undoStates={undoStates}
+                                    references={conversationReferences}
+                                    busy={busy || running}
+                                    activity={stopping ? "stopping" : busy ? "submitting" : status === "queued" ? "queued" : "running"}
+                                    approval={approval}
+                                    approvalTargetGenerating={approvalTargetGenerating}
+                                    approvalSubmitting={approvalSubmitting}
+                                    approvalBlockedReason={approvalBlockedReason}
+                                    onApprovalReasonChange={(reason) => setApproval((current) => (current ? { ...current, reason } : current))}
+                                    onApprove={(settings) => void submitApproval("approve", settings)}
+                                    onReject={() => void submitApproval("reject")}
+                                    onWithdrawInterjection={running && !otherAgentRunning ? (messageId) => void withdrawInterjection(messageId) : undefined}
+                                    withdrawingInterjectionId={withdrawingInterjectionId}
+                                    onRequeueInterjection={outboxReady && !otherAgentRunning ? requeueInterjection : undefined}
+                                    retryableErrorId={retryableErrorId}
+                                    onRetryRun={retryableErrorId ? () => void retryFailedRun() : undefined}
+                                    retryingRun={retryingRun}
+                                    // ask_user 提问条在输入区上方时不再重复出选项卡片。
+                                    onReplyOption={pendingQuestion ? undefined : (text) => void submit(text)}
+                                    replyOptionsDisabled={
+                                        otherAgentRunning || Boolean(pendingSubmission.current?.request) || !historyHydrated || !pendingHydrated || Boolean(canvasId && !cloudHistoryReady) || Boolean(cloudOpeningId) || Boolean(modelRestoreError)
+                                    }
+                                />
+                                {canvasCloudConversation && !canvasCloudConversationIsCurrent ? (
+                                    <div role="status" className="flex items-center justify-between gap-2 px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
+                                        <span>此画布有可接续的云端对话。{prompt.trim() ? "未发送内容会保留在原对话。" : "手机、电脑可查看同一进度。"}</span>
+                                        <Button
+                                            size="small"
+                                            loading={cloudOpeningId === canvasCloudConversation.id}
+                                            disabled={busy || running || !pendingHydrated || Boolean(pendingSubmission.current) || Boolean(cloudOpeningId)}
+                                            onClick={() => void openConversation(canvasCloudConversation)}
+                                        >
+                                            接续此画布对话
+                                        </Button>
+                                    </div>
+                                ) : otherAgentRunning ? (
+                                    <div role="status" className="px-5 py-2 text-xs" style={{ color: theme.node.muted }}>
+                                        {canvasAgent?.cleanupPending ? "当前画布的 Agent 正在收尾，完成后即可使用" : "当前画布有正在执行的 Agent 任务，正在同步对话；同步前暂不重复发送"}
+                                    </div>
+                                ) : null}
+                                {planVisible ? (
+                                    <AgentPlanBar
+                                        items={planItems}
                                         theme={theme}
-                                        onPromptChange={(value) => {
-                                            if (!outboxEdit && !resolveAgentPromptPrefill(value, prefilledSubmissionRef.current)) prefilledSubmissionRef.current = null;
-                                            setPrompt(value);
-                                        }}
-                                        onSubmit={handleComposerSubmit}
-                                        onEscape={handleComposerEscape}
-                                        tray={outboxTray}
-                                        footer={
-                                            <AgentConnectorsBar
-                                                onOpenMCP={(destination) => {
-                                                    setSettingsSection("mcp");
-                                                    setSettingsMcpTab(destination);
-                                                    setView("settings");
-                                                }}
-                                            />
-                                        }
-                                        attachments={composerAttachments}
-                                        onAddFiles={addComposerFiles}
-                                        onRemoveAttachment={removeDraftAttachment}
-                                        onRetryAttachment={retryDraftAttachment}
-                                        addMenu={{
-                                            disabledReason: insertAgentFiles ? null : notOnCanvasReason,
-                                            onPickAssets: insertAgentAssets ? () => setAssetPickerOpen(true) : undefined,
-                                            selectionCount,
-                                            onReferenceSelection: referenceSelection,
-                                        }}
-                                        contextBar={contextBar}
-                                        canvasSelection={canvasId ? { count: selectionCount, excluded: selectionExcluded, onToggle: () => setSelectionExcluded((value) => !value) } : undefined}
-                                        charLimit={AGENT_PROMPT_MAX_CHARS}
-                                        blockReason={attachmentBlockReason}
-                                        onLongTextPaste={insertAgentText ? (text) => setLongTextOffer({ text }) : undefined}
-                                        onStop={!otherAgentRunning && run?.id && running ? stop : undefined}
-                                        stopping={stopping}
-                                        references={conversationReferences}
-                                        slashSkills={installedSkills}
-                                        includeAssetLibrary={false}
-                                        submitAccessory={
-                                            <>
-                                                <ModelPicker
-                                                    config={config}
-                                                    value={selectedModel}
-                                                    capability="text"
-                                                    onChange={setModel}
-                                                    variant="creation"
-                                                    fullWidth
-                                                    adaptiveTrigger
-                                                    // 不要加 !w-full / !max-w-full：它们编译成 max-width:100%!important，
-                                                    // 会盖掉图标档对 pill 的收口（图标被裁），也让宽度不可控。
-                                                    className="agent-composer-model-trigger !h-8 !min-w-0 !border-0 !shadow-none"
-                                                    popoverClassName="agent-model-picker-popover"
-                                                    showSelectedPrice={false}
-                                                    showOptionPrices
-                                                    placeholder="选择文本模型"
-                                                />
-                                                <AgentContextRing view={presentAgentContextUsage(contextUsage)} theme={theme} />
-                                            </>
-                                        }
-                                        left={
-                                            <ComposerControls
+                                        minimized={planMinimized}
+                                        terminal={planTerminal || Boolean(run && ["completed", "failed", "cancelled", "rejected"].includes(run.status))}
+                                        waitingUser={Boolean(pendingQuestion)}
+                                        onToggle={() => setPlanMinimized((value) => !value)}
+                                    />
+                                ) : null}
+                                {mediaBatch && mediaBatch.batchId !== dismissedMediaBatchId && mediaBatch.phase !== "approval" ? (
+                                    <AgentMediaBatchBar batch={mediaBatch} theme={theme} onFocusNode={onFocusNode} onDismiss={() => setDismissedMediaBatchId(mediaBatch.batchId)} />
+                                ) : null}
+                                {pendingQuestion ? (
+                                    <AgentQuestionBar
+                                        question={pendingQuestion}
+                                        theme={theme}
+                                        disabled={otherAgentRunning || approvalSubmitting || connectionStatus !== "connected"}
+                                        onAnswer={(label) => void submit(label)}
+                                        onRecordDecision={insertAgentMarkdown ? (record) => insertAgentMarkdown(record.markdown, record.title) : undefined}
+                                    />
+                                ) : null}
+                                {historyHydrated && !pendingHydrated ? (
+                                    <div className="flex items-center gap-2 px-5 py-2 text-xs" role="status">
+                                        <span>提交记录尚未确认，输入保留；画布可继续编辑。</span>
+                                        <Button size="small" onClick={() => setHistoryRestoreAttempt((attempt) => attempt + 1)}>
+                                            重新读取记录
+                                        </Button>
+                                    </div>
+                                ) : null}
+                                {modelRestoreError ? (
+                                    <div className="px-5 py-2 text-xs" role="status" style={{ color: theme.node.muted }}>
+                                        {modelRestoreError}
+                                    </div>
+                                ) : null}
+                                <AgentChatComposer
+                                    prompt={prompt}
+                                    submitDisabled={composerSubmitDisabled}
+                                    submitMode={composerSubmitMode}
+                                    primaryDisabled={composerSubmitMode === "queue" && outboxIsFull}
+                                    sending={busy}
+                                    running={running}
+                                    placeholder={
+                                        pageContext?.kind === "workspace"
+                                            ? `问问${pageLabel}怎么用，或告诉小影你要做什么…`
+                                            : pageContext?.kind === "drama"
+                                              ? "问制作进度、比较模型，或打开某集剧本…"
+                                              : ["说说你的创作想法", canvasId && "@ 引用节点", canUseSkills && "/ 或 、 引用技能"].filter(Boolean).join("，")
+                                    }
+                                    theme={theme}
+                                    onPromptChange={(value) => {
+                                        if (!outboxEdit && !resolveAgentPromptPrefill(value, prefilledSubmissionRef.current)) prefilledSubmissionRef.current = null;
+                                        setPrompt(value);
+                                    }}
+                                    onSubmit={handleComposerSubmit}
+                                    onEscape={handleComposerEscape}
+                                    tray={outboxTray}
+                                    footer={
+                                        <AgentConnectorsBar
+                                            onOpenMCP={(destination) => {
+                                                setSettingsSection("mcp");
+                                                setSettingsMcpTab(destination);
+                                                setView("settings");
+                                            }}
+                                        />
+                                    }
+                                    attachments={composerAttachments}
+                                    onAddFiles={addComposerFiles}
+                                    onRemoveAttachment={removeDraftAttachment}
+                                    onRetryAttachment={retryDraftAttachment}
+                                    addMenu={{
+                                        disabledReason: insertAgentFiles ? null : notOnCanvasReason,
+                                        onPickAssets: insertAgentAssets ? () => setAssetPickerOpen(true) : undefined,
+                                        selectionCount,
+                                        onReferenceSelection: referenceSelection,
+                                    }}
+                                    contextBar={contextBar}
+                                    canvasSelection={canvasId ? { count: selectionCount, excluded: selectionExcluded, onToggle: () => setSelectionExcluded((value) => !value) } : undefined}
+                                    charLimit={AGENT_PROMPT_MAX_CHARS}
+                                    blockReason={attachmentBlockReason}
+                                    onLongTextPaste={insertAgentText ? (text) => setLongTextOffer({ text }) : undefined}
+                                    onStop={!otherAgentRunning && run?.id && running ? stop : undefined}
+                                    stopping={stopping}
+                                    references={conversationReferences}
+                                    slashSkills={installedSkills}
+                                    includeAssetLibrary={false}
+                                    submitAccessory={
+                                        <>
+                                            <ModelPicker
                                                 config={config}
-                                                selectedModel={selectedModel}
-                                                permissionMode={permissionMode}
-                                                theme={theme}
-                                                onPermissionChange={setPermissionMode}
-                                                reasoningMode={reasoningMode}
-                                                onReasoningModeChange={setReasoningMode}
-                                                skillsOpen={skillsOpen}
-                                                onSkillsOpenChange={setSkillsOpen}
-                                                selectedSkillCount={selectedSkillIds.length}
+                                                value={selectedModel}
+                                                capability="text"
+                                                onChange={setModel}
+                                                variant="creation"
+                                                fullWidth
+                                                adaptiveTrigger
+                                                // 不要加 !w-full / !max-w-full：它们编译成 max-width:100%!important，
+                                                // 会盖掉图标档对 pill 的收口（图标被裁），也让宽度不可控。
+                                                className="agent-composer-model-trigger !h-8 !min-w-0 !border-0 !shadow-none"
+                                                popoverClassName="agent-model-picker-popover"
+                                                popoverZIndex={1660}
+                                                showSelectedPrice={false}
+                                                showOptionPrices
+                                                placeholder="选择文本模型"
                                             />
-                                        }
-                                    />
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                    </motion.aside>
-                ) : null}
-            </AnimatePresence>
+                                            <AgentContextRing view={presentAgentContextUsage(contextUsage)} theme={theme} />
+                                        </>
+                                    }
+                                    left={
+                                        <ComposerControls
+                                            config={config}
+                                            selectedModel={selectedModel}
+                                            permissionMode={permissionMode}
+                                            theme={theme}
+                                            onPermissionChange={setPermissionMode}
+                                            reasoningMode={reasoningMode}
+                                            onReasoningModeChange={setReasoningMode}
+                                            skillsOpen={skillsOpen}
+                                            onSkillsOpenChange={setSkillsOpen}
+                                            selectedSkillCount={selectedSkillIds.length}
+                                        />
+                                    }
+                                />
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </motion.aside>
+            ) : null}
+        </AnimatePresence>
+    );
+    const body = typeof document === "undefined" ? null : document.body;
+
+    return (
+        <ConfigProvider theme={{ token: { zIndexPopupBase: 1660 } }}>
+            {inRouter ? <AgentRouterNavigateBridge navigateRef={routerNavigateRef} /> : null}
+            {launcherHost || !body ? launcher : createPortal(launcher, document.body)}
+            {body ? createPortal(panel, document.body) : panel}
             {assetPickerOpen ? (
                 <Suspense fallback={null}>
-                    <AgentAssetPickerModal open multiple onInsert={pickAssets} onClose={() => setAssetPickerOpen(false)} />
+                    <AgentAssetPickerModal open zIndex={1700} multiple onInsert={pickAssets} onClose={() => setAssetPickerOpen(false)} />
                 </Suspense>
             ) : null}
             {canUseSkills && (
@@ -3306,6 +3384,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                         setSkillTag("all");
                     }}
                     open={skillsOpen}
+                    zIndex={1700}
                     theme={theme}
                     presets={
                         skillsOpen && sceneBuckets.some((bucket) => bucket.presets.length || bucket.skills.length) ? (
@@ -3344,7 +3423,7 @@ export const CanvasCloudAgentPanel = memo(function CanvasCloudAgentPanel() {
                 />
             )}
             {/* 安装结果通过 canvas-skills-changed 事件刷新技能库，这里不重复拉取。 */}
-            <SkillRecommendationsModal open={canUseSkills && skillRecommendationsOpen} onClose={() => setSkillRecommendationsOpen(false)} />
-        </>
+            <SkillRecommendationsModal open={canUseSkills && skillRecommendationsOpen} zIndex={1700} onClose={() => setSkillRecommendationsOpen(false)} />
+        </ConfigProvider>
     );
 });

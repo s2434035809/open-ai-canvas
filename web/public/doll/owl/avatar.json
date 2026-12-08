@@ -1,0 +1,14 @@
+{
+    "version": 1,
+    "width": 480,
+    "height": 432,
+    "clips": {
+        "idle": "idle.mp4",
+        "working_loop": "working_loop.mp4",
+        "sleep_loop": "sleep_loop.mp4",
+        "think": "think.mp4",
+        "wave": "wave.mp4",
+        "wipe_sweat": "wipe_sweat.mp4",
+        "lie_down": "lie_down.mp4"
+    }
+}

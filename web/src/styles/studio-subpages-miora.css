@@ -63,10 +63,10 @@
     }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 760px) {
     .app-product-workspace {
-        --miora-studio-frame-width: calc(100% - 24px);
-        --miora-studio-frame-padding: 12px;
+        --miora-studio-frame-width: 100%;
+        --miora-studio-frame-padding: var(--miora-page-gutter, 24px);
     }
 }
 
@@ -548,6 +548,20 @@ html.dark .miora-studio-composer {
     font-weight: 600;
 }
 
+@media (max-width: 767px) {
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-studio-hero-media {
+        mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.65) 56%, #000 80%), linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+        mask-composite: intersect;
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.08) 28%, rgba(0, 0, 0, 0.65) 56%, #000 80%), linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+        -webkit-mask-composite: source-in;
+    }
+
+    html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .miora-studio-hero-copy {
+        text-shadow: 0 1px 14px color-mix(in srgb, var(--user-page-bg) 82%, transparent);
+    }
+
+}
+
 .miora-studio-tools {
     display: flex;
     flex-wrap: wrap;
@@ -681,10 +695,10 @@ html.dark .miora-studio-composer {
 }
 
 .lovart-hub-topbar {
-    position: absolute !important;
+    position: relative !important;
     top: 0;
-    left: 50%;
-    transform: translateX(-50%);
+    left: auto;
+    transform: none;
     width: 100%;
     max-width: var(--miora-frame-max) !important;
     z-index: 20 !important;
@@ -695,7 +709,7 @@ html.dark .miora-studio-composer {
 }
 
 .lovart-hub-main {
-    padding: 58px var(--miora-page-gutter) 88px !important;
+    padding: 8px var(--miora-page-gutter) 88px !important;
     position: relative !important;
 }
 

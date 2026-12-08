@@ -16,6 +16,7 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { ModelLogo } from "@/components/model-logo";
 import { ModelTags } from "@/components/model-tags";
+import { useWorkspaceMobileSheet, WorkspaceMobileSheet } from "@/components/ui/product/workspace-mobile-sheet";
 import { referenceCapabilityTag } from "@/lib/model-tags";
 import { quoteModel, type LogicalModelQuote, type PublicChannelModelAvailability } from "@/services/api/logical-models";
 
@@ -26,6 +27,7 @@ type ModelPickerProps = {
     capability?: ModelCapability;
     className?: string;
     popoverClassName?: string;
+    popoverZIndex?: number;
     fullWidth?: boolean;
     placeholder?: string;
     onMissingConfig?: () => void;
@@ -41,6 +43,8 @@ type ModelPickerProps = {
     modelDisabledReason?: (model: string) => string;
     /** 将型号与渠道拆开显示，供调用方按可用空间收纳。 */
     adaptiveTrigger?: boolean;
+    /** 创建首页在手机上使用底部选择面板和精简型号文案。 */
+    mobileSheet?: boolean;
     /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
     videoDraftMode?: boolean;
     onVideoDraftModeChange?: (enabled: boolean) => void;
@@ -57,6 +61,7 @@ export function ModelPicker({
     capability,
     className,
     popoverClassName,
+    popoverZIndex,
     fullWidth = false,
     placeholder = "选择模型",
     onMissingConfig,
@@ -69,6 +74,7 @@ export function ModelPicker({
     catalogSource = "session",
     modelDisabledReason,
     adaptiveTrigger = false,
+    mobileSheet = false,
     videoDraftMode = false,
     onVideoDraftModeChange,
 }: ModelPickerProps) {
@@ -85,6 +91,7 @@ export function ModelPicker({
     const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const mobileSheetContainer = useWorkspaceMobileSheet(mobileSheet, triggerRef);
     // 画布编辑器里的弹窗要和节点面板同色；其余入口跟随工作台浮层表面。
     const [inSpatialWorkspace, setInSpatialWorkspace] = useState(false);
     useLayoutEffect(() => {
@@ -199,6 +206,7 @@ export function ModelPicker({
     const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === "Escape") {
             event.preventDefault();
+            event.stopPropagation();
             setOpen(false);
             triggerRef.current?.focus({ preventScroll: true });
             return;
@@ -427,18 +435,19 @@ export function ModelPicker({
     );
 
     return (
-        <div className={cn(fullWidth ? "w-full min-w-0" : "w-fit max-w-full")} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+        <div className={cn(fullWidth ? "w-full min-w-0" : "w-fit max-w-full", mobileSheet && "creation-home-model-control")} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
             <Popover
                 ref={popoverRef}
-                open={open}
+                zIndex={popoverZIndex}
+                open={open && !mobileSheetContainer}
                 onOpenChange={setPickerOpen}
-                trigger="click"
+                trigger={mobileSheetContainer ? [] : "click"}
                 placement="bottomLeft"
                 align={{ overflow: { adjustY: true, shiftX: true } }}
                 arrow={false}
                 motion={{ motionName: "" }}
                 destroyOnHidden
-                content={open ? renderMenu() : <></>}
+                content={open && !mobileSheetContainer ? renderMenu() : <></>}
                 classNames={{
                     root: cn("canvas-model-picker-popover", "creation-model-picker-popover", popoverClassName),
                     container: cn("canvas-composer-popover-surface", "creation-model-picker-surface"),
@@ -464,13 +473,20 @@ export function ModelPicker({
                     aria-label={placeholder}
                     title={current ? pickerModelOptionLabel(config, current, showConfiguredModelName) : placeholder}
                     onKeyDown={handleTriggerKeyDown}
+                    onClick={mobileSheetContainer ? () => setPickerOpen(!open) : undefined}
                 >
                     <span className="canvas-model-picker-label flex min-w-0 items-center gap-2">
                         <span className="canvas-model-picker-trigger-icon">
                             <ModelIcon config={config} model={current} />
                         </span>
                         <span className="canvas-model-picker-trigger-text min-w-0 flex-1 truncate">
-                            {current ? (
+                            {current && mobileSheetContainer ? (
+                                selectedVideoDraft ? (
+                                    videoDraftOptionLabel(compactCreationModelLabel(config, current, showConfiguredModelName))
+                                ) : (
+                                    compactCreationModelLabel(config, current, showConfiguredModelName)
+                                )
+                            ) : current ? (
                                 adaptiveTrigger && currentLabelParts ? (
                                     <>
                                         <span className="canvas-model-picker-trigger-primary">{selectedVideoDraft ? videoDraftOptionLabel(currentLabelParts.primary) : currentLabelParts.primary}</span>
@@ -491,12 +507,19 @@ export function ModelPicker({
                                 placeholder
                             )}
                         </span>
-                        {isCurrentCustomChannel ? <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人</span> : null}
+                        {isCurrentCustomChannel && !mobileSheetContainer ? (
+                            <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人</span>
+                        ) : null}
                         {showSelectedPrice && creditsEnabled ? <ModelPrice price={currentPrice} quote={routeQuote} compact /> : null}
                     </span>
                     <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
                 </button>
             </Popover>
+            {mobileSheetContainer ? (
+                <WorkspaceMobileSheet container={mobileSheetContainer} open={open} onClose={() => setPickerOpen(false)} title={placeholder}>
+                    {open ? renderMenu() : null}
+                </WorkspaceMobileSheet>
+            ) : null}
         </div>
     );
 }
@@ -504,8 +527,8 @@ export function ModelPicker({
 function focusPickerOption(target: HTMLButtonElement | null | undefined) {
     if (!target) return;
     target.focus({ preventScroll: true });
-    // Only reveal the focused row inside its pane; scrolling portal ancestors moves the page.
-    const pane = target.closest<HTMLElement>(".canvas-model-picker-model-pane, .canvas-model-picker-menu");
+    // Mobile sheets own scrolling; desktop menus keep the focused row inside their pane.
+    const pane = target.closest<HTMLElement>(".workspace-mobile-sheet-scroll") || target.closest<HTMLElement>(".canvas-model-picker-model-pane, .canvas-model-picker-menu");
     if (!pane) return;
     const row = target.getBoundingClientRect();
     const top = pane.getBoundingClientRect().top + pane.clientTop;
@@ -682,6 +705,32 @@ function modelMenuPrice(config: AiConfig, model: string, capability?: ModelCapab
 function pickerModelDisplayName(config: AiConfig, model: string, showConfiguredModelName: boolean) {
     const name = showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model);
     return isDirectSystemModel(config, model) ? `${name} · ${modelChannelLabel(config, model)}` : name;
+}
+
+function compactCreationModelLabel(config: AiConfig, model: string, showConfiguredModelName: boolean) {
+    const displayName = (showConfiguredModelName ? configuredModelDisplayName(config, model) : modelDisplayName(config, model)).trim();
+    const channelLabel = modelChannelLabel(config, model).trim();
+    // Direct system models expose their station/group from modelDisplayName;
+    // the actual model label lives in the channel metadata.
+    let name = isDirectSystemModel(config, model) && channelLabel && channelLabel !== displayName ? channelLabel : displayName;
+    const channel = resolveModelChannel(config, model);
+    // Configured labels may include a station/provider prefix that differs from
+    // the current channel metadata (for example "WeNex · MiniMax H3 Video").
+    // On the compact mobile trigger the model name is the useful part, so
+    // prefer the segment after a middle-dot separator before falling back to
+    // the known provider prefixes below.
+    const separatorIndex = name.indexOf("·");
+    if (separatorIndex >= 0) {
+        const modelName = name.slice(separatorIndex + 1).trim();
+        if (modelName) name = modelName;
+    }
+    for (const prefix of new Set([channel.name, modelChannelLabel(config, model), "影策中转站", "WeNex"])) {
+        if (!prefix) continue;
+        for (const separator of [" · ", "·", " | ", "｜"]) {
+            if (name.startsWith(`${prefix}${separator}`)) name = name.slice(prefix.length + separator.length).trim();
+        }
+    }
+    return name.replace(/\s*[(（]国模[)）]\s*$/, "").trim();
 }
 
 function pickerModelOptionLabel(config: AiConfig, model: string, showConfiguredModelName: boolean) {

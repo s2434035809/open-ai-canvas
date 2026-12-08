@@ -139,10 +139,10 @@ export function referencePreviewUrl(reference: CanvasResourceReference) {
     return reference.previewUrl || (reference.kind === "video" ? reference.mediaUrl : "") || "";
 }
 
-export function InlineReferencePreview({ reference, onClose }: { reference: CanvasResourceReference; onClose: () => void }) {
+export function InlineReferencePreview({ reference, onClose, zIndex }: { reference: CanvasResourceReference; onClose: () => void; zIndex?: number }) {
     const { t } = useTranslation();
     const url = referencePreviewUrl(reference);
-    return <CanvasImagePreview src={url} alt={reference.label} title={t("canvasB.mention.previewLabel", { label: reference.label })} onClose={onClose} />;
+    return <CanvasImagePreview src={url} alt={reference.label} title={t("canvasB.mention.previewLabel", { label: reference.label })} zIndex={zIndex} onClose={onClose} />;
 }
 
 // 加载失败过的缩略图地址。重绘时直接显示图标，等解析出新地址再换回图片，避免反复请求坏地址。

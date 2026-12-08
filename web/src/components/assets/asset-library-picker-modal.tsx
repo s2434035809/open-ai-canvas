@@ -164,6 +164,7 @@ type Props = {
     /** 左侧「媒体类型」筛选项；只有一种类型或已由 remoteKind 固定时不展示该分组。 */
     mediaKinds?: AssetPickerMediaKind[];
     open: boolean;
+    zIndex?: number;
     items: AssetLibraryPickerItem[];
     categoryLabels: Record<string, string>;
     initialCategory?: string;
@@ -207,6 +208,7 @@ export function AssetLibraryPickerModal({
     remoteItemDisabledReason,
     mediaKinds = DEFAULT_MEDIA_KINDS,
     open,
+    zIndex,
     items,
     categoryLabels,
     initialCategory = "all",
@@ -645,6 +647,7 @@ export function AssetLibraryPickerModal({
         <AppModal
             centered
             open={open}
+            zIndex={zIndex}
             footer={null}
             title={null}
             destroyOnHidden

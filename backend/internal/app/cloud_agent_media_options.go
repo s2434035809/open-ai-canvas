@@ -27,20 +27,66 @@ func (s *Service) resolveCloudAgentMediaConfiguration(a *cloudAgentMediaArgs, st
 	if selection != nil && !a.ConfigurationChange.includes("model") {
 		a.LogicalModelID, a.ChannelID, a.ChannelModelKey = selection.LogicalModelID, selection.ChannelID, selection.ModelKey
 	}
+	choice := cloudAgentMediaChoiceFor(state.Request.MediaSettings, a.Mode)
+	applyCloudAgentMediaDraftOptions(a, options)
+	if choice != nil {
+		applyCloudAgentMediaChoice(a, choice)
+	}
 	cloudAgentApplyUniqueModelListSelection(state, raw, a)
 	if err := validateCloudAgentModelSelection(raw, *a); err != nil {
 		return err
 	}
 	// 尺寸编码须使用草稿的有效档位；归一化后仍恢复保存值，不能清除用户配置。
-	if options.DurationSeconds != nil && !a.ConfigurationChange.includes("durationSeconds") && float64(int(*options.DurationSeconds)) != *options.DurationSeconds {
+	if options.DurationSeconds != nil && !a.ConfigurationChange.includes("durationSeconds") && (choice == nil || choice.ParameterMode != "manual" || choice.DurationSeconds == 0) && float64(int(*options.DurationSeconds)) != *options.DurationSeconds {
 		return BadAuthRequest("所选视频生成时长须匹配模型的整数秒档位，请调整生成时长")
 	}
-	applyCloudAgentMediaDraftOptions(a, options)
 	if err := s.normalizeCloudAgentImageOptions(a, refs); err != nil {
 		return err
 	}
 	applyCloudAgentMediaDraftOptions(a, options)
+	if choice != nil {
+		// Request settings are explicit user choices, unlike optional model hints.
+		// Keep them intact for strict task admission and the resulting approval.
+		applyCloudAgentMediaChoice(a, choice)
+	}
 	return nil
+}
+
+func cloudAgentMediaChoiceFor(settings *CloudAgentCreationMedia, mode string) *CloudAgentCreationMediaChoice {
+	if settings == nil {
+		return nil
+	}
+	if mode == "image" {
+		return settings.Image
+	}
+	if mode == "video" {
+		return settings.Video
+	}
+	return nil
+}
+
+func applyCloudAgentMediaChoice(a *cloudAgentMediaArgs, choice *CloudAgentCreationMediaChoice) {
+	a.LogicalModelID, a.ChannelID, a.ChannelModelKey = choice.Selection.LogicalModelID, choice.Selection.ChannelID, choice.Selection.ChannelModelKey
+	if choice.ParameterMode != "manual" {
+		return
+	}
+	if choice.Size != "" {
+		a.Size = choice.Size
+	}
+	if choice.Quality != "" {
+		a.Quality = choice.Quality
+	}
+	if a.Mode == "image" {
+		if choice.ImageResolution != "" {
+			a.ImageResolution = choice.ImageResolution
+		}
+		if choice.Count > 0 {
+			a.Count = choice.Count
+		}
+	}
+	if a.Mode == "video" && choice.DurationSeconds > 0 {
+		a.Duration = choice.DurationSeconds
+	}
 }
 
 // Draft configuration is the baseline. Only separately declared changes can
@@ -149,6 +195,9 @@ func applyCloudAgentMediaDraftOptions(a *cloudAgentMediaArgs, options contract.O
 	}
 	if options.GenerateAudio != nil && !a.ConfigurationChange.includes("videoGenerateAudio") {
 		a.VideoGenerateAudio = options.GenerateAudio
+	}
+	if options.Count != nil {
+		a.Count = *options.Count
 	}
 	if options.Watermark != nil {
 		a.VideoWatermark = options.Watermark

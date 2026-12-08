@@ -57,7 +57,7 @@ function RevisionChanges({ revision }: { revision: AgentMemoryDocRevision }) {
 }
 
 /** 编辑记忆：整份列表一起保存（服务端按 revision 防并发覆盖）。 */
-function MemoryEditor({ open, doc, onClose, onSaved }: { open: boolean; doc: AgentMemoryDocument | null; onClose: () => void; onSaved: (next: AgentMemoryDocument) => void }) {
+function MemoryEditor({ open, doc, onClose, onSaved, zIndex }: { open: boolean; doc: AgentMemoryDocument | null; onClose: () => void; onSaved: (next: AgentMemoryDocument) => void; zIndex?: number }) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const [draft, setDraft] = useState<AgentMemoryEntryInput[]>([]);
@@ -91,7 +91,7 @@ function MemoryEditor({ open, doc, onClose, onSaved }: { open: boolean; doc: Age
     };
 
     return (
-        <AppModal open={open} title={t("account.settings.memory.editTitle")} okText={t("common.save")} confirmLoading={saving} onOk={() => void save()} onCancel={onClose} width={640}>
+        <AppModal open={open} zIndex={zIndex} title={t("account.settings.memory.editTitle")} okText={t("common.save")} confirmLoading={saving} onOk={() => void save()} onCancel={onClose} width={640}>
             <div className="space-y-3 pt-2">
                 <p className={`text-caption ${used > capacity ? "text-status-error" : "text-muted-foreground"}`}>
                     {t("account.settings.memory.editorHint", { used: used.toLocaleString(currentLocale()), capacity: capacity.toLocaleString(currentLocale()) })}
@@ -126,7 +126,7 @@ function MemoryEditor({ open, doc, onClose, onSaved }: { open: boolean; doc: Age
 }
 
 /** 修改历史：Agent、你和导入的每次修改都留记录，已生效且之后没被改过的可以撤销。 */
-function MemoryHistory({ open, onClose, onChanged }: { open: boolean; onClose: () => void; onChanged: (next: AgentMemoryDocument) => void }) {
+function MemoryHistory({ open, onClose, onChanged, zIndex }: { open: boolean; onClose: () => void; onChanged: (next: AgentMemoryDocument) => void; zIndex?: number }) {
     const { t } = useTranslation();
     const { message } = App.useApp();
     const [revisions, setRevisions] = useState<AgentMemoryDocRevision[]>([]);
@@ -169,7 +169,7 @@ function MemoryHistory({ open, onClose, onChanged }: { open: boolean; onClose: (
     };
 
     return (
-        <AppModal open={open} title={t("account.settings.memory.historyTitle")} footer={null} onCancel={onClose} width={640}>
+        <AppModal open={open} zIndex={zIndex} title={t("account.settings.memory.historyTitle")} footer={null} onCancel={onClose} width={640}>
             <div className="thin-scrollbar max-h-[60vh] space-y-2 overflow-y-auto pt-2">
                 {loading && !revisions.length ? <div className="h-16 animate-pulse rounded-2xl bg-surface-secondary" aria-busy="true" /> : null}
                 {!loading && !revisions.length ? <p className="py-6 text-center text-caption text-muted-foreground">{t("account.settings.memory.historyEmpty")}</p> : null}
@@ -200,7 +200,7 @@ function MemoryHistory({ open, onClose, onChanged }: { open: boolean; onClose: (
     );
 }
 
-export default function AgentMemoryPane({ compact = false }: { compact?: boolean }) {
+export default function AgentMemoryPane({ compact = false, modalZIndex }: { compact?: boolean; modalZIndex?: number }) {
     const { t } = useTranslation();
     const { message, modal } = App.useApp();
     const [doc, setDoc] = useState<AgentMemoryDocument | null>(null);
@@ -257,6 +257,7 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
     const removeEntry = (entryId: string, text: string) => {
         if (!doc) return;
         modal.confirm({
+            zIndex: modalZIndex,
             title: t("account.settings.memory.deleteTitle"),
             content: text,
             okText: t("common.delete"),
@@ -411,8 +412,8 @@ export default function AgentMemoryPane({ compact = false }: { compact?: boolean
                     </Button>
                 </p>
             )}
-            <MemoryEditor open={editorOpen} doc={doc} onClose={() => setEditorOpen(false)} onSaved={(next) => void applyDoc(next)} />
-            <MemoryHistory open={historyOpen} onClose={() => setHistoryOpen(false)} onChanged={(next) => void applyDoc(next)} />
+            <MemoryEditor open={editorOpen} zIndex={modalZIndex} doc={doc} onClose={() => setEditorOpen(false)} onSaved={(next) => void applyDoc(next)} />
+            <MemoryHistory open={historyOpen} zIndex={modalZIndex} onClose={() => setHistoryOpen(false)} onChanged={(next) => void applyDoc(next)} />
         </div>
     );
 }
