@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { packageDirectories } from "./package-directories.mjs";
+import { dashscopeHappywanVideoSpec } from "./dashscope-happywan-video/protocol.mjs";
 import { klingV4Spec } from "./kling-v4-official/protocol.mjs";
 import { manchuangSeedanceSpec } from "./manchuang-seedance/protocol.mjs";
 import { videoOrderSpec } from "./video-order-v1/protocol.mjs";
@@ -98,9 +99,12 @@ function add(spec) {
 }
 
 add(klingV4Spec({ ref, omit, coalesce, addNumbers, multiply, map, filter, eq, ne, gt, gte, lte, and, len, trim, at, conditional, first, sorted }));
+add(dashscopeHappywanVideoSpec({ ref, omit, coalesce, map, filter, eq, ne, gt, gte, lte, and, len, trim, lower, at, conditional, sorted, bearer, jsonCreate, asyncResponse }));
 add(manchuangSeedanceSpec({ ref, omit, coalesce, map, filter, eq, gt, len, trim, sorted, bearer, jsonCreate, asyncResponse }));
 add(videoOrderSpec({ ref, omit, coalesce, map, filter, eq, gt, gte, lte, and, len, trim, conditional, sorted, bearer, jsonCreate }));
 add(naonaoVideoSpec({ ref, omit, coalesce, map, filter, eq, gt, lte, len, conditional, sorted, bearer, jsonCreate, asyncResponse }));
+
+const geminiLayeredGeneration = eq(ref("request.operation"), "layered_generation");
 
 add({
   id: "openai-images", providerId: "openai-image", name: "OpenAI Images", vendor: "OpenAI", capability: "image",
@@ -439,7 +443,15 @@ const geminiImageSize = omit({
 
 add({
   id: "google-gemini-image", providerId: "gemini-image", name: "Google Gemini Image", vendor: "Google", capability: "image",
+  version: "2.1.1",
   baseUrl: "https://generativelanguage.googleapis.com", auth: { type: "google-api-key", field: "apiKey" }, params: imageParams,
+  imageParameters: [
+    { name: "size", label: "画幅比例", type: "string", binding: "aspectRatio", encoding: "ratio", values: ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"], default: "1:1" },
+    { name: "imageResolution", label: "分辨率", type: "string", binding: "resolution", values: ["1k", "2k", "4k"], default: "1k", pricing: true },
+    { name: "count", label: "生成数量", type: "integer", binding: "imageCount", min: 1, max: 1, step: 1, default: 1 },
+    { name: "seed", label: "随机种子", type: "integer", binding: "providerOptions.gemini-image.seed", enabled: false },
+    { name: "temperature", label: "随机程度", type: "number", binding: "providerOptions.gemini-image.temperature", min: 0, max: 2, enabled: false }
+  ],
   notes: "imageSize 只映射 1K/2K/4K；未知质量值（如视频清晰度 720）必须省略。多图输出由宿主按次创建，不映射 candidateCount。",
   create: jsonCreate("/v1beta/models/{{model}}:generateContent", {
     contents: [{ role: "user", parts: { $concatArrays: [
@@ -448,7 +460,12 @@ add({
     ] } }],
     generationConfig: {
       responseModalities: coalesce(ref("request.providerOptions.gemini-image.responseModalities"), ["TEXT", "IMAGE"]),
-      imageConfig: { aspectRatio: omit(ref("request.aspectRatio")), imageSize: geminiImageSize },
+      imageConfig: {
+        aspectRatio: omit(ref("request.aspectRatio")),
+        imageSize: geminiImageSize,
+        imageOutputOptions: omit(conditional(geminiLayeredGeneration, { mimeType: "image/png" }))
+      },
+      thinkingConfig: omit(conditional(geminiLayeredGeneration, { thinkingLevel: "HIGH", includeThoughts: false })),
       temperature: omit(ref("request.providerOptions.gemini-image.temperature")), topP: omit(ref("request.providerOptions.gemini-image.topP")), topK: omit(ref("request.providerOptions.gemini-image.topK")), seed: omit(ref("request.providerOptions.gemini-image.seed"))
     },
     safetySettings: omit(ref("request.providerOptions.gemini-image.safetySettings")),
@@ -456,10 +473,10 @@ add({
   }),
   response: {
     status: "succeeded",
-    images: map(filter(ref("response.candidates.0.content.parts"), "part", { $or: [ref("part.inlineData"), ref("part.inline_data")] }), "part", {
+    images: map(filter(ref("response.candidates.0.content.parts"), "part", and({ $or: [ref("part.inlineData"), ref("part.inline_data")] }, ne(ref("part.thought"), true))), "part", {
       dataUrl: { $concat: ["data:", coalesce(ref("part.inlineData.mimeType"), ref("part.inline_data.mime_type"), "image/png"), ";base64,", coalesce(ref("part.inlineData.data"), ref("part.inline_data.data"))] }
     }),
-    text: map(filter(ref("response.candidates.0.content.parts"), "part", ref("part.text")), "part", ref("part.text")),
+    text: map(filter(ref("response.candidates.0.content.parts"), "part", and(ref("part.text"), ne(ref("part.thought"), true))), "part", ref("part.text")),
     usage: ref("response.usageMetadata"), errorPaths: ["error.code"], messagePaths: ["error.message"]
   }
 });
@@ -865,6 +882,46 @@ add({
     message: coalesce(ref("response.task.reason"), ref("response.error.message"), ref("response.message"), ref("response.fail_reason")),
     videos: coalesce(ref("response.videos"), ref("response.video_url"), ref("response.videoUrl"), ref("response.result_url"), ref("response.url"), ref("response.data.video_url"), ref("response.output.url"))
   })
+});
+
+// Atlas Cloud 图片/视频共用异步任务接口：POST 创建、GET /api/v1/model/prediction/{id} 查询，成功后 data.outputs 为结果 URL 数组。
+// 各模型的专属字段（如 ratio、reference_videos）通过 providerOptions.<id>.body 合并进请求体。
+const atlascloudResponse = (kind) => asyncResponse(kind, {
+  taskId: coalesce(ref("response.data.id"), ref("taskId")),
+  status: coalesce(ref("response.data.status"), "pending"),
+  message: coalesce(ref("response.data.error"), ref("response.message")),
+  [kind + "s"]: ref("response.data.outputs")
+});
+
+add({
+  id: "atlascloud-video", providerId: "atlascloud-video", name: "Atlas Cloud Video", vendor: "Atlas Cloud", capability: "video",
+  baseUrl: "https://api.atlascloud.ai", auth: bearer, params: videoParams, requiresPublicMediaUrls: true,
+  create: jsonCreate("/api/v1/model/generateVideo", {
+    $merge: [{
+      model: ref("request.model"), prompt: ref("request.prompt"),
+      image: omit(firstMediaFieldWithRoles("request.images", ["first_frame", ""], "value")),
+      last_image: omit(firstMediaFieldWithRoles("request.images", ["last_frame"], "value")),
+      reference_images: omit(map(mediaWithRoles("request.images", ["reference_image"]), "media", ref("media.value"))),
+      duration: omit(ref("request.duration")), aspect_ratio: omit(ref("request.aspectRatio")), resolution: omit(ref("request.resolution")),
+      generate_audio: omit(ref("request.generateAudio"))
+    }, coalesce(ref("request.providerOptions.atlascloud-video.body"), {})]
+  }),
+  poll: { method: "GET", path: "/api/v1/model/prediction/{{taskId}}" },
+  response: atlascloudResponse("video")
+});
+
+add({
+  id: "atlascloud-image", providerId: "atlascloud-image", name: "Atlas Cloud Image", vendor: "Atlas Cloud", capability: "image",
+  baseUrl: "https://api.atlascloud.ai", auth: bearer, params: imageParams, requiresPublicMediaUrls: true,
+  create: jsonCreate("/api/v1/model/generateImage", {
+    $merge: [{
+      model: ref("request.model"), prompt: ref("request.prompt"),
+      images: omit(map(sorted(ref("request.images")), "media", ref("media.value"))),
+      aspect_ratio: omit(ref("request.aspectRatio")), resolution: omit(ref("request.resolution")), quality: omit(ref("request.quality"))
+    }, coalesce(ref("request.providerOptions.atlascloud-image.body"), {})]
+  }),
+  poll: { method: "GET", path: "/api/v1/model/prediction/{{taskId}}" },
+  response: atlascloudResponse("image")
 });
 
 add({
