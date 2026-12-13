@@ -25,7 +25,7 @@ import { commerceModelById } from "../src/pages/ecommerce/model-catalog";
 import { useDesignHandoffStore, type DesignHandoffTarget } from "../src/pages/design/shared/use-design-handoff-store";
 import { EcommerceExamples } from "../src/pages/design/modules/ecommerce/ecommerce-examples";
 
-const sourceCatalog = JSON.parse(readFileSync(new URL("../../docs/design-studio-mona-spec/data/ecommerce-20-categories-catalog.json", import.meta.url), "utf8")) as Record<string, string[]>;
+const sourceCatalog = JSON.parse(readFileSync(new URL("./fixtures/ecommerce-20-categories-catalog.json", import.meta.url), "utf8")) as Record<string, string[]>;
 const tool = (name: string, category = "product"): EcommerceTool => {
     const value = ECOMMERCE_TOOLS.find((entry) => entry.categorySlug === category && entry.name === name);
     if (!value) throw new Error(`测试目录缺少 ${category}/${name}`);
