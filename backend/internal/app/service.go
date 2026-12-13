@@ -132,8 +132,8 @@ const taskWorkerConcurrency = 3
 const taskLogPayloadLimit = 4000
 
 type CreateTaskRequest struct {
-	creationPrepare *creationTaskPreparation
-	admission       *taskAdmission
+	creationPrepare  *creationTaskPreparation
+	admission        *taskAdmission
 	workbenchKind    string
 	ecommerceSurface string
 	// callerHoldsStorageMu 只给已经持有 Service.storageMu 的内部调用设置。
@@ -155,9 +155,9 @@ type CreateTaskRequest struct {
 }
 
 type TaskListOptions struct {
-	Limit         int
-	ProjectID     string
-	ActiveOnly    bool
+	Limit          int
+	ProjectID      string
+	ActiveOnly     bool
 	WorkbenchKind  string
 	WorkbenchScope string
 }
