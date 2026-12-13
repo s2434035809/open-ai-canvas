@@ -2565,21 +2565,24 @@ summary.agent-tool-step:hover {
     flex-wrap: nowrap;
 }
 
-.agent-composer-submit > .w-full {
+.agent-composer-submit > .w-fit {
     width: auto;
-    min-width: 44px;
-    max-width: 18rem;
+    min-width: 0;
+    max-width: min(15rem, 100%);
     flex: 0 1 auto;
 }
 
 .agent-composer-model-trigger {
+    width: fit-content;
+    max-width: min(15rem, 100%);
     min-width: 0;
     gap: var(--space-1);
     padding-inline: var(--space-2);
     border-radius: var(--r-md);
-    background: transparent;
+    background: var(--agent-surface-raised);
     color: var(--agent-ink);
     font-size: var(--fs-caption);
+    transition: background-color 160ms ease;
 }
 
 .agent-composer-model-trigger:hover,
@@ -2587,8 +2590,29 @@ summary.agent-tool-step:hover {
     background: var(--agent-surface-hover);
 }
 
+.agent-composer-model-trigger:focus-visible {
+    outline: 2px solid var(--agent-focus-ring);
+    outline-offset: 2px;
+}
+
 .agent-composer-model-trigger .canvas-model-picker-label {
     gap: var(--space-1);
+}
+
+.agent-composer-model-trigger .canvas-model-picker-trigger-text.is-compact {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.agent-composer-model-trigger .canvas-model-picker-trigger-primary {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* 模型选择器触发器文案渐进收纳（仅画布 Agent 输入框）。
@@ -2611,7 +2635,7 @@ summary.agent-tool-step:hover {
     }
     /* 按内容自然收口（图标 + 间隙 + 箭头 + 内边距），不写死宽度：
        图标在画布/工作台两套主题下尺寸不同。 */
-    .agent-composer-submit > .w-full {
+    .agent-composer-submit > .w-fit {
         flex: 0 0 auto;
         width: auto;
         min-width: 0;

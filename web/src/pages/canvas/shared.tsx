@@ -10,15 +10,13 @@ import { WorkspaceState } from "@/components/layout/workspace-state";
 import { canvasAppearanceBaseTheme, canvasAppearanceForTheme, normalizeCanvasAppearance } from "@/lib/canvas/canvas-appearance";
 import { canvasThemes } from "@/lib/canvas-theme";
 import { getPublicCanvasShare, type PublicCanvasShareProject } from "@/services/api/canvas-share";
-import { useCanvasThemeStore, useCanvasThemeScope } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme, useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { useThemePack } from "@/themes/use-theme-pack";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
 
 export default function SharedCanvasPage() {
-    useCanvasThemeScope();
     const { token = "" } = useParams();
-    const colorTheme = useCanvasThemeStore((state) => state.theme);
-    const theme = canvasThemes[colorTheme];
+    const theme = canvasThemes[useActiveTheme()];
     const [project, setProject] = useState<PublicCanvasShareProject | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState("");

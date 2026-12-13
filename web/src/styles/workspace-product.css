@@ -1968,16 +1968,31 @@
     font-variant-numeric: tabular-nums;
 }
 
+.app-user-workspace .app-workspace-sidebar-nav.is-collapsed {
+    width: 100%;
+}
+.app-user-workspace .app-workspace-sidebar-nav.is-collapsed :is(.app-workspace-sidebar-brand-row, .miora-sidebar-search-wrap, .app-workspace-sidebar-footer) {
+    padding-inline: 8px !important;
+}
+.app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-brand-button {
+    width: 100%;
+    flex: 0 0 auto;
+}
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-link {
+    width: 100% !important;
+    min-width: 0;
     min-height: 52px;
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    padding: 8px 2px;
+    padding: 4px 0 !important;
     border-radius: 12px;
 }
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-main {
+    width: 100%;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
     gap: 2px;
 }
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-link.is-collapsed .app-workspace-nav-title {
@@ -1997,15 +2012,6 @@
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-group {
     gap: 8px;
 }
-.app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-link {
-    width: 54px !important;
-    padding: 4px 0 !important;
-}
-.app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-main {
-    width: 100%;
-    align-items: center;
-    justify-content: center;
-}
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-nav-icon {
     width: 24px;
     height: 24px;
@@ -2022,7 +2028,7 @@
     align-items: center;
 }
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-checkin {
-    width: 48px;
+    width: 100%;
 }
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-storage {
     width: 40px;
@@ -2033,9 +2039,9 @@
     gap: 4px;
 }
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-profile {
-    width: 48px;
-    min-width: 48px;
-    flex: 0 0 48px;
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 0;
 }
 .app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-notification-spacer {
     display: none;

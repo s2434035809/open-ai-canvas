@@ -226,6 +226,10 @@ html:not(.dark) .miora-skills-hero-img.is-aklio-owl.is-dark {
     gap: 10px;
 }
 
+.miora-my-skills-mobile-toggle {
+    display: none;
+}
+
 .miora-my-skills-subtabs {
     display: inline-flex;
     align-items: center;

@@ -155,7 +155,15 @@ export type CreateTaskInput = {
     logicalModelId?: string;
     input?: Record<string, unknown>;
 };
-export async function createGenerationTask(input: CreateTaskInput) {
+export function createGenerationTask(input: CreateTaskInput) {
+    return createTaskAtEndpoint("/tasks", input);
+}
+
+export function createEcommerceGenerationTask(input: CreateTaskInput) {
+    return createTaskAtEndpoint("/ecommerce/tasks", input);
+}
+
+async function createTaskAtEndpoint(endpoint: "/tasks" | "/ecommerce/tasks", input: CreateTaskInput) {
     if (workspaceTeamId) {
         if (input.type !== "canvas_text" || input.operation !== "text" || input.input?.mode !== "text") throw new Error("团队空间当前仅支持文本生成，图片和视频模型暂不可用");
         const session = captureUserSession();
@@ -166,7 +174,7 @@ export async function createGenerationTask(input: CreateTaskInput) {
         const metadata = input.input?.metadata as { clientOperationId?: string; messageId?: string } | undefined;
         input = { ...input, maxChargeMicrocredits: quote.maxChargeMicrocredits, idempotencyKey: input.idempotencyKey || metadata?.clientOperationId || metadata?.messageId || createClientUUID() };
     }
-    return http.post<GenerationTask>("/tasks", input).then((task) => {
+    return http.post<GenerationTask>(endpoint, input).then((task) => {
         recordDiagnosticEvent({ level: "info", category: "task", message: "任务已创建", taskId: task.id, projectId: task.projectId });
         observeGenerationTaskStatus(task);
         notifyCanvasTaskCreated(task);

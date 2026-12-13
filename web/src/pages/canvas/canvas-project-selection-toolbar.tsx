@@ -7,7 +7,7 @@ import { canvasThemes } from "@/lib/canvas-theme";
 import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import { defaultToolbarPrefs, readToolbarPrefs, resolveToolbarEntries, type ToolContext, type ToolbarHandlers } from "@/lib/canvas/tool-registry";
 import type { CanvasAlignmentMode } from "@/lib/canvas/canvas-layout";
-import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 
 type CanvasProjectSelectionToolbarProps = {
     anchorRef: RefObject<HTMLDivElement | null>;
@@ -43,7 +43,7 @@ export function CanvasProjectSelectionToolbar({
     onSendSelectionToAgent,
 }: CanvasProjectSelectionToolbarProps) {
     const { t } = useTranslation();
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
 
     const handlers = {
         onAlign,

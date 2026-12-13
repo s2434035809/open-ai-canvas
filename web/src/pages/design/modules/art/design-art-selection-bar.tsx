@@ -33,6 +33,7 @@ import {
     UserCheck,
     WandSparkles,
     X,
+    ZoomIn,
 } from "lucide-react";
 
 import { centeredAspectSelection, resizeSelection, translateSelection, type CropGrip } from "@/lib/canvas/image-crop-selection";
@@ -45,30 +46,12 @@ import type { AiConfig } from "@/stores/use-config-store";
 import { BUILTIN_MOCKUP_PRESETS, parseCustomSplitTargets } from "./art-image-tools-engine";
 import type { ArtTouchPin } from "./design-art-types";
 
-function InlineModelSelect({
-    config,
-    models,
-    value,
-    onChange,
-    title = "选择本次 AI 调用模型",
-}: {
-    config?: AiConfig;
-    models?: string[];
-    value?: string;
-    onChange?: (model: string) => void;
-    title?: string;
-}) {
+function InlineModelSelect({ config, models, value, onChange, title = "选择本次 AI 调用模型" }: { config?: AiConfig; models?: string[]; value?: string; onChange?: (model: string) => void; title?: string }) {
     if (!config || !models || models.length === 0 || !onChange) return null;
     const current = value && models.includes(value) ? value : models[0] || "";
     return (
         <span className="lovart-model-pill-wrap" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <select
-                aria-label={title}
-                title={title}
-                className="lovart-model-pill-select"
-                value={current}
-                onChange={(e) => onChange(e.target.value)}
-            >
+            <select aria-label={title} title={title} className="lovart-model-pill-select" value={current} onChange={(e) => onChange(e.target.value)}>
                 {models.map((m) => (
                     <option key={m} value={m} style={{ background: "#18181b", color: "#fff" }}>
                         {designModelOptionLabel(config, m)}
@@ -151,6 +134,7 @@ export function ArtSelectedElementFloatingBar({
     onStartCrop,
     onExtendVideo,
     initialSubPanel,
+    onPreviewImage,
     onDownloadImage,
     onCopySvg,
     onRunImageAction,
@@ -179,6 +163,7 @@ export function ArtSelectedElementFloatingBar({
     onStartCrop?: () => void;
     onExtendVideo?: (videoEl: Extract<DesignElement, { kind: "video" }>) => void;
     initialSubPanel?: SubPanelKind;
+    onPreviewImage: () => void;
     onDownloadImage: () => void;
     onCopySvg?: () => void;
     onRunImageAction: (action: ImageInlineAction) => void;
@@ -358,6 +343,19 @@ export function ArtSelectedElementFloatingBar({
             <div className="lovart-floating-pill-wrap" style={barStyle} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
                 <div className="lovart-floating-pill">
                     {busyLabel ? <span className="lovart-pill-busy">{busyLabel}</span> : null}
+                    <button
+                        type="button"
+                        className="lovart-pill-btn"
+                        aria-label="放大预览图片"
+                        onClick={(event) => {
+                            event.currentTarget.focus();
+                            onPreviewImage();
+                        }}
+                    >
+                        <ZoomIn size={14} />
+                        <span>放大预览</span>
+                    </button>
+                    <span className="lovart-pill-sep" />
                     <span className="lovart-pill-btn" style={{ cursor: "default", color: "#93c5fd", fontWeight: 600 }}>
                         <Sparkles size={13} />
                         <span>矢量 SVG</span>
@@ -405,6 +403,19 @@ export function ArtSelectedElementFloatingBar({
         <div className="lovart-floating-pill-wrap" style={{ ...barStyle, top: top - 54 }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <div className="lovart-floating-pill" role="toolbar" aria-label="选中图片 AI 编辑工具栏">
                 {busyLabel ? <span className="lovart-pill-busy">{busyLabel}</span> : null}
+                <button
+                    type="button"
+                    className="lovart-pill-btn"
+                    aria-label="放大预览图片"
+                    onClick={(event) => {
+                        event.currentTarget.focus();
+                        onPreviewImage();
+                    }}
+                >
+                    <ZoomIn size={14} />
+                    <span>放大预览</span>
+                </button>
+                <span className="lovart-pill-sep" />
 
                 {primaryTools.map((tool, index) => {
                     const Icon = tool.icon;
@@ -1036,12 +1047,7 @@ export function ArtSelectedElementFloatingBar({
                                     </button>
                                 ))}
                             </div>
-                            <input
-                                className="lovart-tool-input"
-                                value={autoSplitNote}
-                                onChange={(e) => setAutoSplitNote(e.target.value)}
-                                placeholder="补充拆分说明（可选，如：把主文字与徽章各自拆成透明层）"
-                            />
+                            <input className="lovart-tool-input" value={autoSplitNote} onChange={(e) => setAutoSplitNote(e.target.value)} placeholder="补充拆分说明（可选，如：把主文字与徽章各自拆成透明层）" />
                             <label className="lovart-tool-check-row">
                                 <input type="checkbox" checked={splitIncludeBg} onChange={(e) => setSplitIncludeBg(e.target.checked)} />
                                 <span>同步修补并保留纯净背景底图层</span>
@@ -1119,12 +1125,7 @@ export function ArtSelectedElementFloatingBar({
                                         }
                                     }}
                                 />
-                                <button
-                                    type="button"
-                                    className="lovart-chip-btn"
-                                    style={{ height: 32, flexShrink: 0 }}
-                                    onClick={() => addCustomTargetsFromDraft(customTargetDraft)}
-                                >
+                                <button type="button" className="lovart-chip-btn" style={{ height: 32, flexShrink: 0 }} onClick={() => addCustomTargetsFromDraft(customTargetDraft)}>
                                     <Plus size={12} /> 添加
                                 </button>
                             </div>
@@ -1136,9 +1137,7 @@ export function ArtSelectedElementFloatingBar({
                                         className={`lovart-chip-btn ${customTargets.includes(preset) ? "is-active" : ""}`}
                                         style={{ height: 24, fontSize: 11 }}
                                         onClick={() => {
-                                            setCustomTargets((prev) =>
-                                                prev.includes(preset) ? prev.filter((t) => t !== preset) : prev.length < 6 ? [...prev, preset] : prev,
-                                            );
+                                            setCustomTargets((prev) => (prev.includes(preset) ? prev.filter((t) => t !== preset) : prev.length < 6 ? [...prev, preset] : prev));
                                         }}
                                     >
                                         {preset}
@@ -1266,13 +1265,7 @@ export function ArtSelectedElementFloatingBar({
                             <Film size={14} /> GIF 动图生成
                         </span>
                         <div className="lovart-tool-popover-actions">
-                            <InlineModelSelect
-                                config={config}
-                                models={gifTab === "ai" ? imageModels : undefined}
-                                value={activeImgModel}
-                                onChange={onSelectImageModel}
-                                title="选择生成 GIF 的 Image 模型"
-                            />
+                            <InlineModelSelect config={config} models={gifTab === "ai" ? imageModels : undefined} value={activeImgModel} onChange={onSelectImageModel} title="选择生成 GIF 的 Image 模型" />
                             <button type="button" className="lovart-tool-popover-close" onClick={() => setSubPanel(null)} aria-label="关闭">
                                 <X size={13} />
                             </button>
@@ -1514,9 +1507,7 @@ export function ArtSelectedElementFloatingBar({
                             <X size={13} />
                         </button>
                     </div>
-                    <p style={{ margin: "0 0 8px", fontSize: 11.5, color: "rgba(255,255,255,0.68)", lineHeight: 1.45 }}>
-                        像 Lovart 一样将当前平面作品/Logo 一键融入真实商拍载体与自然褶皱光影中；也可指定画布中另一张实物照作为载体。
-                    </p>
+                    <p style={{ margin: "0 0 8px", fontSize: 11.5, color: "rgba(255,255,255,0.68)", lineHeight: 1.45 }}>像 Lovart 一样将当前平面作品/Logo 一键融入真实商拍载体与自然褶皱光影中；也可指定画布中另一张实物照作为载体。</p>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6, marginBottom: 8 }}>
                         {BUILTIN_MOCKUP_PRESETS.map((preset) => {
                             const selectedPreset = !mockupBaseId && mockupPresetId === preset.id;
@@ -1558,12 +1549,7 @@ export function ArtSelectedElementFloatingBar({
                             </select>
                         </label>
                     ) : null}
-                    <input
-                        className="lovart-tool-input"
-                        placeholder="补充材质/颜色/光影要求（可选，如：黑色落肩T恤、清晨木桌自然光）"
-                        value={mockupNote}
-                        onChange={(e) => setMockupNote(e.target.value)}
-                    />
+                    <input className="lovart-tool-input" placeholder="补充材质/颜色/光影要求（可选，如：黑色落肩T恤、清晨木桌自然光）" value={mockupNote} onChange={(e) => setMockupNote(e.target.value)} />
                     <div className="lovart-tool-footer" style={{ justifyContent: "space-between" }}>
                         <button
                             type="button"
@@ -1783,7 +1769,9 @@ export function ArtCropOverlay({
         >
             <div className="lovart-touch-banner" style={{ background: "#0ea5e9", gap: 6 }}>
                 <Crop size={13} />
-                <span>拖拽裁切框 · {pxInfo.width}×{pxInfo.height}px</span>
+                <span>
+                    拖拽裁切框 · {pxInfo.width}×{pxInfo.height}px
+                </span>
                 {(["free", "1:1", "4:3", "3:4", "16:9", "9:16"] as const).map((p) => (
                     <button
                         key={p}
@@ -1922,24 +1910,11 @@ export function ArtEraseMaskOverlay({
     };
 
     return (
-        <div
-            className="lovart-touch-edit-layer"
-            style={{ left, top, width, height, cursor: "crosshair" }}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-        >
+        <div className="lovart-touch-edit-layer" style={{ left, top, width, height, cursor: "crosshair" }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <div className="lovart-touch-banner" style={{ gap: 8 }}>
                 <Eraser size={13} />
                 <span>涂抹要消除的区域</span>
-                <input
-                    type="range"
-                    min={10}
-                    max={72}
-                    value={brushSize}
-                    onChange={(e) => setBrushSize(Number(e.target.value))}
-                    style={{ width: 68 }}
-                    title={`画笔粗细 ${brushSize}px`}
-                />
+                <input type="range" min={10} max={72} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} style={{ width: 68 }} title={`画笔粗细 ${brushSize}px`} />
                 <button
                     type="button"
                     onClick={() => {
@@ -1987,7 +1962,11 @@ export function ArtEraseMaskOverlay({
             />
 
             {strokes.length > 0 ? (
-                <div className="lovart-touch-submit-bar" style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", borderRadius: 999, background: "rgba(24,24,27,0.92)", border: "1px solid rgba(255,255,255,0.14)" }} onClick={(e) => e.stopPropagation()}>
+                <div
+                    className="lovart-touch-submit-bar"
+                    style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", borderRadius: 999, background: "rgba(24,24,27,0.92)", border: "1px solid rgba(255,255,255,0.14)" }}
+                    onClick={(e) => e.stopPropagation()}
+                >
                     <InlineModelSelect config={config} models={imageModels} value={activeModel} onChange={onSelectImageModel} />
                     <input
                         value={eraseNote}
@@ -2000,20 +1979,10 @@ export function ArtEraseMaskOverlay({
                         placeholder="补充说明（可选，如：去除背景杂物）"
                         style={{ width: 140, background: "transparent", border: 0, color: "#fff", fontSize: 12, outline: "none", paddingLeft: 6 }}
                     />
-                    <button
-                        type="button"
-                        className="lovart-white-pill-btn"
-                        disabled={submitting}
-                        onClick={() => onSubmit(strokes, eraseNote.trim(), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), "ai", activeModel || undefined)}
-                    >
+                    <button type="button" className="lovart-white-pill-btn" disabled={submitting} onClick={() => onSubmit(strokes, eraseNote.trim(), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), "ai", activeModel || undefined)}>
                         <Sparkles size={12} /> {submitting ? "AI 消除修补中..." : "AI 语义消除"}
                     </button>
-                    <button
-                        type="button"
-                        className="lovart-pill-btn"
-                        disabled={submitting}
-                        onClick={() => onSubmit(strokes, eraseNote.trim(), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), "local")}
-                    >
+                    <button type="button" className="lovart-pill-btn" disabled={submitting} onClick={() => onSubmit(strokes, eraseNote.trim(), Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), "local")}>
                         本地快速修补
                     </button>
                 </div>

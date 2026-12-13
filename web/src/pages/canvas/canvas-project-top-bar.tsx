@@ -14,7 +14,7 @@ import { canvasDockStyle } from "@/lib/canvas/canvas-aceternity-style";
 import type { CanvasContextSummary } from "@/lib/canvas/canvas-context-summary";
 import type { CanvasShortDramaProgress } from "@/lib/canvas/canvas-short-drama";
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
-import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { CanvasShortcutsModal } from "./canvas-shortcuts-modal";
 
@@ -77,7 +77,7 @@ export function CanvasProjectHeading({
     onOpenSearch,
     projectContext,
 }: CanvasProjectHeadingProps) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     const titleRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -185,7 +185,7 @@ export function CanvasProjectHeading({
 }
 
 export function CanvasTopBar({ projectHeading, view, onViewChange, onOpenSearch, onImportLibTV, onImportTapNow, onImportJimeng, onShare, shortcutRequestNonce, onEnterFocusMode, shortDramaGuide }: CanvasTopBarProps) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     const dockStyle = canvasDockStyle(theme, theme.node.text);
     const user = useUserStore((state) => state.user);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);

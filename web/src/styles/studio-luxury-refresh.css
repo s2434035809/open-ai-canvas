@@ -2725,30 +2725,6 @@ html:not(.dark):not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]
     background: #f0f0f0 !important;
 }
 
-/* Art Studio Editor (.art-studio-root / .design-studio-shell) — Cohesive Miora Obsidian Dark in ALL modes (prevents half-white drawer on dark canvas) */
-html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .design-studio-shell,
-html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .art-project-popover,
-html:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-product-workspace .art-studio-root {
-    --art-rail-bg: #161616;
-    --art-col-bg: #121212;
-    --art-drawer-bg: #161616;
-    --art-stage-bg: #0c0c0c;
-    --art-card-bg: #161616;
-    --art-card-hover: #222222;
-    --art-popover-bg: rgba(22, 22, 22, 0.96);
-    --art-border: rgba(255, 255, 255, 0.08);
-    --art-border-strong: rgba(255, 255, 255, 0.16);
-    --art-ink: rgba(255, 255, 255, 0.93);
-    --art-muted: rgba(255, 255, 255, 0.69);
-    --art-soft: rgba(255, 255, 255, 0.42);
-    --art-blue: #fa7014;
-    --art-purple: #fa7014;
-    --art-pill-bg: #222222;
-    --art-pill-active-bg: #2a2a2a;
-    --art-dock-bg: rgba(22, 22, 22, 0.92);
-    --art-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
-}
-
 /* --------------------------------------------------------------------------
    8. Four Studio Workbenches (/canvas, /projects, /art, /ecommerce)
       Inherit the Miora Film Studio Spotlight Hero & Dark Editorial UI

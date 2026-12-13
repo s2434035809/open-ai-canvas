@@ -159,7 +159,7 @@ export function ArtModelPrefsPopover({
         <div className="lovart-model-prefs-popover" role="dialog" aria-label="模型偏好" onClick={(e) => e.stopPropagation()}>
             <div className="lovart-model-prefs-head">
                 <strong>模型偏好</strong>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "rgba(255,255,255,0.72)" }}>
+                <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--art-muted)" }}>
                     <span>自动</span>
                     <button type="button" className={`lovart-switch ${autoPref ? "is-on" : ""}`} onClick={() => setAutoPref((v) => !v)} aria-label="自动选择模型">
                         <span />
@@ -309,7 +309,7 @@ export function ArtSlashSkillPopover({
                         </small>
                     </button>
                 ))}
-                {rows.length === 0 ? <div style={{ padding: 14, fontSize: 12, color: "rgba(255,255,255,0.45)" }}>未匹配到对应 Skill</div> : null}
+                {rows.length === 0 ? <div style={{ padding: 14, fontSize: 12, color: "var(--art-soft)" }}>未匹配到对应 Skill</div> : null}
             </div>
         </div>
     );
@@ -347,7 +347,7 @@ export function ArtAtMentionPopover({ query, elements, references, onPickMention
                         <small style={{ opacity: 0.45 }}>{item.kind}</small>
                     </button>
                 ))}
-                {elRows.length === 0 && refRows.length === 0 ? <div style={{ padding: 14, fontSize: 12, color: "rgba(255,255,255,0.45)" }}>画布或参考库暂无可引用对象，可先导入图片</div> : null}
+                {elRows.length === 0 && refRows.length === 0 ? <div style={{ padding: 14, fontSize: 12, color: "var(--art-soft)" }}>画布或参考库暂无可引用对象，可先导入图片</div> : null}
             </div>
         </div>
     );

@@ -86,7 +86,6 @@
         & .miora-connectors-subnav-link.is-active::after {
             background: var(--user-ink);
         }
-
     }
 
     html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace {
@@ -95,7 +94,9 @@
         --miora-pill-active-ink: #ffffff;
     }
 
-    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"]) .app-user-workspace.app-product-workspace :is(.creation-mode-folder-button[aria-pressed="true"], .miora-studio-filter-pill.is-active, .miora-skills-cat-pill.is-active, .lovart-hub-top-tab.is-active) {
+    html.dark:not([data-skin="longying-ink"]):not([data-skin="yunhe-xianguan"])
+        .app-user-workspace.app-product-workspace
+        :is(.creation-mode-folder-button[aria-pressed="true"], .miora-studio-filter-pill.is-active, .miora-skills-cat-pill.is-active, .lovart-hub-top-tab.is-active) {
         color: #ffffff !important;
     }
 }
@@ -510,6 +511,13 @@
             margin-bottom: 24px;
         }
 
+        & .miora-skills-hero-art {
+            display: block;
+            top: -24px;
+            right: 0;
+            width: min(480px, 100%);
+        }
+
         & :is(.miora-skills-hero-copy, .miora-connectors-hero-copy) {
             width: 100%;
             max-width: 100%;
@@ -529,11 +537,126 @@
         & .miora-skills-hero-actions {
             flex-wrap: wrap;
             gap: 8px;
+            max-width: 100%;
+            padding-block: 2px;
+        }
+
+        & .miora-skills-action-btn {
+            flex: 0 0 auto;
+            min-height: 44px;
+            white-space: nowrap;
+        }
+
+        & .miora-my-skills-section {
+            margin-bottom: 20px;
+        }
+
+        & .miora-my-skills-section:not(.is-mobile-expanded) .miora-my-skills-head {
+            margin-bottom: 0;
+        }
+
+        & .miora-my-skills-section:not(.is-mobile-expanded) :is(.miora-my-skills-subtabs, .miora-my-skills-content) {
+            display: none;
+        }
+
+        & .miora-my-skills-head {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            gap: 8px;
+        }
+
+        & .miora-my-skills-head-left {
+            display: contents;
+        }
+
+        & .miora-my-skills-head .miora-skills-block-title {
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        & .miora-my-skills-mobile-toggle {
+            display: inline-flex;
+            grid-column: 2;
+            grid-row: 1;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            min-height: 44px;
+            padding: 0 4px;
+            border: 0;
+            background: transparent;
+            color: var(--user-ink-muted);
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        & .miora-my-skills-mobile-toggle[aria-expanded="true"] svg {
+            transform: rotate(180deg);
+        }
+
+        & .miora-my-skills-more {
+            grid-column: 3;
+            grid-row: 1;
+            min-height: 44px;
+        }
+
+        & .miora-my-skills-subtabs {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            width: max-content;
+            max-width: 100%;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        & .miora-my-skills-subtab {
+            flex: 0 0 auto;
+            min-height: 34px;
+            white-space: nowrap;
+        }
+
+        & .miora-skills-section-head {
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        & .miora-skills-scope-tabs {
+            display: flex;
+            flex: 1;
+            flex-wrap: nowrap;
+            min-width: 0;
+            gap: 20px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        & .miora-skills-scope-tab {
+            flex: 0 0 auto;
+            min-height: 44px;
+            white-space: nowrap;
+        }
+
+        & .miora-skills-controls {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 12px;
+        }
+
+        & .miora-skills-right-tools {
+            width: 100%;
+            min-width: 0;
+        }
+
+        & .miora-skills-right-tools .list-search-field {
+            flex: 1;
+            min-width: 0;
+            width: auto !important;
         }
 
         & .miora-skills-cat-pills {
             flex-wrap: nowrap;
             overflow-x: auto;
+            padding-bottom: 2px;
             scrollbar-width: none;
         }
 
@@ -552,14 +675,83 @@
             gap: 12px;
         }
 
-        & :is(.miora-skill-icon-btn, .miora-skill-switch, .miora-skill-metric-btn) {
+        & .miora-skill-icon-btn {
             min-width: 40px;
             min-height: 40px;
+            opacity: 1;
         }
 
         & .miora-skill-switch {
-            background-clip: content-box;
-            padding-block: 10px;
+            width: 44px;
+            height: 40px;
+            flex: 0 0 44px;
+            padding: 0;
+            background: transparent;
+            isolation: isolate;
+        }
+
+        & .miora-skill-switch::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            width: 34px;
+            height: 20px;
+            inset-inline-start: 5px;
+            top: 10px;
+            border-radius: inherit;
+            background: var(--user-border-strong);
+        }
+
+        & .miora-skill-switch.is-on::before {
+            background: var(--miora-brand, #fa7014);
+        }
+
+        & .miora-skill-switch-thumb {
+            margin-inline-start: 7px;
+        }
+
+        & .miora-skill-card {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 4px;
+            padding: 8px 12px;
+            border-radius: 16px;
+        }
+
+        & .miora-skill-card-top {
+            grid-column: 1;
+            gap: 6px;
+            min-height: 40px;
+        }
+
+        & .miora-skill-card-title-btn {
+            min-width: 0;
+        }
+
+        & .miora-skill-card-body {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) clamp(100px, 34vw, 128px);
+            align-items: stretch;
+            gap: 10px;
+            min-height: 72px;
+        }
+
+        & .miora-skill-card-content {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        & .miora-skill-card-title {
+            display: block;
+            min-width: 0;
+            overflow: hidden;
+            font-size: 14px;
+            line-height: 20px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         & .miora-skill-card-desc {
@@ -567,45 +759,69 @@
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
+            font-size: 12px;
+            line-height: 18px;
         }
 
-        & .miora-skill-card {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) 128px;
-            grid-template-rows: auto minmax(0, 1fr) auto;
-            gap: 8px 12px;
+        & .miora-skill-card-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px 8px;
+            min-height: 0;
         }
 
-        & .miora-skill-card-top,
-        & .miora-skill-card-body {
-            display: contents;
+        & .miora-skill-card-author {
+            flex: 1 1 auto;
+            min-width: 0;
         }
 
-        & .miora-skill-card-title-btn {
-            grid-column: 1;
-            grid-row: 1;
-        }
-
-        & .miora-skill-card-content {
-            grid-column: 1;
-            grid-row: 2 / span 2;
+        & .miora-skill-card-author .miora-skill-chip {
+            max-width: 72px;
         }
 
         & .miora-skill-card-top-actions {
-            grid-column: 2;
-            grid-row: 3;
-            align-self: end;
-            justify-content: flex-end;
+            gap: 0;
+        }
+
+        & .miora-skill-card-metrics {
+            flex: 0 0 auto;
+            gap: 6px;
+        }
+
+        & button.miora-skill-metric-btn {
+            position: relative;
+            min-width: 28px;
+            min-height: 28px;
+            justify-content: center;
+        }
+
+        & button.miora-skill-metric-btn::before {
+            content: "";
+            position: absolute;
+            inset: -6px -2px;
         }
 
         & .miora-skill-cover-wrap {
-            grid-column: 2;
-            grid-row: 1 / span 2;
-            align-self: start;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 16 / 9;
         }
 
         & .miora-skill-cover-wrap:not(:has(img)) {
             display: none;
+        }
+
+        & .miora-skill-card:not(:has(.miora-skill-cover-wrap img)) .miora-skill-card-body {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        @media (max-width: 359px) {
+            & .miora-skill-card-body {
+                grid-template-columns: minmax(0, 1fr) clamp(96px, 32vw, 108px);
+                gap: 8px;
+            }
         }
 
         & .miora-connectors-hero-controls {
@@ -724,7 +940,6 @@
             break-inside: avoid;
         }
     }
-
 }
 
 @media (max-width: 1023px) {

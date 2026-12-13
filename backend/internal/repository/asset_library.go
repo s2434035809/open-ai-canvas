@@ -18,6 +18,7 @@ type UserAssetPageFilter struct {
 	Uncategorized bool
 	Status        string
 	Query         string
+	Scope         string
 }
 
 type UserAssetFacetRow struct {
@@ -29,7 +30,7 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 	var assets []model.Asset
 	var total int64
 	// 角色卡是用户素材的一种，和图片、音频一起出现在素材库；列表与 facets 使用同一查询口径。
-	query := userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), filter, true)
+	query := r.userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), filter, true)
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -37,9 +38,9 @@ func (r *Repository) UserAssetsPage(userID string, page int, pageSize int, filte
 	return assets, total, err
 }
 
-func (r *Repository) UserAssetFacets(userID string, status string) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
+func (r *Repository) UserAssetFacets(userID string, status string, scope string) ([]UserAssetFacetRow, []UserAssetFacetRow, []UserAssetFacetRow, error) {
 	base := func() *gorm.DB {
-		return userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), UserAssetPageFilter{Status: status}, false)
+		return r.userAssetFilteredQuery(r.db.Model(&model.Asset{}).Where("user_id = ?", userID), UserAssetPageFilter{Status: status, Scope: scope}, false)
 	}
 	var kindRows []UserAssetFacetRow
 	if err := base().Select("kind AS key, COUNT(*) AS count").Group("kind").Scan(&kindRows).Error; err != nil {
@@ -56,7 +57,13 @@ func (r *Repository) UserAssetFacets(userID string, status string) ([]UserAssetF
 	return kindRows, categoryRows, folderRows, nil
 }
 
-func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeSearch bool) *gorm.DB {
+func (r *Repository) userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeSearch bool) *gorm.DB {
+	if filter.Scope == "ecommerce" {
+		assetTaskID, assetProjectID, assetSource, assetWorkspace := r.assetMetadataExpressions("assets")
+		taskScope := r.ecommerceTaskScopeCondition("ecommerce_tasks")
+		projectTable := "ecommerce_projects ecommerce_asset_projects"
+		query = query.Where("("+assetSource+" IN ? OR "+assetWorkspace+" OR EXISTS (SELECT 1 FROM "+projectTable+" WHERE ecommerce_asset_projects.id = "+assetProjectID+" AND ecommerce_asset_projects.user_id = assets.user_id) OR EXISTS (SELECT 1 FROM tasks ecommerce_tasks WHERE ecommerce_tasks.id = "+assetTaskID+" AND ecommerce_tasks.user_id = assets.user_id AND "+taskScope+"))", []string{"ecommerce-agent", "ecommerce-tryon"})
+	}
 	if value := strings.TrimSpace(filter.Kind); value != "" {
 		query = query.Where("kind = ?", value)
 	}
@@ -84,6 +91,42 @@ func userAssetFilteredQuery(query *gorm.DB, filter UserAssetPageFilter, includeS
 		}
 	}
 	return query
+}
+
+func (r *Repository) assetMetadataExpressions(alias string) (taskID, projectID, source, workspace string) {
+	if r.Dialect() == "postgres" {
+		prefix := alias + ".payload_json::jsonb -> 'metadata' ->> "
+		return prefix + "'taskId'", prefix + "'ecommerceProjectId'", prefix + "'source'", "COALESCE(" + prefix + "'ecommerceWorkspace', 'false') = 'true'"
+	}
+	return "json_extract(" + alias + ".payload_json, '$.metadata.taskId')", "json_extract(" + alias + ".payload_json, '$.metadata.ecommerceProjectId')", "json_extract(" + alias + ".payload_json, '$.metadata.source')", "COALESCE(json_extract(" + alias + ".payload_json, '$.metadata.ecommerceWorkspace'), 0) = 1"
+}
+
+// ecommerceTaskScopeCondition is shared by task and asset history queries so legacy task metadata is classified consistently.
+func (r *Repository) ecommerceTaskScopeCondition(alias string) string {
+	column := func(name string) string {
+		if alias == "" {
+			return name
+		}
+		return alias + "." + name
+	}
+	input := column("input_json")
+	userID := column("user_id")
+	projectID := column("project_id")
+	var scope, source, workspace, metadataProject string
+	if r.Dialect() == "postgres" {
+		json := input + "::jsonb"
+		businessContext := json + " -> 'businessContext'"
+		scope = "COALESCE(" + businessContext + " ->> 'scope', '') = 'ecommerce' AND " + businessContext + " ->> 'version' = '1' AND " + businessContext + " ->> 'surface' IN ('workbench', 'canvas', 'planning', 'execution')"
+		source = "COALESCE(" + json + " -> 'metadata' ->> 'source', '') IN ('ecommerce-agent', 'ecommerce-tryon')"
+		workspace = "COALESCE(" + json + " -> 'metadata' ->> 'ecommerceWorkspace', 'false') = 'true'"
+		metadataProject = json + " -> 'metadata' ->> 'ecommerceProjectId'"
+	} else {
+		scope = "COALESCE(json_extract(" + input + ", '$.businessContext.scope'), '') = 'ecommerce' AND json_extract(" + input + ", '$.businessContext.version') = 1 AND json_extract(" + input + ", '$.businessContext.surface') IN ('workbench', 'canvas', 'planning', 'execution')"
+		source = "COALESCE(json_extract(" + input + ", '$.metadata.source'), '') IN ('ecommerce-agent', 'ecommerce-tryon')"
+		workspace = "COALESCE(json_extract(" + input + ", '$.metadata.ecommerceWorkspace'), 0) = 1"
+		metadataProject = "json_extract(" + input + ", '$.metadata.ecommerceProjectId')"
+	}
+	return "(" + scope + " OR " + source + " OR " + workspace + " OR EXISTS (SELECT 1 FROM ecommerce_projects ecommerce_task_projects WHERE ecommerce_task_projects.id = " + projectID + " AND ecommerce_task_projects.user_id = " + userID + ") OR EXISTS (SELECT 1 FROM ecommerce_projects ecommerce_metadata_projects WHERE ecommerce_metadata_projects.id = " + metadataProject + " AND ecommerce_metadata_projects.user_id = " + userID + "))"
 }
 
 func (r *Repository) AssetFolders(userID string) ([]model.AssetFolder, error) {

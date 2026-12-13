@@ -27,9 +27,11 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { WorkspacePage } from "@/components/layout/workspace-page";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { DESIGN_STUDIO_MODULES, DESIGN_STUDIO_ROOT_PATH, type DesignStudioModuleId } from "@/lib/plugins/design-studio-registry";
 import { listGenerationTasks } from "@/services/api/task-center";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
+import { useThemeStore } from "@/stores/use-theme-store";
 import { refreshSystemChannels } from "@/lib/user-session";
 import { MonaGlobalView } from "./mona-global-views";
 import { MonaShellContext, type MonaGlobalView as MonaGlobalViewId } from "./mona-shell-context";
@@ -83,23 +85,43 @@ export function DesignStudioShell() {
     useEffect(() => {
         void refreshSystemChannels().catch(() => undefined);
     }, []);
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
     const navigate = useNavigate();
     const moduleId = pathname.slice(DESIGN_STUDIO_ROOT_PATH.length).split("/")[1];
     const activeModule = DESIGN_STUDIO_MODULES.find(({ id }) => id === moduleId) ?? DESIGN_STUDIO_MODULES[0];
     const ActiveIcon = moduleDetails[activeModule.id].icon;
     const [menuOpen, setMenuOpen] = useState(false);
     const [railCompact, setRailCompact] = useState(false);
+    const mobileViewport = useMediaQuery("(max-width: 760px)");
+    const [mobileRailExpanded, setMobileRailExpanded] = useState(false);
+    const effectiveRailCompact = mobileViewport ? !mobileRailExpanded : railCompact;
     const [globalView, setGlobalView] = useState<MonaGlobalViewId | null>(null);
     const [assetPickerModule, setAssetPickerModule] = useState<DesignStudioModuleId | null>(null);
     const [assetsByModule, setAssetsByModule] = useState<Partial<Record<DesignStudioModuleId, InsertAssetPayload[]>>>({});
     const railSlotRef = useRef<HTMLDivElement | null>(null);
+    const railCollapseRef = useRef<HTMLButtonElement | null>(null);
     const [railSlotEl, setRailSlotEl] = useState<HTMLElement | null>(null);
+    const theme = useThemeStore((state) => state.theme);
 
     const setRailSlotRef = useCallback((element: HTMLDivElement | null) => {
         railSlotRef.current = element;
         setRailSlotEl(element);
     }, []);
+
+    useEffect(() => {
+        setMobileRailExpanded(false);
+    }, [pathname, search, mobileViewport]);
+
+    useEffect(() => {
+        if (!mobileViewport || !mobileRailExpanded) return;
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            setMobileRailExpanded(false);
+            railCollapseRef.current?.focus();
+        };
+        window.addEventListener("keydown", closeOnEscape);
+        return () => window.removeEventListener("keydown", closeOnEscape);
+    }, [mobileViewport, mobileRailExpanded]);
 
     useEffect(() => {
         const handler = (event: KeyboardEvent) => {
@@ -142,13 +164,22 @@ export function DesignStudioShell() {
     return (
         <WorkspacePage fluid scroll={false}>
             <MonaShellContext.Provider value={shellContext}>
-                <div className={`design-studio-shell ${railCompact ? "is-rail-compact" : ""}`} data-mona-theme="dark">
+                <div className={`design-studio-shell ${effectiveRailCompact ? "is-rail-compact" : ""}`} data-mona-theme={theme}>
+                    {mobileViewport && mobileRailExpanded ? <button type="button" className="mona-rail-scrim" aria-label="收起导航栏" onClick={() => setMobileRailExpanded(false)} /> : null}
                     <aside className="mona-rail" aria-label="设计工作台主导航">
                         <div className="mona-rail-header">
-                            <button type="button" className="mona-rail-collapse" aria-label={railCompact ? "展开导航栏" : "收起导航栏"} title={railCompact ? "展开导航栏" : "收起导航栏"} onClick={() => setRailCompact((v) => !v)}>
-                                {railCompact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+                            <button
+                                type="button"
+                                ref={railCollapseRef}
+                                className="mona-rail-collapse"
+                                aria-label={effectiveRailCompact ? "展开导航栏" : "收起导航栏"}
+                                aria-expanded={!effectiveRailCompact}
+                                title={effectiveRailCompact ? "展开导航栏" : "收起导航栏"}
+                                onClick={() => (mobileViewport ? setMobileRailExpanded((expanded) => !expanded) : setRailCompact((compact) => !compact))}
+                            >
+                                {effectiveRailCompact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
                             </button>
-                            {!railCompact ? (
+                            {!effectiveRailCompact ? (
                                 <MenuTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
                                     <Button className="mona-module-trigger" aria-label={`切换设计工作台模块，当前${activeModule.label}`} aria-keyshortcuts="Meta+K Control+K">
                                         <span className="mona-module-trigger-badge">
@@ -194,9 +225,18 @@ export function DesignStudioShell() {
 
                         <nav className="mona-global-nav" aria-label="工作台导航">
                             {GLOBAL_NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-                                <button key={id} type="button" className={globalView === id ? "is-active" : ""} title={label} onClick={() => setGlobalView(id)}>
+                                <button
+                                    key={id}
+                                    type="button"
+                                    className={globalView === id ? "is-active" : ""}
+                                    title={label}
+                                    onClick={() => {
+                                        setGlobalView(id);
+                                        setMobileRailExpanded(false);
+                                    }}
+                                >
                                     <Icon size={15} strokeWidth={1.75} />
-                                    {!railCompact ? <span>{label}</span> : null}
+                                    {!effectiveRailCompact ? <span>{label}</span> : null}
                                 </button>
                             ))}
                         </nav>
@@ -210,7 +250,7 @@ export function DesignStudioShell() {
                         />
 
                         <div className="mona-rail-footer">
-                            {!railCompact ? (
+                            {!effectiveRailCompact ? (
                                 <>
                                     <StudioTaskLink />
                                     <button type="button" className="mona-rail-tool" onClick={() => useGlobalAgentStore.getState().openAgent()}>
@@ -230,7 +270,7 @@ export function DesignStudioShell() {
                         </div>
                     </aside>
 
-                    <main className="design-studio-main">
+                    <main className="design-studio-main" inert={mobileViewport && mobileRailExpanded ? true : undefined}>
                         <div className="design-studio-content" aria-hidden={globalView ? true : undefined}>
                             <Outlet context={assetContext} />
                         </div>

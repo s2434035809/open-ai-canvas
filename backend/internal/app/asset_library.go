@@ -31,6 +31,7 @@ type UserAssetPageFilter struct {
 	Uncategorized bool
 	Status        string
 	Query         string
+	Scope         string
 }
 
 type CreateAssetFolderRequest struct {
@@ -47,10 +48,13 @@ type MoveUserAssetsRequest struct {
 }
 
 func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter UserAssetPageFilter) (UserAssetPage, error) {
+	if filter.Scope != "" && filter.Scope != "ecommerce" {
+		return UserAssetPage{}, BadAuthRequest("素材范围无效")
+	}
 	page, pageSize = normalizeProjectPage(page, pageSize, 120)
 	repoFilter := repository.UserAssetPageFilter{
 		Kind: filter.Kind, Category: filter.Category, FolderID: filter.FolderID,
-		Uncategorized: filter.Uncategorized, Status: filter.Status, Query: filter.Query,
+		Uncategorized: filter.Uncategorized, Status: filter.Status, Query: filter.Query, Scope: filter.Scope,
 	}
 	assets, total, err := s.repo.UserAssetsPage(userID, page, pageSize, repoFilter)
 	if err != nil {
@@ -67,7 +71,7 @@ func (s *Service) UserAssetsPage(userID string, page int, pageSize int, filter U
 		}
 		rawAssets = append(rawAssets, payload)
 	}
-	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, filter.Status)
+	kindRows, categoryRows, folderRows, err := s.repo.UserAssetFacets(userID, filter.Status, filter.Scope)
 	if err != nil {
 		return UserAssetPage{}, err
 	}

@@ -85,7 +85,7 @@ const workspacePagesByPath = new Map(Object.entries(workspacePages).map(([id, pa
 
 export function workspaceAgentPage(pathname: string, access: PageAccess) {
     const path = pathname.replace(/\/+$/u, "") || "/";
-    const pageId = workspacePagesByPath.get(path === "/create" ? "/" : path);
+    const pageId = path.startsWith("/ecommerce/") ? "ecommerce" : workspacePagesByPath.get(path === "/create" ? "/" : path);
     if (pageId && workspacePageAvailable(pageId, access)) return { context: { kind: "workspace" as const, pageId }, label: workspacePages[pageId].title };
 }
 

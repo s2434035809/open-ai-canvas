@@ -1,0 +1,74 @@
+.decom-welcome-modal .ant-modal-body {
+    padding: 8px 28px 28px;
+}
+
+.decom-welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+}
+
+.decom-welcome-owl {
+    position: relative;
+    width: 154px;
+    aspect-ratio: 480 / 432;
+    overflow: hidden;
+    flex: none;
+}
+
+.decom-welcome-owl > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.decom-welcome-owl .decom-welcome-owl-video {
+    position: absolute !important;
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain;
+}
+
+.decom-welcome-copy h2 {
+    margin: 0;
+    color: var(--user-ink, #17171a);
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+}
+
+.decom-welcome-copy p {
+    max-width: 390px;
+    margin: 8px auto 0;
+    color: var(--user-ink-muted, #66666d);
+    font-size: 13px;
+    line-height: 1.75;
+}
+
+.decom-welcome-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+@media (max-width: 540px) {
+    .decom-welcome-modal {
+        max-width: calc(100vw - 28px);
+        margin-inline: auto;
+    }
+
+    .decom-welcome-modal .ant-modal-body {
+        padding: 4px 18px 22px;
+    }
+
+    .decom-welcome-owl {
+        width: 132px;
+    }
+}

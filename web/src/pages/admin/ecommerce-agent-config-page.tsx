@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { ArrowUpRight, Clapperboard, Image as ImageIcon, Layers3, ListChecks, RefreshCw, ShoppingBag } from "lucide-react";
+import { ArrowUpRight, Clapperboard, Layers3, ListChecks, RefreshCw, ShoppingBag } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { getAdminFeatureAvailability } from "@/services/api/auth";
@@ -58,15 +58,6 @@ export default function EcommerceAgentConfigPage() {
                   action: { label: "去功能开放", run: openFeatures },
               },
               {
-                  key: "image",
-                  title: "图片生成已开放",
-                  description: "商品图按方案逐张出图，走图片生成能力；未开放时用户只能做到确认方案。",
-                  icon: <ImageIcon className="size-4" aria-hidden="true" />,
-                  ready: features.imageWorkbenchEnabled,
-                  required: true,
-                  action: { label: "去功能开放", run: openFeatures },
-              },
-              {
                   key: "models",
                   title: "阶段模型已配置",
                   description: visionReady && planningReady ? "商品识别与整套策划都有可用的识图模型。" : "商品识别或整套策划还没有可用模型，用户点击创作会被拒绝。",
@@ -78,9 +69,9 @@ export default function EcommerceAgentConfigPage() {
               {
                   key: "video",
                   title: "商品视频（可选）",
-                  description: "开启后作品可以一键带入视频生成做成商品视频；需要同时开放视频生成。",
+                  description: "独立开放商品视频，作品可以一键带入；不受通用视频生成开关影响。",
                   icon: <Clapperboard className="size-4" aria-hidden="true" />,
-                  ready: features.ecommerceVideoEnabled && features.videoWorkbenchEnabled,
+                  ready: features.ecommerceVideoEnabled,
                   required: false,
                   action: { label: "去功能开放", run: openFeatures },
               },

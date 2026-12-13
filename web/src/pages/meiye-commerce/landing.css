@@ -1,0 +1,569 @@
+/* The commerce welcome surface is deliberately scoped to the landing route.
+   Existing studio panels keep their original two-column workspace styling. */
+.meiye-commerce-landing {
+    padding: 0;
+}
+
+.meiye-commerce-landing .ecs-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 0 clamp(16px, 3vw, 40px) 40px;
+    scrollbar-gutter: stable;
+}
+
+.meiye-commerce-landing-backdrop {
+    position: absolute;
+    inset: 0 0 auto;
+    height: clamp(230px, 25vw, 320px);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.meiye-commerce-landing-media {
+    position: absolute;
+    top: 0;
+    right: max(0px, calc((100% - 1200px) / 2));
+    width: min(64%, 780px);
+    height: 100%;
+    object-fit: contain;
+    object-position: right center;
+}
+
+.meiye-commerce-landing-media.is-light {
+    display: block;
+}
+
+.meiye-commerce-landing-media.is-dark {
+    display: none;
+}
+
+:where(.dark, [data-theme="dark"]) .meiye-commerce-landing-media.is-light {
+    display: none;
+}
+
+:where(.dark, [data-theme="dark"]) .meiye-commerce-landing-media.is-dark {
+    display: block;
+}
+
+.meiye-commerce-landing-intro {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+    width: min(100%, 1160px);
+    min-height: clamp(230px, 25vw, 320px);
+    padding: 24px 0;
+}
+
+.meiye-commerce-landing-intro h1 {
+    max-width: 620px;
+    margin: 0;
+    color: var(--user-ink);
+    font-family: var(--font-heading, inherit);
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 680;
+    letter-spacing: -0.045em;
+    line-height: 1.14;
+}
+
+.meiye-commerce-landing-intro h1 span {
+    color: var(--user-accent);
+}
+
+.meiye-commerce-landing-intro p {
+    max-width: 560px;
+    margin: 14px 0 0;
+    color: var(--user-ink-muted);
+    font-size: 14px;
+    line-height: 1.75;
+}
+
+.meiye-commerce-landing .ecs-composer {
+    flex: none;
+    box-sizing: border-box;
+    width: min(100%, 1160px);
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    border: 1px solid var(--user-border);
+    box-shadow: var(--elevation-card, 0 8px 28px rgba(20, 20, 30, 0.06));
+}
+
+.meiye-commerce-landing .ecs-composer-scroll {
+    flex: none;
+    overflow: visible;
+    padding: var(--space-4) var(--space-5) var(--space-2);
+    scrollbar-gutter: auto;
+}
+
+.meiye-commerce-landing-product {
+    margin-top: var(--space-3);
+}
+
+.meiye-commerce-landing .ecs-product-slot {
+    min-height: 0;
+    padding: var(--space-3);
+    border: 1px dashed var(--user-border-strong);
+    border-radius: var(--r-lg);
+    background: color-mix(in srgb, var(--user-surface-muted) 54%, transparent);
+}
+
+.meiye-commerce-landing .ecs-product-slot .ecs-note {
+    margin-top: var(--space-2);
+}
+
+.meiye-commerce-landing-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: var(--space-3);
+}
+
+.meiye-commerce-landing-option {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--user-border);
+    border-radius: 999px;
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+    font: inherit;
+    font-size: var(--fs-caption, 12px);
+    font-weight: 550;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.meiye-commerce-landing-option:hover:not(:disabled),
+.meiye-commerce-landing-option.is-open {
+    border-color: var(--user-border-strong);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+}
+
+.meiye-commerce-landing-option:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.meiye-commerce-landing-option:focus-visible {
+    outline: var(--focus-ring-width, 2px) solid var(--ring);
+    outline-offset: 2px;
+}
+
+.meiye-commerce-landing-section[hidden] {
+    display: none !important;
+}
+
+.meiye-commerce-landing-section[data-invalid="true"] {
+    scroll-margin-block: 28px;
+}
+
+.meiye-commerce-landing .ecs-footer {
+    flex-wrap: wrap;
+}
+
+.meiye-commerce-landing-actions,
+.meiye-commerce-landing-feature,
+.ecs-landing-examples {
+    width: min(100%, 1160px);
+}
+
+.meiye-commerce-landing-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.meiye-commerce-landing-actions .ant-btn {
+    min-height: 36px;
+    border-radius: var(--r-md);
+}
+
+.meiye-commerce-landing-feature {
+    flex: none;
+}
+
+.ecs-landing-examples {
+    display: grid;
+    flex: none;
+    gap: clamp(24px, 4vw, 40px);
+    padding-top: 8px;
+}
+
+.ecs-landing-applications,
+.ecs-landing-templates {
+    min-width: 0;
+}
+
+.ecs-landing-section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.ecs-landing-section-heading h2 {
+    margin: 0;
+    color: var(--user-ink);
+    font-size: clamp(17px, 2vw, 21px);
+    font-weight: 640;
+    letter-spacing: -0.025em;
+}
+
+.ecs-landing-section-heading p {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption, 12px);
+}
+
+.ecs-application-mobile-title {
+    display: none;
+}
+
+.ecs-landing-application-grid,
+.ecs-landing-template-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.ecs-landing-application,
+.ecs-landing-template {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-xl, 16px);
+    background: var(--user-surface);
+    color: var(--user-ink);
+}
+
+.ecs-landing-application {
+    position: relative;
+    display: flex;
+    min-height: 220px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0 16px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.ecs-landing-application:hover:not(:disabled),
+.ecs-landing-template:hover {
+    border-color: var(--user-border-strong);
+}
+
+.ecs-landing-application:hover:not(:disabled) {
+    transform: translateY(-2px);
+}
+
+.ecs-landing-application:disabled,
+.ecs-landing-template-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.meiye-commerce-landing .ecs-landing-application-preview {
+    display: block;
+    width: calc(100% + 32px);
+    height: 126px;
+    margin: 0 -16px 4px;
+    object-fit: cover;
+    background: var(--user-surface-muted);
+}
+
+.ecs-landing-application-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--user-surface-muted);
+    color: var(--user-accent);
+}
+
+.ecs-landing-application strong {
+    font-size: 14px;
+    font-weight: 620;
+}
+
+.ecs-landing-application > span:not(.ecs-landing-application-icon) {
+    padding-right: 20px;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption, 12px);
+    line-height: 1.6;
+}
+
+.ecs-landing-application-arrow {
+    position: absolute;
+    right: 14px;
+    bottom: 16px;
+    color: var(--user-ink-soft);
+}
+
+.ecs-landing-template {
+    padding-bottom: 10px;
+}
+
+.ecs-landing-template-button {
+    display: grid;
+    width: 100%;
+    gap: 8px;
+    padding: 0 0 4px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ecs-landing-template-preview {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    background: var(--user-surface-muted);
+}
+
+.ecs-landing-template-preview img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 180ms ease;
+}
+
+.ecs-landing-template-button:hover .ecs-landing-template-preview img {
+    transform: scale(1.025);
+}
+
+.ecs-landing-template-type,
+.ecs-landing-template-use {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 25px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    border-radius: 999px;
+    background: rgba(16, 16, 20, 0.68);
+    color: #fff;
+    font-size: 10px;
+    backdrop-filter: blur(8px);
+}
+
+.ecs-landing-template-type {
+    top: 10px;
+    left: 10px;
+}
+
+.ecs-landing-template-use {
+    right: 10px;
+    bottom: 10px;
+}
+
+.ecs-landing-template-button > strong {
+    padding-inline: 12px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ecs-landing-template-credit {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 12px;
+    color: var(--user-ink-soft);
+    font-size: 10px;
+    text-decoration: none;
+}
+
+.ecs-landing-template-credit[href]:hover {
+    color: var(--user-ink);
+    text-decoration: underline;
+}
+
+@media (max-width: 760px) {
+    .meiye-commerce-landing .ecs-shell {
+        gap: 12px;
+        padding: 0 12px 24px;
+    }
+
+    .meiye-commerce-landing-backdrop,
+    .meiye-commerce-landing-intro {
+        height: 210px;
+        min-height: 210px;
+    }
+
+    .meiye-commerce-landing-media {
+        right: 0;
+        width: 56%;
+    }
+
+    .meiye-commerce-landing-intro {
+        width: 100%;
+        padding: 20px 0;
+    }
+
+    .meiye-commerce-landing-intro h1 {
+        max-width: 58%;
+        font-size: clamp(25px, 7vw, 34px);
+    }
+
+    .meiye-commerce-landing-intro p {
+        max-width: 58%;
+        margin-top: 10px;
+        font-size: 12px;
+        line-height: 1.55;
+    }
+
+    .meiye-commerce-landing .ecs-composer {
+        border-radius: var(--r-xl, 16px);
+    }
+
+    .meiye-commerce-landing .ecs-composer-scroll {
+        padding: 12px;
+    }
+
+    .meiye-commerce-landing-options {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        margin-right: -12px;
+        padding: 0 12px 3px 0;
+        scrollbar-width: none;
+    }
+
+    .meiye-commerce-landing-options::-webkit-scrollbar {
+        display: none;
+    }
+
+    .meiye-commerce-landing-option {
+        min-height: 36px;
+        padding-inline: 10px;
+        white-space: nowrap;
+    }
+
+    .meiye-commerce-landing-actions {
+        justify-content: flex-start;
+    }
+
+    .meiye-commerce-landing-feature {
+        overflow-x: auto;
+    }
+
+    .ecs-landing-examples {
+        gap: 28px;
+        padding-top: 0;
+    }
+
+    .ecs-landing-section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 10px;
+    }
+
+    .ecs-application-desktop-title {
+        display: none;
+    }
+
+    .ecs-application-mobile-title {
+        display: inline;
+    }
+
+    .ecs-landing-application-grid,
+    .ecs-landing-template-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .ecs-landing-application {
+        min-height: 0;
+        gap: 7px;
+        padding: 8px;
+        border-radius: 14px;
+    }
+
+    .meiye-commerce-landing .ecs-landing-application-preview {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        margin: 0 0 2px;
+        border-radius: 10px;
+    }
+
+    .ecs-landing-application-icon,
+    .ecs-landing-application-arrow,
+    .ecs-landing-application > span:not(.ecs-landing-application-icon) {
+        display: none;
+    }
+
+    .ecs-landing-application strong {
+        font-size: 12px;
+    }
+
+    .ecs-landing-template-button {
+        gap: 6px;
+    }
+
+    .ecs-landing-template-type,
+    .ecs-landing-template-use {
+        min-height: 22px;
+        padding-inline: 7px;
+        font-size: 9px;
+    }
+
+    .ecs-landing-template-button > strong {
+        padding-inline: 8px;
+        font-size: 11px;
+    }
+
+    .ecs-landing-template-credit {
+        margin-inline: 8px;
+        font-size: 9px;
+    }
+}
+
+@media (max-width: 380px) {
+    .meiye-commerce-landing .ecs-shell {
+        padding-inline: 10px;
+    }
+
+    .meiye-commerce-landing-intro h1 {
+        max-width: 62%;
+        font-size: 24px;
+    }
+
+    .meiye-commerce-landing-intro p {
+        max-width: 60%;
+        font-size: 11px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .meiye-commerce-landing * {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}

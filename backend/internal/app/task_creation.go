@@ -62,6 +62,22 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if err != nil {
 		return nil, err
 	}
+	if _, exists := normalizedInput["businessContext"]; exists {
+		return nil, BadAuthRequest("业务来源由服务端设置，不能在任务输入中提交")
+	}
+	if req.ecommerceSurface != "" {
+		normalizedInput["businessContext"] = ecommerceTaskBusinessContext(req.ecommerceSurface)
+	}
+	metadata, _ := normalizedInput["metadata"].(map[string]any)
+	if req.creationPrepare == nil {
+		delete(metadata, "ecommerceResumeAfter")
+	}
+	if stringValue(metadata["source"]) == "ecommerce-agent" && stringValue(metadata["stage"]) == ecommercePackageRecognitionStage {
+		if taskType != "canvas_text" || stringValue(normalizedInput["mode"]) != "text" || taskInputUsesCustomChannel(normalizedInput) || taskInputUsesWorkflowProvider(normalizedInput) {
+			return nil, BadAuthRequest("商品识别须使用后台配置的电商识图模型")
+		}
+		req.Operation = "text"
+	}
 	if err := s.requireCreativePluginTask(userID, taskType, normalizedInput); err != nil {
 		return nil, err
 	}
@@ -78,7 +94,7 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	}
 	if metadata, ok := normalizedInput["metadata"].(map[string]any); ok && stringValue(metadata["source"]) == "ecommerce-agent" {
 		stage := stringValue(metadata["stage"])
-		if stage == "planning" || stage == "creative-directions" || stage == "product-understanding" {
+		if stage == "planning" || stage == "creative-directions" || stage == "product-understanding" || stage == ecommercePackageRecognitionStage {
 			setting, settingErr := s.EcommerceAgentSetting()
 			if settingErr != nil {
 				return nil, settingErr
@@ -367,22 +383,40 @@ func (s *Service) frontendModelRoutingEnabled(req CreateTaskRequest) (bool, erro
 func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, operation, workbenchKind string, input map[string]any) error {
 	metadata, _ := input["metadata"].(map[string]any)
 	ecommerceID := strings.TrimSpace(stringValue(metadata["ecommerceProjectId"]))
-	ecommerce := false
+	ecommerce, _ := metadata["ecommerceWorkspace"].(bool)
+	trustedEcommerce := isEcommerceBusinessTask(input)
+	ecommerce = ecommerce || trustedEcommerce
+	ecommerceProject := false
+	if stringValue(metadata["source"]) == "ecommerce-tryon" {
+		if err := s.RequireEcommerceTryOn(userID, stringValue(metadata["tryonFunction"])); err != nil {
+			return err
+		}
+		ecommerce = true
+	}
 	if ecommerceID != "" {
 		if _, err := s.repo.EcommerceProject(userID, ecommerceID); err != nil {
 			return NotFound("电商项目不存在")
 		}
 		ecommerce = true
+		ecommerceProject = true
 	}
 	if projectID = strings.TrimSpace(projectID); projectID != "" && projectID != ecommerceID {
 		if _, err := s.repo.EcommerceProject(userID, projectID); err == nil {
 			ecommerce = true
+			ecommerceProject = true
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
 	}
-	if stringValue(metadata["source"]) == "ecommerce-agent" && !ecommerce {
-		return BadAuthRequest("电商任务必须关联当前用户的电商项目")
+	if stringValue(metadata["source"]) == "ecommerce-agent" {
+		if stringValue(metadata["stage"]) == ecommercePackageRecognitionStage {
+			if taskType != "canvas_text" || stringValue(input["mode"]) != "text" {
+				return BadAuthRequest("商品识别只接收多模态文本任务")
+			}
+			ecommerce = true
+		} else if !ecommerceProject {
+			return BadAuthRequest("电商任务必须关联当前用户的电商项目")
+		}
 	}
 	if ecommerce {
 		if err := s.RequireFeature(FeatureEcommerce); err != nil {
@@ -403,9 +437,15 @@ func (s *Service) requireTaskGenerationFeatures(userID, projectID, taskType, ope
 				return err
 			}
 		}
+		if trustedEcommerce {
+			return nil
+		}
 		return s.RequireFeature(FeatureVideoWorkbench)
 	}
 	if taskType == "canvas_image" || stringValue(input["mode"]) == "image" || workbenchKind == WorkbenchKindImage {
+		if trustedEcommerce {
+			return nil
+		}
 		return s.RequireFeature(FeatureImageWorkbench)
 	}
 	return nil

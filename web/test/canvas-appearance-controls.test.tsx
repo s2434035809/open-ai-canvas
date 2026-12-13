@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import "../src/i18n";
 import { CanvasAppearanceControls } from "../src/components/canvas/canvas-appearance-controls";
 import { canvasThemes } from "../src/lib/canvas-theme";
 import { CANVAS_APPEARANCE_PRESETS, canvasAppearanceBaseTheme, canvasAppearanceForPreset, canvasAppearanceForTheme, updateCustomCanvasAppearance, type CanvasAppearance } from "../src/lib/canvas/canvas-appearance";

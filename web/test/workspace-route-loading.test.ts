@@ -79,6 +79,22 @@ describe("workspace route loading", () => {
         expect(navigation).not.toContain('to: "/home"');
     });
 
+    test("retires the standalone design workspace while preserving the Studio routes", () => {
+        const router = source("../src/router.tsx");
+        const navigation = source("../src/components/layout/workspace-sidebar-nav.tsx");
+        const plugins = source("../src/pages/plugins/index.tsx");
+
+        expect(router).toContain('{ path: DESIGN_STUDIO_ROOT_PATH, element: <Navigate to="/" replace /> }');
+        expect(router).toContain('{ path: `${DESIGN_STUDIO_ROOT_PATH}/*`, element: <Navigate to="/" replace /> }');
+        expect(router).toContain("path: `${DESIGN_STUDIO_ROOT_PATH}/ecommerce/workbench/*`");
+        expect(router).not.toContain("const DesignStudioPage =");
+        expect(router).toContain("const DesignArtModule = lazy(");
+        expect(router).toContain('{ path: "canvas/:documentId?", element: deferred(<DesignArtModule />) }');
+        expect(navigation).not.toContain('id: "design",');
+        expect(plugins).toContain("plugin.manifest.id !== DESIGN_STUDIO_PLUGIN_ID");
+        expect(plugins).not.toContain("applicationOpenRoute");
+    });
+
     test("preloads canvas detail and paints opening feedback before navigation", () => {
         const modules = source("../src/lib/workspace-route-modules.ts");
         const router = source("../src/router.tsx");

@@ -21,7 +21,9 @@ import { downloadBrowserMedia } from "@/services/browser-download";
 import { saveRemoteAssetsNow } from "@/services/user-data-sync";
 import { useAssetStore } from "@/stores/use-asset-store";
 import type { ReferenceVideo } from "@/types/media";
-import { ECOMMERCE_TOOLS, ecommerceToolPath, type EcommerceTool } from "./catalog";
+import { tryOnFunction, type TryOnSlotKey } from "@/pages/ecommerce/tryon/tryon-kinds";
+import { ECOMMERCE_STUDIO_TOOLS, ecommerceToolPath, type EcommerceTool } from "./catalog";
+import { buildMeiyeOutputs, defaultMeiyeOptions, meiyeDraft, meiyeOutputCount, meiyeReferences, runMeiyeSchedule, type MeiyeInput } from "./meiye-workflow";
 import {
     DEFAULT_ECOMMERCE_LOCAL_OPTIONS,
     ecommerceAssetReference,
@@ -81,11 +83,13 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
     const capabilities = useDesignCapabilities();
     const [product, setProduct] = useState<EcommerceMedia>();
     const [references, setReferences] = useState<EcommerceMedia[]>([]);
+    const [meiyeInputs, setMeiyeInputs] = useState<MeiyeInput[]>([]);
+    const [meiyeOptions, setMeiyeOptions] = useState(defaultMeiyeOptions);
     const [sourceVideo, setSourceVideo] = useState<ReferenceVideo>();
     const [instruction, setInstruction] = useState("");
     const [slots, setSlots] = useState(() => createEcommerceSlots(tool));
     const [model, setModel] = useState("");
-    const [ratio, setRatio] = useState("1:1");
+    const [ratio, setRatio] = useState(() => (tool.meiyeFunction ? tryOnFunction(tool.meiyeFunction).defaultRatio : "1:1"));
     const [resolution, setResolution] = useState("2K");
     const [videoSeconds, setVideoSeconds] = useState("6");
     const [modelPreset, setModelPreset] = useState(commerceModelCatalog[0]!.id);
@@ -130,6 +134,9 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
     videoRef.current = sourceVideo;
     const mode = tool.archetype === "ecommerce-video" ? "video" : "image";
     const models = generation.models[mode];
+    const workflowDraft = tool.meiyeFunction ? meiyeDraft(tool.meiyeFunction, meiyeOptions, meiyeInputs, instruction, ratio, resolution) : undefined;
+    if (workflowDraft) workflowDraft.count = meiyeOutputCount(workflowDraft);
+    const outputCount = workflowDraft?.count || slots.length;
 
     const updateOutputs = (next: EcommerceOutput[]) => {
         outputRef.current = next;
@@ -156,11 +163,13 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
         if (videoRef.current?.url.startsWith("blob:")) URL.revokeObjectURL(videoRef.current.url);
         setProduct(undefined);
         setReferences([]);
+        setMeiyeInputs([]);
+        setMeiyeOptions(defaultMeiyeOptions());
         setSourceVideo(undefined);
         setInstruction("");
         const configured = mode === "video" ? generation.config.videoModel : generation.config.imageModel;
         setModel(pickDefaultDesignModel(generation.config, models, "", configured));
-        setRatio("1:1");
+        setRatio(tool.meiyeFunction ? tryOnFunction(tool.meiyeFunction).defaultRatio : "1:1");
         setResolution("2K");
         setVideoSeconds("6");
         setModelPreset(commerceModelCatalog[0]!.id);
@@ -235,7 +244,7 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
                 const saved = await getDesignDocument(preference.id, controller.signal);
                 const values = saved.doc.metadata?.ecommerceFavorites;
                 if (!Array.isArray(values) || values.some((value) => typeof value !== "string")) throw new Error("常用工具记录格式无效");
-                setFavorites(values.filter((id) => ECOMMERCE_TOOLS.some((entry) => entry.id === id)));
+                setFavorites(values.filter((id) => ECOMMERCE_STUDIO_TOOLS.some((entry) => entry.id === id)));
                 favoriteDocument.current = preference.id;
             }
             setFavoritesLoaded(true);
@@ -327,18 +336,41 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
                 if (tool.archetype === "local-utility") setReferences(imported.slice(1));
             }
         });
-    const importAssets = useCallback(async (items: InsertAssetPayload[]) => {
-        const asReference = assetReferenceMode.current;
-        return work(async (signal) => {
-            const imported = await Promise.all(items.map((item) => ecommerceAssetReference(item, signal)));
-            signal.throwIfAborted();
-            if (asReference) setReferences((current) => [...current, ...imported].slice(0, 12));
-            else {
-                setProduct(imported[0]);
-                if (imported.length > 1) setReferences(imported.slice(1, 13));
+    const importMeiyeFiles = (slot: TryOnSlotKey, files: File[]) =>
+        work(async (signal) => {
+            const config = tool.meiyeFunction && tryOnFunction(tool.meiyeFunction).slots.find((entry) => entry.key === slot);
+            if (!config) throw new Error("此工作流没有这个素材位置");
+            const current = meiyeInputs.filter((input) => input.slot === slot);
+            if (current.length + files.length > config.max) throw new Error(`${config.label}最多上传 ${config.max} 张，请先移除多余素材`);
+            const imported: MeiyeInput[] = [];
+            for (const file of files) {
+                signal.throwIfAborted();
+                imported.push({ slot, media: await readEcommerceImage(file) });
             }
+            signal.throwIfAborted();
+            setMeiyeInputs((inputs) => [...inputs, ...imported]);
         });
-    }, []);
+    const importAssets = useCallback(
+        async (items: InsertAssetPayload[]) => {
+            const asReference = assetReferenceMode.current;
+            return work(async (signal) => {
+                const imported = await Promise.all(items.map((item) => ecommerceAssetReference(item, signal)));
+                signal.throwIfAborted();
+                if (tool.meiyeFunction) {
+                    const slot = tryOnFunction(tool.meiyeFunction).slots[0]!;
+                    if (imported.length > slot.max) throw new Error(`${slot.label}最多选择 ${slot.max} 张素材`);
+                    setMeiyeInputs((current) => [...current.filter((input) => input.slot !== slot.key), ...imported.map((media) => ({ slot: slot.key, media }))]);
+                    return;
+                }
+                if (asReference) setReferences((current) => [...current, ...imported].slice(0, 12));
+                else {
+                    setProduct(imported[0]);
+                    if (imported.length > 1) setReferences(imported.slice(1, 13));
+                }
+            });
+        },
+        [tool.meiyeFunction],
+    );
     useEffect(() => {
         if (!assetContext?.assets.length || busy || sourceInputs.current === assetContext.assets) return;
         sourceInputs.current = assetContext.assets;
@@ -386,6 +418,12 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
         });
 
     const prepareInputs = async (signal: AbortSignal) => {
+        if (tool.meiyeFunction) {
+            const uploaded = await Promise.all(meiyeInputs.map(async (input) => ({ ...input, media: await uploadEcommerceMedia(input.media, signal) })));
+            signal.throwIfAborted();
+            if (mounted.current) setMeiyeInputs(uploaded);
+            return { product: uploaded[0]?.media, references: uploaded.slice(1).map((input) => input.media), meiyeInputs: uploaded };
+        }
         const uploaded = product ? await uploadEcommerceMedia(product, signal) : undefined;
         const others = await Promise.all(references.map((reference) => uploadEcommerceMedia(reference, signal)));
         signal.throwIfAborted();
@@ -393,7 +431,7 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
             setProduct(uploaded);
             setReferences(others);
         }
-        return { product: uploaded, references: others };
+        return { product: uploaded, references: others, meiyeInputs: undefined };
     };
     const snapshot = (prepared: { product?: EcommerceMedia; references: EcommerceMedia[] }, batchOutputs = outputRef.current): EcommerceBatch => ({
         version: 1,
@@ -407,6 +445,7 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
         slots,
         outputs: batchOutputs,
         analysis,
+        ...(tool.meiyeFunction ? { meiye: { options: meiyeOptions, slots: meiyeInputs.map((input) => input.slot) } } : {}),
         settings: { outputLanguage, background, quality, modelPreset, pose, videoSeconds, localOptions },
         sourceVideo: sourceVideo?.storageKey ? { storageKey: sourceVideo.storageKey, name: sourceVideo.name, mimeType: sourceVideo.type, bytes: sourceVideo.bytes } : undefined,
         createdAt: new Date().toISOString(),
@@ -523,38 +562,43 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
         work(async (signal) => {
             stopLocalSave();
             if (tool.archetype === "local-utility") throw new Error("此工具仅执行本地图片处理，请使用“开始本地处理”");
-            if (!product) throw new Error("请先上传商品图片");
+            if (!tool.meiyeFunction && !product) throw new Error("请先上传商品图片");
             if (!model || !models.includes(model)) throw new Error("请选择当前系统可用的生成模型");
-            if (!instruction.trim()) throw new Error("请填写商品卖点或创作要求");
+            if (!tool.meiyeFunction && !instruction.trim()) throw new Error("请填写商品卖点或创作要求");
             const prepared = await prepareInputs(signal);
             const preset = commerceModelCatalog.find((entry) => entry.id === modelPreset);
             const selected = only ? [slots.find((slot) => slot.id === only.slotId) || { id: only.slotId, purpose: only.name, prompt: only.prompt, ratio: only.ratio, resolution: only.resolution }] : slots;
             if (selected.length < 1 || selected.length > MAX_ECOMMERCE_OUTPUTS) throw new Error("每批生成数量必须为 1–20");
-            const generated: EcommerceOutput[] = selected.map((slot) => {
-                if (!slot.purpose.trim()) throw new Error("请补全每张图片的用途");
-                const size = resolveEcommerceSlotSize(slot, { ratio, resolution });
-                return {
-                    id: crypto.randomUUID(),
-                    slotId: slot.id,
-                    name: slot.purpose,
-                    kind: mode,
-                    status: "queued",
-                    prompt: [
-                        tool.name,
-                        `用途：${slot.purpose}`,
-                        instruction,
-                        slot.prompt,
-                        `背景：${background}；质量要求：${quality}；画面文字：${outputLanguage}。`,
-                        tool.archetype === "model-tryon" ? `${preset ? ecommerceModelIdentity(preset) : "模特形象以用户上传的参考图为准。"}\n姿势与场景：${pose || "自然站姿，完整展示商品"}` : "",
-                        "严格保持参考商品的形状、颜色、商标、材质与细节，不擅自添加未经证实的产品声明。",
-                    ]
-                        .filter(Boolean)
-                        .join("\n"),
-                    ratio: size.ratio,
-                    resolution: size.resolution,
-                    sources: [ecommerceSourceImage(prepared.product!)],
-                };
-            });
+            const generated: EcommerceOutput[] =
+                tool.meiyeFunction && workflowDraft && prepared.meiyeInputs
+                    ? only
+                        ? [{ ...only, id: crypto.randomUUID(), status: "queued", storageKey: undefined, url: undefined, taskId: undefined, assetId: undefined, error: undefined }]
+                        : buildMeiyeOutputs({ ...meiyeDraft(tool.meiyeFunction, meiyeOptions, prepared.meiyeInputs, instruction, ratio, resolution), count: workflowDraft.count }, prepared.meiyeInputs)
+                    : selected.map((slot) => {
+                          if (!slot.purpose.trim()) throw new Error("请补全每张图片的用途");
+                          const size = resolveEcommerceSlotSize(slot, { ratio, resolution });
+                          return {
+                              id: crypto.randomUUID(),
+                              slotId: slot.id,
+                              name: slot.purpose,
+                              kind: mode,
+                              status: "queued",
+                              prompt: [
+                                  tool.name,
+                                  `用途：${slot.purpose}`,
+                                  instruction,
+                                  slot.prompt,
+                                  `背景：${background}；质量要求：${quality}；画面文字：${outputLanguage}。`,
+                                  tool.archetype === "model-tryon" ? `${preset ? ecommerceModelIdentity(preset) : "模特形象以用户上传的参考图为准。"}\n姿势与场景：${pose || "自然站姿，完整展示商品"}` : "",
+                                  "严格保持参考商品的形状、颜色、商标、材质与细节，不擅自添加未经证实的产品声明。",
+                              ]
+                                  .filter(Boolean)
+                                  .join("\n"),
+                              ratio: size.ratio,
+                              resolution: size.resolution,
+                              sources: [ecommerceSourceImage(prepared.product!)],
+                          };
+                      });
             if (!only) releaseOutputs();
             const combined = only ? outputRef.current.map((output) => (output.id === only.id ? generated[0]! : output)) : generated;
             updateOutputs(combined);
@@ -565,66 +609,78 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
                 combined[index] = { ...combined[index]!, ...patch };
                 updateOutputs([...combined]);
             };
-            let next = 0,
-                completed = 0;
-            await Promise.all(
-                Array.from({ length: Math.min(3, generated.length) }, async () => {
-                    while (next < generated.length && !signal.aborted) {
-                        const output = generated[next++]!;
-                        patchOutput(output.id, { status: "running" });
-                        try {
-                            const result = await generation.run({
-                                mode,
-                                model,
-                                toolId: tool.id,
-                                prompt: output.prompt,
-                                referenceImages: [prepared.product!, ...prepared.references],
-                                referenceVideos: sourceVideo ? [sourceVideo] : undefined,
-                                signal,
-                                configOverrides: { size: output.ratio, imageResolution: output.resolution, count: "1", videoSeconds },
-                                metadata: { designDocumentId: documentRef.current, slotId: output.slotId, purpose: output.name },
-                                onTaskUpdate: (task) => patchOutput(output.id, { taskId: task.id }),
-                            });
-                            const media = mode === "video" ? result.video : result.images?.[0];
-                            if (!media) throw new Error(`模型未返回${mode === "video" ? "视频" : "图片"}结果`);
-                            if (mode === "image" && result.images?.length !== 1) throw new Error("该用途应返回一张图片，模型返回数量不匹配，请重试");
-                            signal.throwIfAborted();
-                            let storageKey = media.storageKey;
-                            let width = media.width,
-                                height = media.height,
-                                bytes = media.bytes,
-                                mimeType = media.mimeType;
-                            if (!storageKey || !width || !height || !mimeType || bytes == null) {
-                                const blob = await creativeResultBlob(media, signal);
-                                if (!blob.type.startsWith(`${mode}/`)) throw new Error("通道返回了无法识别的媒体类型");
-                                bytes = blob.size;
-                                mimeType = blob.type;
-                                if (mode === "image" && (!width || !height)) {
-                                    const url = URL.createObjectURL(blob);
-                                    try {
-                                        const image = await loadRasterImage(url, signal);
-                                        width = image.naturalWidth;
-                                        height = image.naturalHeight;
-                                    } finally {
-                                        URL.revokeObjectURL(url);
-                                    }
-                                }
-                                if (mode === "video" && (!width || !height)) {
-                                    const size = await readEcommerceVideoSize(blob, signal);
-                                    width = size.width;
-                                    height = size.height;
-                                }
-                                if (!storageKey) storageKey = resourceStorageKey((await uploadResourceFile(blob, mode, { fileName: output.name, width, height, signal })).id);
+            let completed = 0;
+            const runOutput = async (output: EcommerceOutput) => {
+                patchOutput(output.id, { status: "running" });
+                try {
+                    const referenceImages = tool.meiyeFunction
+                        ? meiyeReferences(
+                              output,
+                              [prepared.product, ...prepared.references].filter((media): media is EcommerceMedia => Boolean(media)),
+                              combined,
+                          )
+                        : [prepared.product!, ...prepared.references];
+                    const result = await generation.run({
+                        mode,
+                        model,
+                        toolId: tool.id,
+                        prompt: output.prompt,
+                        referenceImages,
+                        referenceVideos: sourceVideo ? [sourceVideo] : undefined,
+                        signal,
+                        configOverrides: { size: output.ratio, imageResolution: output.resolution, count: "1", videoSeconds },
+                        metadata: { designDocumentId: documentRef.current, slotId: output.slotId, purpose: output.name },
+                        onTaskUpdate: (task) => patchOutput(output.id, { taskId: task.id }),
+                    });
+                    const media = mode === "video" ? result.video : result.images?.[0];
+                    if (!media) throw new Error(`模型未返回${mode === "video" ? "视频" : "图片"}结果`);
+                    if (mode === "image" && result.images?.length !== 1) throw new Error("该用途应返回一张图片，模型返回数量不匹配，请重试");
+                    signal.throwIfAborted();
+                    let storageKey = media.storageKey;
+                    let width = media.width,
+                        height = media.height,
+                        bytes = media.bytes,
+                        mimeType = media.mimeType;
+                    if (!storageKey || !width || !height || !mimeType || bytes == null) {
+                        const blob = await creativeResultBlob(media, signal);
+                        if (!blob.type.startsWith(`${mode}/`)) throw new Error("通道返回了无法识别的媒体类型");
+                        bytes = blob.size;
+                        mimeType = blob.type;
+                        if (mode === "image" && (!width || !height)) {
+                            const url = URL.createObjectURL(blob);
+                            try {
+                                const image = await loadRasterImage(url, signal);
+                                width = image.naturalWidth;
+                                height = image.naturalHeight;
+                            } finally {
+                                URL.revokeObjectURL(url);
                             }
-                            patchOutput(output.id, { status: "completed", storageKey, width, height, mimeType, bytes, url: resolveResourceUrl(storageKey) });
-                        } catch (cause) {
-                            patchOutput(output.id, { status: signal.aborted ? "cancelled" : "error", error: message(cause) });
                         }
-                        completed++;
-                        if (mounted.current) setProgress(`${completed} / ${generated.length} 已处理`);
+                        if (mode === "video" && (!width || !height)) {
+                            const size = await readEcommerceVideoSize(blob, signal);
+                            width = size.width;
+                            height = size.height;
+                        }
+                        if (!storageKey) storageKey = resourceStorageKey((await uploadResourceFile(blob, mode, { fileName: output.name, width, height, signal })).id);
                     }
-                }),
-            );
+                    patchOutput(output.id, { status: "completed", storageKey, width, height, mimeType, bytes, url: resolveResourceUrl(storageKey) });
+                } catch (cause) {
+                    patchOutput(output.id, { status: signal.aborted ? "cancelled" : "error", error: message(cause) });
+                }
+                completed++;
+                if (mounted.current) setProgress(`${completed} / ${generated.length} 已处理`);
+            };
+            if (tool.meiyeFunction) await runMeiyeSchedule(generated, runOutput, signal);
+            else {
+                let next = 0;
+                await Promise.all(
+                    Array.from({ length: Math.min(3, generated.length) }, async () => {
+                        while (next < generated.length && !signal.aborted) {
+                            await runOutput(generated[next++]!);
+                        }
+                    }),
+                );
+            }
             if (signal.aborted)
                 for (const output of combined)
                     if (output.status === "queued") {
@@ -843,7 +899,7 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
             signal.throwIfAborted();
             const record = await getDesignDocument(id, signal);
             const batch = readEcommerceBatch(record.doc);
-            const target = ECOMMERCE_TOOLS.find((entry) => entry.id === batch.toolId);
+            const target = ECOMMERCE_STUDIO_TOOLS.find((entry) => entry.id === batch.toolId);
             if (!target) throw new Error("此记录对应的工具已不存在");
             if (target.id !== tool.id) {
                 const pathname = ecommerceToolPath(target);
@@ -858,6 +914,13 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
             previousTool.current = target.id;
             setProduct(restoredProduct);
             setReferences(restoredReferences);
+            if (target.meiyeFunction) {
+                if (!batch.meiye) throw new Error("此梅野记录缺少素材位置，请重新创建批次");
+                const media = [restoredProduct, ...restoredReferences].filter((entry): entry is EcommerceMedia => Boolean(entry));
+                if (media.length !== batch.meiye.slots.length) throw new Error("梅野记录的素材数量与位置不一致");
+                setMeiyeInputs(media.map((entry, index) => ({ slot: batch.meiye!.slots[index]!, media: entry })));
+                setMeiyeOptions(batch.meiye.options);
+            }
             setInstruction(batch.instruction);
             setSlots(batch.slots);
             setModel(batch.model);
@@ -915,6 +978,13 @@ export function useEcommerceWorkspace(tool: EcommerceTool) {
         tool,
         product,
         references,
+        meiyeInputs,
+        meiyeOptions,
+        setMeiyeOptions,
+        workflowDraft,
+        outputCount,
+        importMeiyeFiles,
+        removeMeiyeInput: (id: string) => setMeiyeInputs((inputs) => inputs.filter((input) => input.media.id !== id)),
         sourceVideo,
         instruction,
         setInstruction,

@@ -19,7 +19,7 @@ import { FOLDER_COLLAPSED_HEIGHT, FOLDER_COLLAPSED_WIDTH, isCanvasFolderNode, is
 import { ensureMediaNodeMinimumSize } from "@/lib/canvas/canvas-node-size";
 import { nodeGenerationPrompt } from "@/lib/canvas/generation-contract";
 import type { PublicCanvasShareProject } from "@/services/api/canvas-share";
-import { useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
+import { useActiveTheme, useCanvasThemeStore } from "@/stores/canvas/use-canvas-theme-store";
 import { CanvasNodeType, type CanvasNodeData, type Position, type ViewportTransform } from "@/types/canvas";
 
 type ContextMenu = { x: number; y: number; world: Position; nodeId?: string };
@@ -48,7 +48,8 @@ export function ReadOnlyCanvasStage({
 }: ReadOnlyCanvasStageProps) {
     const { message } = App.useApp();
     const colorTheme = useCanvasThemeStore((state) => state.theme);
-    const theme = canvasThemes[colorTheme];
+    const uiTheme = useActiveTheme();
+    const theme = canvasThemes[uiTheme];
     const containerRef = useRef<HTMLDivElement>(null);
     const viewportRef = useRef<ViewportTransform>({ x: 0, y: 0, k: 1 });
     const dragRef = useRef<DragState | null>(null);
@@ -482,7 +483,7 @@ export function ReadOnlyCanvasStage({
 }
 
 function SharedContextMenu({ menu, allowTempNodes, onAdd, onInfo, onUnauthorized }: { menu: ContextMenu; allowTempNodes: boolean; onAdd: (type: CanvasNodeType) => void; onInfo: () => void; onUnauthorized: () => void }) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     return (
         <div
             data-canvas-no-zoom
@@ -520,7 +521,7 @@ function MenuButton({ icon, label, onClick }: { icon: ReactNode; label: string; 
 }
 
 function SharedConfigNode({ node, onUnauthorized }: { node: CanvasNodeData; onUnauthorized: () => void }) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     return (
         <div className="flex h-full w-full flex-col overflow-hidden rounded-[var(--panel-radius)]">
             <div className="flex h-10 shrink-0 items-center gap-2 border-b px-4" style={{ background: theme.node.panel, borderColor: theme.node.stroke }}>
@@ -548,7 +549,7 @@ function SharedConfigNode({ node, onUnauthorized }: { node: CanvasNodeData; onUn
 }
 
 function SharedScriptNode({ node, onUnauthorized }: { node: CanvasNodeData; onUnauthorized: () => void }) {
-    const theme = canvasThemes[useCanvasThemeStore((state) => state.theme)];
+    const theme = canvasThemes[useActiveTheme()];
     const rows = node.metadata?.storyboard?.rows || [];
     return (
         <div className="flex h-full w-full flex-col overflow-hidden rounded-[var(--panel-radius)]">

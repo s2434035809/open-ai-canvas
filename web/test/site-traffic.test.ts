@@ -183,6 +183,10 @@ describe("site traffic fixed registry", () => {
             ["/assets", "assets"],
             ["/tasks", "history"],
             ["/ecommerce", "ecommerce"],
+            ["/ecommerce/workbench", "ecommerce"],
+            ["/ecommerce/workbench/image", "ecommerce"],
+            ["/ecommerce/workbench/agent?project=private-project#private", "ecommerce"],
+            ["/ECOMMERCE/WORKBENCH/IMAGE/", "ecommerce"],
             ["/projects/new", "drama"],
             ["/projects/private/e/private-episode", "drama"],
             ["/skills/private/edit", "skills"],
@@ -199,6 +203,9 @@ describe("site traffic fixed registry", () => {
         for (const path of [
             "/inspirations",
             "/ecommerce-pipeline/private-folder",
+            "/ecommerce/private",
+            "/ecommerce/workbench-private",
+            "/ecommerce/workbenches/private",
             "/welcome/",
             "/plugins",
             "/plugins/eagle",
@@ -613,8 +620,16 @@ describe("site traffic explicit production wiring", () => {
 
     test("new-canvas explicit handlers count once and destination auto-create effects do not count", async () => {
         const canvas = await source("pages/canvas/index.tsx");
-        expect(canvas).toMatch(/const createAndEnter = \(\) => \{\s*trackSiteTrafficAction\("new_canvas"\);/);
-        expect(canvas.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
+        const blankCanvasHandler = canvas.slice(canvas.indexOf("    const createAndEnterWithTitle ="), canvas.indexOf("    const createAndEnter ="));
+        const conversationHandler = canvas.slice(canvas.indexOf("    const launchConversation ="), canvas.indexOf("    const filteredProjects ="));
+        for (const handler of [blankCanvasHandler, conversationHandler]) {
+            expect(handler).toContain('trackSiteTrafficAction("new_canvas")');
+            expect(handler.match(/trackSiteTrafficAction\(/g)).toHaveLength(1);
+            expect(handler).toContain("createDraftProject(");
+        }
+        expect(canvas).toContain("const createAndEnter = () => createAndEnterWithTitle()");
+        expect(canvas).toContain("onBlankCanvas={createAndEnter} onLaunch={launchConversation}");
+        expect(canvas.match(/trackSiteTrafficAction\(/g)).toHaveLength(2);
         expect(await source("pages/canvas/use-canvas-project-lifecycle.ts")).toMatch(/const createAndOpenProject = useCallback\(\(\) => \{\s*trackSiteTrafficAction\("new_canvas"\);/);
         expect(await source("pages/create/creation-recent-canvases.tsx")).toContain('trackSiteTrafficAction("new_canvas")');
         expect(await source("pages/inspirations/index.tsx")).not.toContain("trackSiteTrafficAction");

@@ -1,8 +1,9 @@
 import source from "./catalog.generated.json";
+import { TRYON_FUNCTIONS, type TryOnFunction } from "@/pages/ecommerce/tryon/tryon-kinds";
 
 export const ECOMMERCE_ARCHETYPES = ["multi-slot-image", "single-image-edit", "model-tryon", "ecommerce-video", "text-and-listing", "local-utility", "one-sentence-agent"] as const;
 export type EcommerceArchetype = (typeof ECOMMERCE_ARCHETYPES)[number];
-export type EcommerceTool = { id: string; slug: string; name: string; categorySlug: string; categoryName: string; archetype: EcommerceArchetype; description: string; isLearning: boolean };
+export type EcommerceTool = { id: string; slug: string; name: string; categorySlug: string; categoryName: string; archetype: EcommerceArchetype; description: string; isLearning: boolean; meiyeFunction?: TryOnFunction };
 export type EcommerceCategory = { id: string; slug: string; name: string; tools: EcommerceTool[] };
 
 const categorySlugs = [
@@ -81,14 +82,25 @@ export const ECOMMERCE_CATEGORIES: EcommerceCategory[] = Object.entries(source).
 export const ECOMMERCE_TOOLS = ECOMMERCE_CATEGORIES.flatMap((category) => category.tools);
 export const ECOMMERCE_SCENE_TOOLS = ECOMMERCE_TOOLS.filter((tool) => !tool.isLearning);
 
+// The generated scene catalog retains its original source. MeiYe's specialized
+// workflows are registered separately and use the same Studio generation engine.
+export const MEIYE_CATEGORY: EcommerceCategory = {
+    id: "meiye",
+    slug: "meiye",
+    name: "梅野模特与服装",
+    tools: TRYON_FUNCTIONS.map((fn) => ({ id: `meiye/${fn.id}`, slug: fn.id, name: fn.label, categorySlug: "meiye", categoryName: "梅野模特与服装", archetype: "model-tryon", description: fn.description, isLearning: false, meiyeFunction: fn.id })),
+};
+export const ECOMMERCE_STUDIO_CATEGORIES = [MEIYE_CATEGORY, ...ECOMMERCE_CATEGORIES];
+export const ECOMMERCE_STUDIO_TOOLS = ECOMMERCE_STUDIO_CATEGORIES.flatMap((category) => category.tools);
+
 export function resolveEcommerceRoute(categorySlug?: string, toolSlug?: string): EcommerceTool | undefined {
     if (!categorySlug && !toolSlug) return ECOMMERCE_TOOLS[0];
-    return ECOMMERCE_CATEGORIES.find((category) => category.slug === categorySlug)?.tools.find((tool) => tool.slug === toolSlug);
+    return ECOMMERCE_STUDIO_CATEGORIES.find((category) => category.slug === categorySlug)?.tools.find((tool) => tool.slug === toolSlug);
 }
 
 export function searchEcommerceCatalog(query: string, favoriteIds?: readonly string[]): EcommerceCategory[] {
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    return ECOMMERCE_CATEGORIES.map((category) => ({
+    return ECOMMERCE_STUDIO_CATEGORIES.map((category) => ({
         ...category,
         tools: category.tools.filter((tool) => (!favoriteIds || favoriteIds.includes(tool.id)) && words.every((word) => `${category.name} ${tool.name}`.toLocaleLowerCase().includes(word))),
     })).filter((category) => category.tools.length > 0);

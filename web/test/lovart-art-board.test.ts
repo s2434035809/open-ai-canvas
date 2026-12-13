@@ -2,13 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { workspaceNavActiveId } from "../src/components/layout/workspace-sidebar-nav";
+import { buildNav, workspaceNavActiveId } from "../src/components/layout/workspace-sidebar-nav";
 import { parseCloudAgentFormAnswer } from "../src/components/canvas/canvas-cloud-agent-chat-ui";
 import { buildXiaoyingMemoryPromptPrefix, computeXiaoyingLevel, useArtXiaoyingStore } from "../src/pages/art/art-xiaoying-memory-store";
 import { projectCreationAgentConversation } from "../src/pages/create/creation-agent-conversation";
 import { LOVART_ASPECT_GRID, normalizeBackendAspect } from "../src/pages/design/modules/art/design-art-gen-popover";
 import { ALL_IMAGE_TOOLS_META } from "../src/pages/design/modules/art/design-art-selection-bar";
 import { extractActiveCreationAgentQuestion } from "../src/pages/design/shared/design-xiaoying-thread";
+import { defaultFeatureAvailability } from "../src/stores/use-user-store";
+import type { TFunction } from "i18next";
 
 describe("Lovart 2.0 standalone Creative Board parity", () => {
     test("mounts Creative Board (/art) directly below Short Drama (/projects) in primary sidebar", () => {
@@ -24,6 +26,15 @@ describe("Lovart 2.0 standalone Creative Board parity", () => {
         expect(workspaceNavActiveId("/art/schedules")).toBe("art");
         expect(workspaceNavActiveId("/art/xiaoying")).toBe("art");
         expect(workspaceNavActiveId("/art/canvas/doc-123")).toBe("art");
+    });
+
+    test("keeps the four Studio destinations and removes the standalone Design Studio entry", () => {
+        const nav = buildNav({ ...defaultFeatureAvailability, shortDramaEnabled: true, ecommerceEnabled: true }, false, ((key: string) => key) as TFunction, false);
+        const studio = nav.groups.find((group) => group.kind === "studio");
+        const ids = nav.groups.flatMap((group) => group.items.map((item) => item.id));
+
+        expect(studio?.items.map((item) => item.id)).toEqual(["canvas", "projects", "art", "ecommerce"]);
+        expect(ids).not.toContain("design");
     });
 
     test("persists Xiaoying persona memories, design commissions, brand kits, and custom toolbar", () => {

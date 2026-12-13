@@ -5,6 +5,19 @@ description: 当前项目已实现功能的手工验证清单与未确认边界
 
 # 待测试
 
+## Dev13000 Studio 梅野电商原生合并（2026-12-11）
+
+- 已实现：从 MeiYe 固定提交 `028ef46401ec5184b21505758a7151c362845251` 合入电商工作台，入口为 Studio 电商的「梅野工作台」。原生路由 `/plugins/design/ecommerce/workbench` 提供商品图片、商品视频、节点画布、主图与详情套餐、批量换装、电商策划、视频模板及作品；保留既有 Studio 场景目录并增加13种模特与服装流程。未接入来源独立首页、短剧工作台或后台壳。
+- 已处理：同名 API、模型选择器和画布节点合同冲突，来源悬空跳转、资源变体、图片预览、真实商品识别报价，以及来源草稿与宿主电商草稿的小键和 localforage checkpoint 冲突。工作台任务携带电商入口标识，服务端增加电商及实际媒体功能校验，仍保留归属、资源、任务与计费校验。
+- 已迁入：4,784个随附素材文件，228,757,723字节；逐文件 SHA-256 与固定来源一致，0覆盖、0冲突，保留字体许可证。来源空的模板和模型集合保持空态，不补造数据。
+- 前端隔离验证：9份新增专项与2份既有电商专项共91 pass／0 fail／2,226次断言；覆盖图关系、几何、封面、工作流、作品、执行回执、会话及三个真实存储隔离场景。201份相关TS／TSX文件 ESLint为0 error／0 warning；fresh完整前端 `bun run build`（包含 `tsc --noEmit`）退出0，保留项目既有的大分块及重复动静态导入提示。
+- 后端合入执行快照、批次与自动套餐、换装知识、批次删除与OCR，不新增表或列。最终隔离专项合计526个顶层 pass／7 skip／0 fail（含子测试1160 pass／25 skip）；真实Tesseract像素识别通过，47个改动Go文件gofmt与差异检查通过，当前后端改动与测试快照SHA-256一致。参考详情规划的宿主冲突已修复并回归；PostgreSQL并发、显式live知识同步和既有暂缓测试按原约定跳过，不算运行通过。
+- 验证证据：`.local/tmp/dev-optimization-20261211/` 的 `commerce-assets-manifest.json`、`commerce-migration-tests-final.log`、`commerce-migration-eslint-final.log`、`commerce-migration-build-final.log`、`commerce-backend-tests-results.json` 和 `backend-status.md`；API、存储和部署依赖见[梅野电商工作台](../overview/meiye-studio)。
+- 真实页面检查发现Dev运行配置中的 `design-studio` 被管理员停用，现有用户启用状态仍保留；正式根路径仍为 `/plugins/design`。工作台沿用插件守卫，未绕过停用配置。Dev服务更新、插件可用配置及下列真实交互由联合验收继续记录，自动专项不代替整条生成流程。
+- [ ] Dev13000登录态逐页核对桌面与手机浅暗主题、导航返回、画布拖拽／缩放、弹窗、空态和内容滚动；检查迁入图片、模特与服装图库及字体实际加载。
+- [ ] 用当前账号真实素材和已配置模型完成商品识别→方案确认→生成→结果回传→作品保存／导出，核对刷新恢复、部分失败重试、取消、首张依赖及费用；验证已有Studio场景和其他账号草稿不受覆盖。
+- [ ] 用更新后的后端镜像在真实API识别一张自有商品图片并核对原图像素框；验证当前账号无权资源、功能关闭、在途批次删除和版本冲突的明确失败。专用舞蹈流水线、来源空模板数据和未迁入短剧功能不在本次承诺范围。
+
 ## Dev13000 首页原 IP 居中钓星（2026-12-04）
 
 - 已实现：首页保留项目原猫头鹰 IP、橙色围巾、完整船与湖景背景，接入 Google Flow「帧」模式生成的浅色日景、暗色夜景两条 8 秒钓星动画及对应封面。资源为 `web/public/studio/aklio-home-fishing-{dawn,night}-8s-v1.{mp4,jpg}`，未抠图或替换角色设计。
@@ -6710,3 +6723,76 @@ URL 使用归属校验后的资源访问地址，本地存储也可签发厂商�
 - 已补测试：新增 `agent-global-elevation` 专项覆盖 token 顺序、Portal、页面入口策略、主题继承、真实 Dropdown、停靠布局和快捷键；扩展 launcher 生命周期与模型选择测试，并核对记忆、MCP、引用及预览等相关浮层的层级传递。
 - 自动验证：隔离副本 `bun run typecheck` 与 `bun run lint` 通过；54 个 Agent／Cloud Agent 及相关浮层测试文件共 381 pass／0 fail／1935 次断言。详细日志保存在 `.local/tmp/global-agent-elevation-20261208/agent-cloud-tests-final.log`。
 - [ ] 尚未做真实浏览器的视觉与交互验收；菜单、弹窗和 Toast 在不同页面及主题下的实机叠层表现仍待浏览器确认。自动化结果不代替该项验收。
+
+## Dev13000 六项优化联合验收补充（2026-12-11）
+
+- 最终状态：Studio 插件已通过现有管理员可用性入口在本地 Dev 开启；保留原有用户启用状态与插件守卫，没有绕开业务授权。旧段落记录的是联测开始时的停用状态。最终验收使用 `http://127.0.0.1:13000`，未部署生产。
+- 侧边栏：普通工作区 64px、Studio 56px 收缩栏的导航图标及猫头鹰均居中；保存的控件中心测量分别为 X=32、X=28。证据：`.local/tmp/dev-optimization-20261211/browser/sidebar-64-metrics.json`、`sidebar-final-64-light.jpg`、`sidebar-final-56-light.jpg`。
+- 文本模型：创作模块重新显示共享文本 `ModelPicker`，接入原有文本模型配置与持久化；真实页面已验收浅色／深色显示和切换，未提交生成任务。证据：`browser/art-text-model-pinterest-light.jpg`。
+- Pinterest：自定义搜索词保留为草稿／提交查询，翻页沿用提交值；旧请求不会覆盖较新的词，空结果或错误不替换回“极简海报”。真实页面输入“咖啡节海报”后查询值与错误状态保持一致。外部 Pinterest 实际返回 HTTP 403（未取得 CSRF），因此不能认定外部图片搜索已成功。证据：`browser/pinterest-query-kept-error.jpg`、`pinterest-network-check.go`。
+- 图片放大：选中图片／SVG 后可打开预览，支持缩放、滚轮、拖动、适配视图及关闭后焦点返回；实际验收 100%→125%→适配 100%。证据：实现与交互测试见前述前端测试日志和 `web/src/components/canvas/canvas-image-preview.tsx`。
+- 梅野电商：以固定上游提交 `028ef46401ec5184b21505758a7151c362845251` 原生接入 Studio 电商入口；新增工作台、画布及图／视频等子路由，并合入13种模特服装流程。迁移清单251项；随附4,784个素材共228,757,723字节，SHA-256逐项一致、0覆盖冲突。保留宿主认证、资源归属、任务与计费边界；未迁入来源独立首页、短剧工作台或管理后台。
+- 手机端：技能页在320px与390px浅／深色视口检查，含卡片、筛选与搜索交互；Studio手机侧栏展开为覆盖层，不压缩主内容，320px画布工具栏无横向溢出，390px画布高度铺满可视区。证据：`browser/skills-final-320-{light,dark}.jpg`、`skills-final-390-{light,dark}.jpg`、`commerce-canvas-320-dark-final.jpg`、`commerce-canvas-390-metrics.json`。仅为桌面浏览器窄视口检查，未覆盖真机 Safari、触控和软键盘。
+- 最终前端验证：20个不同任务专项测试文件共172 pass／0 fail（电商91项、画板与图片交互81项）。最终隔离快照 `bun run build` 含 TypeScript 检查，退出0，27.44秒；快照覆盖2,989个源码／测试文件且与当前源文件一致。后续17项移动端专项是既有用例的重复运行，不再累加到172。相关摘要：`.local/tmp/dev-optimization-20261211/commerce-mobile-pending-host-build-results.json`、`commerce-mobile-focused-tests-results.json`、`commerce-mobile-focused-eslint-results.json`。
+- 最终后端专项共526顶层 pass／7 skip／0 fail（含子测试1,160 pass／25 skip）；真实 Tesseract 像素识别通过，47个改动 Go 文件 gofmt 通过。7项 skip 包括隔离 PostgreSQL 并发、显式在线知识同步及既有暂缓项；不是通过结果。当前 Dev readiness `GET /api/health/ready` 返回HTTP 200、ready=true，数据库、runtime及schema检查均通过（schema 123/123、yingce 5/5），详见 `.local/tmp/dev-optimization-20261211/backend-health-ready.json`。
+- 电商尚未覆盖收费生成到结果回传／保存的真实端到端、真实 OCR HTTP 图片调用、iPhone／Android 真机与 Safari；Pinterest 上游仍受403限制。未开启收费任务。来源未实现的本地重绘、视频超分、去字幕仍显示待实现；视频裁切被禁用，模板／模型来源数据为空时保留空态，未伪造导入或发布能力。无提交、推送或生产变更。
+
+## Dev13000 Pinterest 恢复与手机技能页补充验收（2026-12-12）
+
+- 本节补充并更新上一节的 Pinterest 403 状态；旧记录保留作为当时结果。目标仍为本地 Dev13000，未提交、推送或部署生产。
+- Pinterest 连接根因已实测：当前网络下默认 Go TLS／HTTP 连接无法取得会话；本地代理还将 `i.pinimg.com` 解析为 fake-IP，被原有公网校验拒绝。专用开关 `CANVAS_PINTEREST_DIRECT=true` 仅调整 Pinterest 的连接和官方 pinimg 图片解析，保留公网地址、逐跳重定向、IP 固定及证书验证，不改变模型渠道代理。配置合同已同步至 `.env.example` 与 HTTP API 文档。
+- 实际后端链路：`coffee poster` 返回19条归一化图片及分页书签；真实图片 HTTP 200、887571字节、`image/png`，内容校验通过。正式后端专项31 pass／0 fail（包含子测试），不与上一节526个顶层通过相加。临时在线测试已归档并移出源码。证据：`.local/tmp/dev-optimization-20261211/pinterest-repair-result.json`、`pinterest-focused-backend-tests.jsonl`、`pinterest-live-backend-test-final.log`。
+- 真实 Chrome 画板：`coffee poster` 图片可见，首图解码尺寸474×592，`complete=true`；点击加载更多后从19条增至43条，输入框与结果标题一直保留自定义词。搜索“咖啡节海报”后保留原词，并显示“未找到「咖啡节海报」的图片，试试其他关键词。”；该次上游确实0条，没有改成预设或替换为英文结果。验收结束恢复 `coffee poster` 的真实图片结果。
+- 模型展示：实际画板的文本选择器使用紧凑型号 `DeepSeek V4 Pro`，约174.25×32px，完整模型说明保留在 title；切换 Flash 并恢复 Pro 成功，没有提交生成。
+- 手机技能页对照 Miora 的头部、操作、分类、搜索和卡片层级；手机“我的技能”默认收起，支持展开／收起及查看全部，触控按钮44px。320×740与390×844浅暗主题均通过真实 Chrome 路由检查，文档无横向溢出；搜索／清除、切换全部及返回探索可用。1916×790桌面仍完整展示三张卡片和来源筛选，结束时已恢复原浅色与默认视口。截图仅在工具中现场查看，本轮未另存截图文件。
+- 本轮隔离 `bun run typecheck` 退出0；模型与 Pinterest 两文件专项3 pass／0 fail、29次断言。3010份源码／测试／配置／直接依赖与隔离快照SHA一致；首轮漏复制隔离依赖的失败日志保留，补齐依赖后通过。没有重新跑上一节完整构建或172项历史专项。证据：`.local/tmp/dev-optimization-20261212/final-ui-check-012927/results.json`。
+- 当前迁移复核：251项文件齐全，4784个素材共228757723字节重新计算SHA，0缺失、0漂移；258个相关文本无冲突标记。图片预览接在真实 art 路由的图片／SVG选择工具栏，共享缩放、拖动、适配、Esc与焦点返回能力。完整补充报告见 `.local/tmp/dev-optimization-20261212/final-delivery-report.md`。
+- [ ] 最终视觉仍待用户确认；收费生成到资源回传／保存／导出、商品 OCR HTTP端到端、专用PostgreSQL并发及iOS／Android真机／Safari未覆盖。来源未实现能力继续按上一节明确标注，不因页面迁入或健康检查通过而视为完成。
+
+## Dev13000 旧设计导航移除与 Art 主题修复（2026-12-12）
+
+- 已修复：电商依赖的 `design-studio` 插件启用后，旧条件分支重新带回独立「设计工作台」主导航。现从共享侧栏删除该导航分支及无用订阅，Studio 的自由画布、短剧制作、创意画板和电商 Agent 入口继续保留；未禁用插件或移除电商功能。
+- 已修复：独立 Art 编辑器未挂载画布主题作用域，导致固定暗色画板与亮色宿主侧栏并存。Art 现使用临时暗色作用域；退出后恢复工作区主题，不改写普通画布显式保存的亮色偏好，临时状态不参与持久化。本次没有扩展 Art 的亮色主题。
+- 已完成真实 Chrome 验收：桌面展开、收缩和整页刷新后均无独立「设计工作台」入口。Art 侧栏与内部画板保持暗色，返回首页恢复原亮色，再进入 Art 与整页刷新后恢复暗色。390×844 的真实 `/skills` 手机菜单也无旧入口，Studio 四入口可见；结束已撤销临时视口覆盖。
+- 已完成隔离验证：主题与画板两份专项 13 pass／0 fail、71 次断言。其中真实 React StrictMode hook 生命周期子进程另为3 pass／0 fail、42次断言，不与外层数量重复相加；覆盖浅暗工作区、Art临时暗色、卸载恢复、普通画布亮色、override更新与持久化原样。TypeScript、测试格式及差异空白检查通过，8352份隔离文件与当前源码哈希一致。
+- 证据目录：`.local/tmp/dev-optimization-20261212/nav-theme-repair/`，包括 `repair-report.md`、`browser-acceptance.json`、`results.json`、`source-manifest.json`、三张真实页面截图及修改前备份。仅本地 Dev13000 生效，未提交、推送或部署生产。
+- [ ] 用户最终视觉确认仍待完成；手机检查为桌面 Chrome 窄视口，不代表真机 Safari、触控或软键盘验收。本轮未重复全量前端测试或构建，不替代此前记录的其他业务待验收项。
+
+## Dev13000 Studio 四板块全局主题一致性补充验收（2026-12-12）
+
+- 范围以用户最新说明为准：Studio 的自由画布 `/canvas`、短剧制作 `/projects`、创意画板 `/art`、电商 Agent `/ecommerce`，包括各自实际编辑入口。四板块继续保留；此前删除的独立「设计工作台」主导航继续保持删除。误扩到旧设计七模块的20份专属主题源码已精确恢复至本轮修改前备份，2份临时测试已移除；共享 Art 与实际电商迁移保留。旧模块撤回前截图不作为本轮当前验收依据。
+- 自由画布：界面主题跟随全局，独立画布状态仅保存作品背景偏好。实际「动物世界」画布已检查浅暗切换和浅色刷新，工具栏随主题变化；已有作品显式保存的黑色背景保留，没有改写节点或作品配色。
+- 创意画板：本节更新上一节的临时强制暗色方案。现已移除强制深色作用域，画板界面、助手、背景／分享／文本模型浮层与 Pinterest 抽屉使用全局语义配色；新画板默认背景改为透明，已有显式底色保留。真实新空画板浅色根／舞台／助手为白色，深色根与舞台为 `rgb(16, 16, 17)`、助手为 `rgb(20, 20, 20)`，亮暗刷新均保持；390×844 助手菜单已检查。
+- 短剧：制作区通用背景、面板和文字变量映射至全局用户主题；真实首页与 `/projects/new?paste=1` 创建页已检查桌面及390×844浅暗显示、深色刷新与横向溢出。当前账号没有带内容的短剧项目，因此本轮没有实测已有分镜、角色、镜头及媒体内容的完整制作台，不将创建页验收算作完整制作台通过。
+- 电商：真实 `/ecommerce` 工具栏新增「电商工作区」，合并区使用 `/ecommerce/workbench` 下图片、画布、详情、批量、Agent、模板与作品入口，内部链接与返回电商均统一到实际 Studio。旧 `/plugins/design/ecommerce/workbench/image?media=video#theme-check` 实测重定向后保留 query、hash 和视频选中状态。工作区主题映射集中在根作用域，并补齐浮层继承，避免后代变量循环；主电商数据与生成流程保留。
+- 电商浏览器验收：图片编辑根背景浅色为 `rgb(249, 249, 249)`、深色为 `rgb(12, 12, 12)`，文字和侧栏同步；浅色图片页与画布刷新后保持浅色，深色图片页刷新及模型浮层已检查。390×844 下电商画布、详情套餐、批量换装已实际查看，详情与批量页面的文档宽度及滚动宽度均为390px。结束恢复浅色和默认桌面视口1920px，保留实际电商入口预览。
+- 最终隔离验证：`bun run build` 实际执行 TypeScript 检查及 Vite 构建并通过；10个专项入口62 pass／0 fail／1131个外层断言，电商组件 wrapper 另外核对子进程48 pass／0 fail，不与外层重复累加；25份相关 TS／TSX 精准 ESLint 为0 warning。源码、冻结清单、隔离快照均为8353项输入，SHA-256一致，收尾只读复核没有新增、缺失或变更。构建仍有既有 Node 模块外置、混合导入与大 chunk 提示，不计作构建失败。
+- 证据目录：`.local/tmp/dev-optimization-20261212/theme-consistency/`。最终自动验证为 `actual-studio-final-validation-results.json`，收尾哈希为 `actual-studio-closeout-readonly-hash-audit.json`；真实路由、颜色、刷新、手机宽度、旧链接和已查看截图索引为 `browser/actual-studio-final-browser-acceptance.json`。本节追加前的完整文档备份在 `documentation-closeout/pending-test.before-actual-studio-closeout.mdx`，原字节须保持为新文档的完整前缀。
+- [ ] 短剧已有内容制作台仍待实际项目验收；手机版为桌面 Chrome 窄视口检查，未覆盖 iOS／Android 真机、Safari、真实触控、软键盘、浏览器栏与安全区。本轮未执行付费生成，未改原作品、账号、密钥、数据库或生产环境，未提交或推送；新空画板仅用于主题检查。视频监视器及作品显式底色继续保留，未把它们当作界面主题缺陷修改。
+
+## Dev13000 OYHDJM 电商范围整合与交付验收（2026-12-12）
+
+- 范围遵循用户最新要求：仅将 `OYHDJM/MeiYe-commerce-short-drama-Agent` 的电商能力接入 Studio 四板块中的电商。独立首页、登录、后台和短剧产品不迁入；已删除的独立「设计工作台」导航不恢复。上游固定提交 `028ef46401ec5184b21505758a7151c362845251`，tree `407eacfd99d8b90abc9f81a39e1d91faf21d0dd3`，与此前整合快照全部12650个文件一致，0缺失、0差异；无须重复覆盖来源。迁入4784个素材、228757723字节逐项SHA-256一致。
+- 入口已补齐：`/ecommerce` 首页标题下有「电商工作区」，项目打开时入口位于顶部操作组；实际进入 `/ecommerce/workbench/image`，往返正常。商品图片、商品视频、详情套餐、批量换装、Agent、视频模板、我的作品和电商画布沿用宿主账号、模型、任务、资源归属与revision校验。执行快照仍写既有 `draft_json.execution`，本轮不新增数据库结构。
+- 冲突收敛：电商专用 `meiye-workbench.ts` 在解析媒体前保留 `ecommerce`、`product` 分类和7个精确共享UUID，当前静态seed为图片40、视频23；运行时数量取决于后台启用。深链接和任务恢复从过滤后目录找工具；宿主普通目录及管理员完整目录保持。新增13项真实seed与adapter专项，覆盖混合分类、同名不同ID、资源解析、信号与错误。此为前端产品范围，不是新增后端权限边界。
+- 手机修复：390×844真实电商页中原助手浮钮遮住生成按钮，改用页头「助手」开关，隐藏范围仅限电商外壳的手机断点；生成按钮中心命中正常，桌面助手保留。详情、批量、Agent和商品视频没有横向溢出，商品图片13流程、精细换装双素材槽与视频参数浮层可用。
+- 真实页面验收：八个导航均已进入；「我的作品」读到当前页60项／共176项，最新图片通过宿主预览解码为768×1344；画布列表读到1个已有本机项目，未新建或修改作品。模板为真实0/0空态。验收结束恢复浅色桌面商品图片页。截图在 `.local/tmp/meiye-oyhdjm-audit-20261212/artifacts/browser/`，包括最终桌面、手机无遮挡生成区、助手、详情、批量、Agent与商品视频。
+- 本轮隔离验证：18文件151 pass／0 fail／2705次断言；最终目录13项重跑为其中子集，不累计成164。最终 `bun run build` 含TypeScript与Vite退出0（33.464秒）；11文件ESLint零错误零警告、6文件Prettier通过。8357项输入验证前后及隔离副本SHA一致。首轮缺README的隔离构建失败与格式问题已保留日志，修正后通过；既有Vite分包提示不计构建失败。此前526项后端通过及7项跳过为历史结果，本轮没有重跑。
+- 当前运行核验：Dev后端Tesseract 5.5.2与chi_sim、eng齐全，双语言参数加载exit0；运行二进制存在电商/OCR符号，最新Gin日志有9条目标handler注册。未登录GET的401或OPTIONS本身不作为注册证据。详见 `artifacts/runtime-verification.md`；本轮未执行图片OCR HTTP。
+- 来源边界：`covers-studio` 为管理员制作视频复刻／剧本功能卡封面，不挂公开电商入口；8个clip组件在来源公开路由也未挂载，本轮不接剪辑／混剪／字幕。来源局部重绘、视频超分、去字幕及部分图片编辑仍是占位或禁用，不宣称这些API已全接通。
+- 同轮前序主题修复：历史Art作品的 `#141417`、`#1a1a1a`、`#ffffff` 在无限画布界面跟随全局主题，原文档、metadata与导出底色不变；背景抽屉改色会标记dirty。历史存值无来源标记，用户主动选择相同颜色也会受到界面透明显示处理，不能声称精确区分默认色。旧作品已检查浅暗主题；该项不扩展电商整合范围。
+- 统一审计与证据：`.local/tmp/meiye-oyhdjm-audit-20261212/artifacts/integration-audit.md`、`final/validation-results.json`、`final/post-validation-hash-results.json`。本节追加前完整文档备份为 `documentation-closeout/pending.before.mdx`，原始字节必须保持为新文件的完整前缀。仅本地Dev热更新生效，未重启服务，未提交、推送或部署生产，未改账号、密钥、数据库和原作品。
+- [ ] 用户最终确认、收费模型生成至资源回传／保存／导出、素材上传、当前图片OCR HTTP、取消／重试写操作及专用PostgreSQL并发仍未覆盖；手机检查为桌面Chrome窄视口，不代表iOS／Android真机、Safari、真实触控或软键盘通过。
+
+## Dev13000 电商主入口替换、草稿承接与委托弹窗主题补充（2026-12-12）
+
+- 本节更新上一节的电商入口描述：Studio 四板块中的 `/ecommerce` 现在直接进入来源工作台 `/ecommerce/workbench/image`，不再经原电商首页。带项目、画布、参考图或策划参数的链接进入 `agent`，完整保留查询参数、重复参考图及锚点；现有 workbench 子路由与旧插件别名保留。「返回 Studio」回到主页，已删除的独立设计工作台主导航不恢复。
+- 作品交接按实际结果反馈：「用这张图」只有实际加入才关闭对照台并进入商品图片；参考图按素材 ID 去重，上限6张，重复或满额保留预览和草稿并说明原因。换装素材接收数量同步到调用方，避免失败仍提示成功；ImageModelLibrary 的 onPick 继续符合 void／Promise<void> 契约。
+- 旧草稿只读承接：新工作区无新检查点、未指定项目／新会话、无画布／参考图／图片模型交接时，显式读取同 scope 旧 checkpoint；后续只写新 key，不删改旧 workspace、活动项目及任务回执。只有同项目旧 checkpoint 实际采用才补旧回执，新回执优先。运行中服务端执行和真实较高 revision 优先；rounds 转换恰好 +1 时保留转换前有效编辑，409 重取清除豁免，不提高缓存版本或重写签名。服务端项目继续共用原 API，不复制项目或迁移数据库。
+- 已修最新截图中的 `/art/schedules`「创建设计委托」：白色弹窗中残留固定暗色字段及白色标签，现改用现有全局主题变量。名称、指令、执行时间、任务推送及积分上限跟随明暗模式；共享字段及弹窗7处固定颜色同步修正，未改委托业务或布局。
+- 真实 Chrome 已验 Studio 侧栏电商入口、刷新、浏览器返回和「返回 Studio」，没有重定向循环；桌面浅暗主题及390×844商品图片、助手抽屉可用。委托弹窗浅色为浅底深字、深色为深底浅字，标签和输入区可读；没有创建委托或试运行，结束恢复桌面浅色和主页。截图位于 `.local/tmp/meiye-commerce-entry-20261212/browser/`。
+- 最终隔离验证 `entry-final-v3`：6文件专项49 pass／0 fail／521次外层断言；TypeScript检查exit0；3038项输入复制、执行后及独立实时复核均与隔离副本SHA-256一致。真实缓存和作品交接的子进程断言不与外层重复相加。本追加阶段未重跑整合build，上一节151项及build仅为迁入阶段证据。
+- 验证修正如实留存：首轮发现旧流量接线断言过时、fixture缺少HTMLAnchorElement和composer返回值类型不符，精确修复；第二轮仅fixture的Happy DOM原生动画取消报AbortError，按仓库既有模式让真实Motion走JS路径，未吞异常或替换业务，第三轮全部通过。日志与结果在 `.local/tmp/meiye-oyhdjm-audit-20261212/artifacts/entry-final*`，统一审计为同目录 `integration-audit.md`。
+- 来源功能边界补充：来源首页还含公共作品／视频、提示词和只读创作过程，这部分公共社区未迁入；来源公共模板响应无canvasId、workRemix无消费方，不能宣称视频同款已闭环。宿主发现页继续使用原公共画布合同；电商生产能力与来源未开放占位的边界沿用上一节。
+- 本节前原文完整备份为 `.local/tmp/meiye-commerce-entry-20261212/before/docs/content/docs/progress/pending-test.mdx`，1162207字节、SHA-256为 `efcd478453a80dc9d63990636e66bdbb6aad96b1e21f95a9667a7e79fa3d8404`；原始完整字节保持为本文件前缀。仅现有Dev热更新生效，未提交、推送或部署生产。
+- [ ] 最终视觉待用户确认；新Agent页面hydration／409／plan及receipt到autosave的组合路径仅有静态调用链审阅，恢复专项使用真实session／recovery／localforage但未渲染新工作区，仍待真实项目验收。收费生成至回传／保存／导出、素材上传、当前图片OCR HTTP、专用PostgreSQL并发、真机Safari／触控／软键盘继续未覆盖。

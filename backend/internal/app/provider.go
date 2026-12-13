@@ -305,7 +305,7 @@ func (s *Service) processCanvasGenerationTask(ctx context.Context, userID string
 			result, taskErr = runTextTask(ctx, input)
 		}
 		if taskErr == nil {
-			taskErr = s.validateEcommerceWorkbenchResult(userID, input, result)
+			taskErr = s.validateEcommerceWorkbenchText(ctx, userID, input, result)
 		}
 		if taskErr == nil && promptTemplateOperation != "" {
 			taskErr = validatePromptTemplateResult(promptTemplateOperation, result)

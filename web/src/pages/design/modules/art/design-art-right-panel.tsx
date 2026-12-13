@@ -392,11 +392,11 @@ export function ArtRightDockedPanel({
                             );
                         })}
 
-                        {generatorNodes.length === 0 && sortedElements.length === 0 ? <div style={{ padding: "28px 16px", textAlign: "center", fontSize: 12.5, color: "rgba(255,255,255,0.42)" }}>画布暂无图层</div> : null}
+                        {generatorNodes.length === 0 && sortedElements.length === 0 ? <div style={{ padding: "28px 16px", textAlign: "center", fontSize: 12.5, color: "var(--art-soft)" }}>画布暂无图层</div> : null}
                     </div>
 
                     {onExportPsd && sortedElements.some((el) => el.kind === "image" || el.kind === "text") ? (
-                        <div style={{ padding: "10px 12px 4px", borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: 8 }}>
+                        <div style={{ padding: "10px 12px 4px", borderTop: "1px solid var(--art-border)", marginTop: 8 }}>
                             <button
                                 type="button"
                                 className="lovart-white-pill-btn"
@@ -455,14 +455,14 @@ export function ArtRightDockedPanel({
                             </div>
                         ) : (
                             comments.map((c, idx) => (
-                                <div key={c.id} style={{ padding: 10, borderRadius: 10, background: "rgba(255,255,255,0.05)", fontSize: 12.5 }}>
+                                <div key={c.id} style={{ padding: 10, borderRadius: 10, background: "var(--art-card-bg)", fontSize: 12.5 }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                                         <strong>批注 #{idx + 1}</strong>
                                         <button type="button" className="art-icon-btn" onClick={() => onDeleteComment(c.id)}>
                                             <Trash2 size={12} />
                                         </button>
                                     </div>
-                                    <div style={{ color: "rgba(255,255,255,0.78)" }}>{c.text}</div>
+                                    <div style={{ color: "var(--art-ink)" }}>{c.text}</div>
                                 </div>
                             ))
                         )}
@@ -472,7 +472,7 @@ export function ArtRightDockedPanel({
                             value={commentDraft}
                             onChange={(e) => setCommentDraft(e.target.value)}
                             placeholder="输入修改意见..."
-                            style={{ flex: 1, height: 34, borderRadius: 8, border: "1px solid rgba(255,255,255,0.12)", background: "#121214", color: "#fff", padding: "0 10px", fontSize: 12.5 }}
+                            style={{ flex: 1, height: 34, borderRadius: 8, border: "1px solid var(--art-border)", background: "var(--art-card-bg)", color: "var(--art-ink)", padding: "0 10px", fontSize: 12.5 }}
                             onKeyDown={(e) => {
                                 if (e.key === "Enter" && commentDraft.trim()) {
                                     onAddComment(commentDraft.trim());

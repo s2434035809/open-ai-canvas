@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, LoaderCircle } from "lucide-react";
+import { Image as ImageIcon, LoaderCircle, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AppModal } from "@/components/ui/product/app-modal";
@@ -33,6 +33,15 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, title, 
     const stageRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
     const [dragging, setDragging] = useState(false);
+
+    const changeZoom = (factor: number) => {
+        const previous = zoomRef.current;
+        const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, previous.scale * factor));
+        const ratio = scale / previous.scale;
+        const next = { scale, x: previous.x * ratio, y: previous.y * ratio };
+        zoomRef.current = next;
+        setZoom(next);
+    };
 
     const bindWheel = useCallback(
         (element: HTMLDivElement | null) => {
@@ -149,7 +158,7 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, title, 
                             ref={imageRef}
                             src={resolvedSrc}
                             alt={alt}
-                            title="滚轮缩放，拖动查看"
+                            title="滚轮或按钮缩放，拖动查看"
                             draggable={false}
                             className={`block max-h-[84vh] max-w-[94vw] select-none rounded-[var(--r-sm)] object-contain transition-opacity duration-200 motion-reduce:transition-none ${loading || error ? "opacity-0" : "opacity-100"}`}
                             style={{
@@ -202,6 +211,51 @@ export function CanvasImagePreview({ src = "", storageKey, alt: altProp, title, 
                             }}
                         />
                     ) : null}
+                </div>
+                <div
+                    role="toolbar"
+                    aria-label="图片缩放"
+                    className="absolute bottom-3 z-10 inline-flex h-11 items-center gap-1 rounded-full px-1 text-white shadow-lg"
+                    style={{ background: "color-mix(in srgb, black 78%, transparent)" }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                >
+                    <button
+                        type="button"
+                        aria-label="缩小图片"
+                        title="缩小"
+                        className="grid size-10 place-items-center rounded-full hover:bg-white/15 disabled:opacity-40"
+                        disabled={loading || error || zoom.scale <= MIN_ZOOM}
+                        onClick={() => changeZoom(0.8)}
+                    >
+                        <ZoomOut size={17} />
+                    </button>
+                    <output aria-label="当前图片缩放" className="min-w-12 text-center text-xs tabular-nums">
+                        {Math.round(zoom.scale * 100)}%
+                    </output>
+                    <button
+                        type="button"
+                        aria-label="放大图片"
+                        title="放大"
+                        className="grid size-10 place-items-center rounded-full hover:bg-white/15 disabled:opacity-40"
+                        disabled={loading || error || zoom.scale >= MAX_ZOOM}
+                        onClick={() => changeZoom(1.25)}
+                    >
+                        <ZoomIn size={17} />
+                    </button>
+                    <button
+                        type="button"
+                        aria-label="适应窗口"
+                        title="适应窗口"
+                        className="grid size-10 place-items-center rounded-full hover:bg-white/15 disabled:opacity-40"
+                        disabled={loading || error}
+                        onClick={() => {
+                            zoomRef.current = INITIAL_ZOOM;
+                            setZoom(INITIAL_ZOOM);
+                        }}
+                    >
+                        <RotateCcw size={16} />
+                    </button>
                 </div>
             </div>
         </AppModal>

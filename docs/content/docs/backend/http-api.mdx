@@ -18,6 +18,8 @@ description: 信封、错误码与 OpenAPI
 
 错误响应仍为 `{ code, data, msg, reason }` 业务信封；media-proxy 的成功响应是图片内容。代理 URL 统一采用 `/api/design/media-proxy?url=...`，`/api` 是本项目当前 API 前缀，并非 `/api/v1`。
 
+后端可显式设置 `CANVAS_PINTEREST_DIRECT=true`（默认 `false`），使 Pinterest 会话与搜索使用直连 TLS 1.2 / HTTP 1.1；官方 `pinterest.com` 及其子域、`pin.it` 的主页、订阅源和 Pin 页面，以及 `pinimg.com` 及其子域的图片改用固定 HTTPS DNS `https://1.1.1.1/dns-query` 解析，避免本机代理的 fake-IP 结果。解析结果仍须通过公网地址校验，页面和图片连接继续固定已校验的 IP，并保留逐跳校验和证书验证；DNS 服务连接失败或响应无效时明确返回错误。该选项不改变模型渠道代理及其他图片域名的解析方式。`docker-compose.dev.yml` 已透传此项，其他部署须将其显式注入后端环境。
+
 ## 首页 Agent 账号偏好与媒体交付
 
 首页 Agent 的会话、审批、上下文与资源恢复合同见 [首页创作 Agent](./creative-agent-runtime)。以下接口沿用登录 Cookie、统一响应信封与服务端归属校验；不能根据客户端传入的用户或资源 ID 越权操作。
@@ -1491,3 +1493,23 @@ JSON 文件由制作设置页读写。导入后生成属于接收方的新 ID �
 ### 系统渠道参考素材发送方式
 
 管理端创建/更新渠道的现有 JSON 请求及渠道响应支持可选 `mediaTransport`，包括独立的 `image`、`audio`、`video` 字段。渠道未提交此对象时保留原设置，提交空对象恢复协议默认。模型的同名配置位于 `capabilityConfig.mediaTransport`，支持 `inherit`（跟随渠道）、`protocol`（使用协议默认并取消渠道强制值）、`url`、`base64`。后端执行任务时重新读取管理员配置，不接受客户端任务覆盖系统渠道策略。此字段只影响参考素材输入，不改变结果 `response_format`。
+
+## Studio 梅野电商工作台
+
+以下路径均位于 `/api` 下，需要登录 Cookie 并返回标准业务信封。页面入口为 `/plugins/design/ecommerce/workbench`，详细范围见 [梅野电商工作台](../overview/meiye-studio)。业务对象与参考资源由当前用户归属校验；新创作仍使用现有系统模型、报价、任务队列和计费。
+
+| 方法与路径 | 契约 |
+| --- | --- |
+| `POST /ecommerce/executions` | 提交电商策划和图片执行快照：`{ id, projectId?, revision?, autoGenerate?, progressive?, draft, prompt, inputSignature, referenceImages, image }`。`id` 为本次稳定请求标识；同用户同标识同内容复用项目，内容改变返回冲突。`image` 使用图片工作台模型与参数合同。新项目返回 `EcommerceProject`；后台推进计划与图片，浏览器关闭不撤销已提交工作。 |
+| `POST /ecommerce/executions/auto-package` | 与上述请求结构一致，要求 `draft.autoPackage`。按主图与详情套餐的模型识别、分屏及图片计划执行；普通请求与自动套餐入口不可混用。 |
+| `POST /ecommerce/executions/batch` | 提交换装或图片编辑批次，包含稳定 `id`、`kind`（`tryon` / `shop-edit`）、`clientState`、`jobs` 及可选 `planning`。任务可用 `dependsOn` 和 `anchorAt` 指定首张身份依赖；返回现有电商项目，恢复执行状态从项目草稿读取。 |
+| `POST /ecommerce/projects/:id/execution/confirm` | `{ decision: "approve" | "exclude" }`：仅允许待确认的事实或方案。采用未确认信息或明确排除后进入提交阶段；其他状态、决策拒绝。 |
+| `POST /ecommerce/projects/:id/execution/retry?taskId` | 重试项目内失败的计划或图片工作；`taskId` 只接受当前项目对应任务，不改变成功任务的原结果。 |
+| `DELETE /ecommerce/projects/:id/current-batch` | `{ revision }`：按乐观版本清理当前批次，返回 `{ project, assetIds }`。存在在途任务或待确认执行时拒绝；历史轮次保留，素材引用和物理回收走宿主事务与删除 Outbox。 |
+| `POST /ecommerce/tryon/knowledge` | `{ function, garment, scene, platform, region, language, markets }`：检索已审核且启用的服装、人物摄影与平台知识，返回 `{ category, knowledge, entries }`。校验当前换装功能权限；不调用模型、不计费。 |
+| `DELETE /workbench/tryon/batches/:id` | 删除当前用户已终结的换装批次及相应可删除素材，返回 `assetIds`。在途任务拒绝删除；账务保留原任务引用，其他画布和项目的资源引用继续受保护。 |
+| `POST /ecommerce/detail/text-detection` | `{ resourceId }`：识别当前用户拥有且就绪的图片文字，返回 `{ resourceId, width, height, regions }`。区域包含 `id`、`text`、`box: { x, y, width, height }`、`confidence`；坐标为原图像素，不是缩略图或视口坐标。 |
+
+普通商品图片工作台通过 `POST /workbench/tasks` 的 `ecommerceWorkspace: true` 标记电商入口；经任务中心直发时使用 `input.metadata.ecommerceWorkspace: true`。标记用于附加电商与实际图片或视频功能校验，不授予资源访问权限，也不能替代电商项目 ID 的归属检查。保持 `source`、`workbenchKind` 与原任务恢复分类。
+
+文字识别为本地只读处理，使用 Tesseract 及 `chi_sim`、`eng` 语言包，不收费。原图上限 32 MiB、宽 8000、高 40000、总像素 4800 万，同时最多处理两张。OCR 识别进程最长 90 秒；此前的资源读取沿用宿主 `OpenResource` 超时。无运行组件返回 `503` 且 `reason=OCR_UNAVAILABLE`；并发满返回 `429`，无法解码或超限返回 `400`，取消或超时返回 `408`，处理失败返回明确错误。后端生产和开发 Dockerfile 安装该依赖；宿主机直接运行也须提供相同命令及语言包。

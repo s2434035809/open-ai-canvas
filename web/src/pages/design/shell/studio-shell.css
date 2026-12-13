@@ -58,6 +58,32 @@
     min-width: 54px;
 }
 
+@media (max-width: 760px) {
+    .design-studio-shell {
+        position: relative;
+        padding-left: 54px;
+    }
+
+    .design-studio-shell .mona-rail {
+        position: absolute;
+        z-index: var(--z-panel-floating);
+        inset: 0 auto 0 0;
+        transition: none;
+    }
+
+    .design-studio-shell .design-studio-main {
+        z-index: var(--z-page);
+    }
+
+    .mona-rail-scrim {
+        position: absolute;
+        z-index: var(--z-panel);
+        inset: 0 0 0 54px;
+        border: 0;
+        background: color-mix(in srgb, var(--media-surface) 50%, transparent);
+    }
+}
+
 .mona-rail-header {
     display: flex;
     align-items: center;
@@ -1422,6 +1448,163 @@
     background: rgba(239, 68, 68, 0.22) !important;
     border-color: rgba(248, 113, 113, 0.65) !important;
     color: #fca5a5 !important;
+}
+
+/* The Studio shell follows the same persisted UI theme as the homepage.  Keep
+   the intentionally dark canvas artwork independent; only shell chrome and
+   controls switch surfaces when the user changes the global theme. */
+.design-studio-shell[data-mona-theme="light"] {
+    --user-page-bg: #f7f7f8;
+    --user-surface: #ffffff;
+    --user-surface-raised: #ffffff;
+    --user-surface-hover: #eeeeef;
+    --user-surface-muted: #f1f1f2;
+    --user-border: rgba(0, 0, 0, 0.09);
+    --user-border-strong: rgba(0, 0, 0, 0.16);
+    --user-ink: #17171a;
+    --user-ink-muted: #626269;
+    --user-ink-soft: #85858d;
+    --media-surface: #f1f1f2;
+    --user-accent: #2563eb;
+    background: var(--user-page-bg);
+    color: var(--user-ink);
+    color-scheme: light;
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-rail,
+.design-studio-shell[data-mona-theme="light"] .design-studio-side-rail {
+    background: #ffffff;
+    border-color: var(--user-border);
+}
+
+.design-studio-shell[data-mona-theme="light"] .design-studio-main,
+.design-studio-shell[data-mona-theme="light"] .mona-global-overlay {
+    background: var(--user-page-bg);
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-rail-collapse,
+.design-studio-shell[data-mona-theme="light"] .mona-rail-tool,
+.design-studio-shell[data-mona-theme="light"] .mona-global-nav button,
+.design-studio-shell[data-mona-theme="light"] .mona-back-button,
+.design-studio-shell[data-mona-theme="light"] .mona-global-header p {
+    color: var(--user-ink-muted);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-rail-collapse:hover,
+.design-studio-shell[data-mona-theme="light"] .mona-rail-tool:hover,
+.design-studio-shell[data-mona-theme="light"] .mona-global-nav button:hover,
+.design-studio-shell[data-mona-theme="light"] .mona-global-nav button.is-active {
+    background: #eeeeef;
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-rail-tool svg,
+.design-studio-shell[data-mona-theme="light"] .mona-global-nav button svg {
+    color: currentColor;
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-module-trigger {
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-module-trigger-badge,
+.design-studio-shell[data-mona-theme="light"] .mona-module-badge {
+    background: #17171a;
+    color: #ffffff;
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-rail-module-slot,
+.design-studio-shell[data-mona-theme="light"] .mona-rail-footer,
+.design-studio-shell[data-mona-theme="light"] .design-studio-side-rail-header {
+    border-color: var(--user-border);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-global-page {
+    background: radial-gradient(820px 420px at 50% -10%, rgba(37, 99, 235, 0.07), transparent 68%), var(--user-page-bg);
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-global-page h1,
+.design-studio-shell[data-mona-theme="light"] .mona-global-page h2,
+.design-studio-shell[data-mona-theme="light"] .mona-global-page h3,
+.design-studio-shell[data-mona-theme="light"] .mona-tabs button.is-active {
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-tabs,
+.design-studio-shell[data-mona-theme="light"] .mona-pin-card,
+.design-studio-shell[data-mona-theme="light"] .mona-showcase-card,
+.design-studio-shell[data-mona-theme="light"] .mona-project-card {
+    border-color: var(--user-border);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-search,
+.design-studio-shell[data-mona-theme="light"] .mona-reference-search,
+.design-studio-shell[data-mona-theme="light"] .mona-showcase-card,
+.design-studio-shell[data-mona-theme="light"] .mona-project-card,
+.design-studio-shell[data-mona-theme="light"] .mona-pin-card {
+    background: var(--user-surface);
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .mona-search input,
+.design-studio-shell[data-mona-theme="light"] .mona-reference-search input {
+    color: var(--user-ink);
+}
+
+/* Ecommerce module uses the shell variables for its independent form panels. */
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce {
+    background: var(--user-page-bg);
+    color: var(--user-ink);
+}
+
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-category-heading,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-tool-link,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-favorites-filter,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-rail-bottom > button {
+    color: var(--user-ink-muted);
+}
+
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-tool-link.is-active,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-favorites-filter.is-active {
+    background: rgba(37, 99, 235, 0.12) !important;
+    color: #1d4ed8 !important;
+}
+
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-category-heading:hover,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-tool-link:hover,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-favorites-filter:hover,
+.design-studio-shell[data-mona-theme="light"] .design-ecommerce .decom-rail-bottom > button:hover {
+    background: #eeeeef;
+    color: var(--user-ink);
+}
+
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-content,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-container,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .mona-dark-drawer .ant-drawer-content,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .mona-dark-drawer .ant-drawer-section {
+    background: #ffffff !important;
+    color: #17171a !important;
+    border-color: rgba(0, 0, 0, 0.1) !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.16) !important;
+}
+
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-title,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-close,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-body,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .mona-dark-drawer .ant-drawer-title,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .mona-dark-drawer .ant-drawer-close,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .mona-dark-drawer .ant-drawer-body {
+    color: #17171a !important;
+}
+
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-body .ant-input,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .ant-modal-body textarea,
+:root:has(.design-studio-shell[data-mona-theme="light"]) .mona-dark-drawer .ant-btn-default {
+    background: #f7f7f8 !important;
+    border-color: rgba(0, 0, 0, 0.14) !important;
+    color: #17171a !important;
 }
 :root body .mona-dark-drawer .ant-drawer-content,
 :root body .mona-dark-drawer .ant-drawer-section {

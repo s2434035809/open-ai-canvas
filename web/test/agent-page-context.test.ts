@@ -34,6 +34,14 @@ test("工作区只使用已登记的目的地和当前账号可进入的页面",
     expect(workspaceAgentPage("/teams/team-A/wallet", { ...access, admin: true })).toBeUndefined();
 });
 
+test("电商助手在电商子路由延续页面上下文并遵守电商开关边界", () => {
+    const access = { admin: false, features: { ...useUserStore.getState().features, ecommerceEnabled: true } };
+    expect(workspaceAgentPage("/ecommerce", access)?.context).toEqual({ kind: "workspace", pageId: "ecommerce" });
+    expect(workspaceAgentPage("/ecommerce/product/abc", access)?.context).toEqual({ kind: "workspace", pageId: "ecommerce" });
+    expect(workspaceAgentPage("/ecommerce-other", access)).toBeUndefined();
+    expect(workspaceAgentPage("/ecommerce/product/abc", { ...access, features: { ...access.features, ecommerceEnabled: false } })).toBeUndefined();
+});
+
 describe("当前短剧页面目标", () => {
     test("总览可定位同一作品的真实页面，切换页签改变本轮目标", () => {
         const overview: AgentPageContext = { kind: "drama", projectId: "project", view: "overview" };

@@ -886,6 +886,14 @@ Schema 32 为 `channel_models` 新增 `tags`（TEXT、NOT NULL、默认 `'[]'`�
 
 知识数据另由随二进制嵌入的离线包初始化：23 个知识源、14740 条知识。`system_settings` 中的 `ecommerce_knowledge_bundle_receipt` 记录已安装数据包摘要，与来源和条目在同一事务中提交。再次启动不重复导入，已有内容、审核和停用状态优先保留；不新增表或修改迁移 79 的身份。
 
+### Studio 梅野电商执行快照
+
+梅野电商工作台复用现有电商、任务、素材与账务表，不增加表、列或 Schema 版本。`ecommerce_projects.draft_json` 的可选 `execution` 保存稳定请求 `id`、内容哈希、执行类型、状态和阶段、策划请求、图片参数、任务依赖、任务回执与客户端恢复快照。状态为 `queued`、`running`、`awaiting_confirmation`、`failed`、`completed` 或 `partial_success`；模型调用仍写入共享任务队列，执行快照不形成第二套计费或资源系统。
+
+创建使用当前用户与请求标识派生项目身份，同内容请求幂等复用；已有项目保存沿用 `revision` 乐观并发。服务端 Worker 从项目草稿推进执行，素材和模型引用在准入时校验当前用户及实际功能权限。删除当前批次或换装批次时，项目更新、已终结任务及允许删除的素材操作置于事务；账务记录保留，物理清理由现有 `resource_deletion_jobs` Outbox 完成，其他项目或画布仍持有的引用继续阻止删除。
+
+浏览器恢复数据与服务端分开：带用户 scope 的 localforage 存放 `meiye-ecommerce-workspace`、`meiye-workbench-history-image` / `-video` 等大对象；当前项目及规划回执只保存带相同 scope 的小型 `meiye-*` 键。宿主原电商工作区键保持独立。账号切换立即停止原账号写入，本地快照读取成功不表示新的服务端保存成功。文字识别只读取当前账号资源，识别结果按请求返回，不新增 OCR 数据表。
+
 迁移 46 新增 skill_curation_settings、skill_curation_categories、skill_curation_assignments；默认关闭，不导入技能内容。表结构与事务规则见 [平台技能策展](./skill-curation)。
 
 迁移 47 依赖 46，新增 skill_curation_roots 与 skill_curation_root_assignments；保留原五个根 ID，根停用时使用派生默认桶，根表为空回落固定五类。

@@ -13,6 +13,9 @@ const (
 
 type (
 	SaveEcommerceProjectRequest            = app.SaveEcommerceProjectRequest
+	EcommerceExecutionRequest              = app.EcommerceExecutionRequest
+	EcommerceBatchExecutionRequest         = app.EcommerceBatchExecutionRequest
+	EcommerceTryOnKnowledgeRequest         = app.EcommerceTryOnKnowledgeRequest
 	EcommerceCreativeDirectionsRequest     = app.EcommerceCreativeDirectionsRequest
 	EcommerceStyleChoice                   = app.EcommerceStyleChoice
 	EcommerceAgentSetting                  = app.EcommerceAgentSetting

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"net/http/cookiejar"
 	"net/netip"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -93,6 +95,31 @@ var pinterestSessionCache struct {
 	sync.Mutex
 	snapshot pinterestSessionSnapshot
 }
+
+var pinterestDirectTransport = func() *http.Transport {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	// Pinterest rejects this host's Go TLS 1.3 / HTTP 2 requests. Keep the
+	// verified TLS 1.2 / HTTP 1.1 profile scoped to the explicit direct mode.
+	transport.TLSClientConfig = &tls.Config{MaxVersion: tls.VersionTLS12}
+	transport.ForceAttemptHTTP2 = false
+	transport.Protocols = new(http.Protocols)
+	transport.Protocols.SetHTTP1(true)
+	return transport
+}()
+
+var pinterestDNSClient = &http.Client{
+	Timeout: 5 * time.Second,
+	Transport: &http.Transport{
+		Proxy:                 nil,
+		TLSHandshakeTimeout:   4 * time.Second,
+		ResponseHeaderTimeout: 4 * time.Second,
+		IdleConnTimeout:       30 * time.Second,
+	},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+var errPinterestDNS = errors.New("Pinterest 域名解析失败")
 
 type pinterestRSS struct {
 	XMLName xml.Name      `xml:"rss"`
@@ -209,12 +236,16 @@ func RegisterDesignIntegrationRoutes(r *gin.RouterGroup, svc *service.Service) {
 		}
 		if parsed, parseErr := url.Parse(rawURL); parseErr == nil {
 			host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
-			if host == "pinimg.com" || strings.HasSuffix(host, ".pinimg.com") || isPinterestHost(host) {
+			if isPinterestImageHost(host) || isPinterestHost(host) {
 				headers["Referer"] = "https://www.pinterest.com/"
 			}
 		}
-		response, err := safePublicGET(c.Request.Context(), rawURL, 10*time.Second, maxProxyImageSize, headers, nil)
+		response, err := safePublicGETWithResolver(c.Request.Context(), rawURL, 10*time.Second, maxProxyImageSize, headers, nil, resolveDesignMediaPublicIPs)
 		if err != nil {
+			if errors.Is(err, errPinterestDNS) {
+				fail(c, http.StatusBadGateway, err)
+				return
+			}
 			fail(c, http.StatusBadGateway, errors.New("图片暂时无法安全获取，请检查图片地址后重试"))
 			return
 		}
@@ -360,7 +391,7 @@ func getPinterestSession(ctx context.Context, force bool) (pinterestSessionSnaps
 }
 
 func pinterestHTTPClient(timeout time.Duration, jar http.CookieJar) *http.Client {
-	return &http.Client{
+	client := &http.Client{
 		Timeout: timeout,
 		Jar:     jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -373,6 +404,67 @@ func pinterestHTTPClient(timeout time.Duration, jar http.CookieJar) *http.Client
 			return nil
 		},
 	}
+	if pinterestDirectModeEnabled() {
+		client.Transport = pinterestDirectTransport
+	}
+	return client
+}
+
+func pinterestDirectModeEnabled() bool {
+	direct, _ := strconv.ParseBool(os.Getenv("CANVAS_PINTEREST_DIRECT"))
+	return direct
+}
+
+func resolveDesignMediaPublicIPs(ctx context.Context, host string) ([]netip.Addr, error) {
+	if pinterestDirectModeEnabled() && (isPinterestImageHost(host) || isPinterestHost(host)) {
+		return resolvePinterestPublicIPs(ctx, host, pinterestDNSClient)
+	}
+	return resolvePublicIPs(ctx, host)
+}
+
+func resolvePinterestPublicIPs(ctx context.Context, host string, client *http.Client) ([]netip.Addr, error) {
+	// Fixed HTTPS DNS avoids the local proxy's fake-IP answers. The caller still
+	// validates and pins every returned public IP through safePublicGETWithResolver.
+	endpoint := "https://1.1.1.1/dns-query?" + url.Values{"name": {host}, "type": {"A"}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w：请求无效", errPinterestDNS)
+	}
+	req.Header.Set("Accept", "application/dns-json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w：DNS 服务暂时无法连接，请稍后重试", errPinterestDNS)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w：DNS 服务返回状态 %d", errPinterestDNS, resp.StatusCode)
+	}
+	var payload struct {
+		Status int `json:"Status"`
+		Answer []struct {
+			Type int    `json:"type"`
+			Data string `json:"data"`
+		} `json:"Answer"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&payload); err != nil || payload.Status != 0 {
+		return nil, fmt.Errorf("%w：DNS 响应无效", errPinterestDNS)
+	}
+	addresses := make([]netip.Addr, 0, len(payload.Answer))
+	for _, answer := range payload.Answer {
+		if answer.Type != 1 {
+			continue
+		}
+		address, err := netip.ParseAddr(answer.Data)
+		if err != nil || !address.Is4() {
+			return nil, fmt.Errorf("%w：DNS 地址无效", errPinterestDNS)
+		}
+		addresses = append(addresses, address)
+	}
+	addresses, err = filterResolvedPublicIPs(addresses)
+	if err != nil {
+		return nil, fmt.Errorf("%w：%v", errPinterestDNS, err)
+	}
+	return addresses, nil
 }
 
 func cloneCookies(cookies []*http.Cookie) []*http.Cookie {
@@ -575,6 +667,9 @@ func fetchPinterestRSS(ctx context.Context, handle, board, sourceType string) (p
 	feedURL := "https://www.pinterest.com" + feedPath
 	body, status, _, err := fetchSafePinterestPage(ctx, feedURL, maxClipHTMLBytes)
 	if err != nil {
+		if errors.Is(err, errPinterestDNS) {
+			return pinterestBoardResult{}, err
+		}
 		return pinterestBoardResult{}, errors.New("Pinterest 订阅源暂时无法访问，请稍后重试")
 	}
 	if status < 200 || status >= 300 {
@@ -686,7 +781,7 @@ func fetchSafePinterestPage(ctx context.Context, rawURL string, maxBytes int64) 
 	if err != nil || parsed.Scheme != "https" || !isPinterestHost(parsed.Hostname()) {
 		return nil, 0, "", errors.New("Pinterest 地址无效")
 	}
-	resp, err := safePublicGET(ctx, rawURL, 12*time.Second, maxBytes, map[string]string{"Accept": "text/html,application/xml,application/rss+xml,*/*"}, isPinterestHost)
+	resp, err := safePublicGETWithResolver(ctx, rawURL, 12*time.Second, maxBytes, map[string]string{"Accept": "text/html,application/xml,application/rss+xml,*/*"}, isPinterestHost, resolveDesignMediaPublicIPs)
 	if err != nil {
 		return nil, 0, "", err
 	}
@@ -991,6 +1086,11 @@ func splitPath(value string) []string {
 func isPinterestHost(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	return host == "pinterest.com" || strings.HasSuffix(host, ".pinterest.com") || host == "pin.it"
+}
+
+func isPinterestImageHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return host == "pinimg.com" || strings.HasSuffix(host, ".pinimg.com")
 }
 
 func isPinterestOrShortHost(host string) bool {

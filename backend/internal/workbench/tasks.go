@@ -13,6 +13,7 @@ import (
 
 type TaskInput struct {
 	EcommerceProjectID string          `json:"ecommerceProjectId,omitempty"`
+	EcommerceWorkspace bool            `json:"ecommerceWorkspace,omitempty"`
 	Kind               string          `json:"kind"`
 	ToolID             string          `json:"toolId"`
 	PresetID           string          `json:"presetId,omitempty"`
@@ -168,6 +169,9 @@ func (s *Service) ResolveTask(userID string, req TaskInput) (*TaskResolution, er
 		}
 	}
 	metadata := map[string]any{"source": "workbench", "workbenchKind": req.Kind}
+	if req.EcommerceWorkspace {
+		metadata["ecommerceWorkspace"] = true
+	}
 	operation := "image"
 	if req.Kind == KindVideo {
 		operation = videoOperation(refs)

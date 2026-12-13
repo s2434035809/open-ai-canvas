@@ -1,0 +1,389 @@
+/* 商品创作：左侧表单与右侧作品共用一套状态，手机按视图切换。 */
+.sim-workspace {
+    position: relative;
+    display: grid;
+    grid-template-columns: 400px minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.sim-mobile-view {
+    display: none;
+}
+.sim-creation-dock {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--ms-border);
+    background: var(--ms-surface);
+}
+.sim-dock-head {
+    flex: none;
+    padding: var(--space-4) var(--space-5) 0;
+}
+.sim-dock-head:has(> :empty),
+.sim-dock-head:empty {
+    display: none;
+}
+.sim-mode {
+    display: flex;
+    justify-content: center;
+}
+.sim-mode .sim-mode-capsule {
+    width: 100%;
+    min-height: 40px;
+    padding: var(--space-1);
+    border-radius: var(--r-lg);
+    background: var(--ms-soft);
+    box-shadow: inset 0 0 0 1px var(--ms-border);
+}
+.sim-mode-capsule .app-segmented-item {
+    flex: 1;
+    min-width: 0;
+    border-radius: var(--r-md);
+    color: var(--ms-muted);
+    font-size: var(--fs-ui);
+}
+.sim-mode-capsule .app-segmented-thumb {
+    inset-block: var(--space-1);
+    border-radius: var(--r-md);
+    background: var(--ms-surface);
+    box-shadow: var(--elevation-card);
+}
+.sim-mode-capsule .app-segmented-item[aria-checked="true"] {
+    color: var(--ms-text);
+    background: transparent;
+}
+.sim-composer-frame {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+.sim-composer-host,
+.sim-composer-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+.sim-results {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.sim-workspace .si-body {
+    padding-bottom: var(--space-6);
+}
+.sim-workspace .si-head-row {
+    gap: var(--space-3);
+}
+.sim-workspace .si-head-tools {
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.sim-workspace .si-kind-filter {
+    width: 172px;
+    max-width: 100%;
+}
+.sim-workspace .si-group > header {
+    flex-wrap: wrap;
+}
+.sim-prompt-popup {
+    position: fixed;
+    z-index: var(--z-popover);
+}
+.sim-prompt-popup .sp-mention {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-height: inherit;
+    overflow-y: auto;
+}
+.sim-creation-dock :is(button, input, textarea, summary):focus-visible {
+    outline: 2px solid var(--ms-accent-strong);
+    outline-offset: 2px;
+}
+.sim-creation-dock .sp-composer[data-generation-page] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.sim-creation-dock .sp-composer-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+    padding: var(--space-5);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+    overflow-anchor: none;
+}
+.sim-creation-dock .sp-generation-field {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.sim-creation-dock .sp-field-label {
+    color: var(--ms-text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    line-height: var(--lh-heading);
+}
+.sim-creation-dock .sp-generation-field > .sp-dd {
+    min-width: 0;
+}
+.sim-creation-dock .sp-generation-field > .sp-dd > .sp-chip {
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 40px;
+    padding-inline: var(--space-3);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--r-lg);
+    background: var(--ms-soft);
+    color: var(--ms-text);
+    font-size: var(--fs-ui);
+    box-shadow: none;
+}
+.sim-creation-dock .sp-generation-field .sp-chip-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sim-creation-dock .sp-generation-field .sp-chip-caret {
+    flex: none;
+    margin-left: auto;
+}
+.sim-creation-dock .sp-generation-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-top: var(--space-1);
+}
+.sim-creation-dock .sp-generation-settings > :is(.sp-field-label, .sp-model-picker) {
+    grid-column: 1 / -1;
+}
+.sim-creation-dock .sp-composer .sp-model-picker.canvas-composer-model-picker {
+    justify-content: flex-start;
+    width: 100%;
+    max-width: 100%;
+    min-height: 42px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--r-lg);
+    background: var(--ms-soft);
+    color: var(--ms-text);
+    font-size: var(--fs-ui);
+    box-shadow: none;
+}
+.sim-creation-dock .sp-generation-field > .sp-dd > .sp-chip:is(:hover, [data-open]),
+.sim-creation-dock .sp-composer .sp-model-picker.canvas-composer-model-picker:is(:hover, [aria-expanded="true"]) {
+    border-color: var(--ms-border-strong);
+    background: var(--ms-hover);
+}
+.sim-creation-dock .sp-slots {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+.sim-creation-dock .sp-slot-group {
+    min-width: 0;
+    max-width: 100%;
+}
+.sim-creation-dock .sp-slot-wrap {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+.sim-creation-dock :is(.sp-slot, .sp-ref, .sp-ref-add) {
+    width: 72px;
+    height: 80px;
+    flex: none;
+    border-radius: var(--r-lg);
+}
+.sim-creation-dock .sp-ref-add[data-empty] {
+    border-style: dashed;
+    background: var(--ms-soft);
+}
+.sim-creation-dock .sp-text {
+    flex: none;
+    gap: var(--space-2);
+    padding-top: var(--space-1);
+}
+.sim-creation-dock .sp-text textarea {
+    height: 144px;
+    min-height: 120px;
+    padding: var(--space-3);
+    border: 1px solid var(--ms-border);
+    border-radius: var(--r-lg);
+    background: var(--ms-soft);
+    color: var(--ms-text);
+    font-size: var(--fs-body);
+    line-height: 1.65;
+    resize: vertical;
+    scrollbar-width: thin;
+}
+.sim-creation-dock .sp-text textarea:focus {
+    border-color: var(--ms-accent);
+    background: var(--ms-surface);
+}
+.sim-creation-dock .sp-clear-text {
+    position: static;
+    align-self: flex-end;
+    flex: none;
+    min-height: 28px;
+}
+.sim-creation-dock .sp-examples {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+.sim-creation-dock .sp-examples button {
+    max-width: 100%;
+    text-align: left;
+}
+.sim-creation-dock .sp-generation-mention:empty {
+    display: none;
+}
+.sim-creation-dock .sp-generation-mention .sp-icon-btn {
+    border: 1px solid var(--ms-border);
+    border-radius: var(--r-md);
+}
+.sim-creation-dock .sp-generation-advanced {
+    border-top: 1px solid var(--ms-border);
+    padding-top: var(--space-3);
+}
+.sim-creation-dock .sp-generation-advanced > summary {
+    padding-block: var(--space-1);
+    color: var(--ms-text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    cursor: pointer;
+}
+.sim-creation-dock .sp-generation-advanced .ect-sections {
+    display: grid;
+    gap: var(--space-3);
+    padding-top: var(--space-3);
+}
+.sim-creation-dock .sp-generation-advanced .ect-section {
+    padding: var(--space-3) 0;
+}
+.sim-creation-dock .sp-generation-utilities {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding-top: var(--space-1);
+}
+.sim-creation-dock .sp-generation-utilities :is(.sp-chip, .sp-ghost) {
+    min-height: 34px;
+    border-radius: var(--r-md);
+    font-size: var(--fs-caption);
+}
+.sim-creation-dock .sp-generation-footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--ms-border);
+    background: var(--ms-surface);
+}
+.sim-creation-dock .sp-generation-footer .sp-price {
+    flex: none;
+    min-width: 56px;
+    padding: 0;
+    background: transparent;
+}
+.sim-creation-dock .sp-generation-submit-wrap {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+}
+.sim-creation-dock .sp-generation-submit.ant-btn {
+    width: 100%;
+    min-height: 42px;
+    border-radius: var(--r-lg);
+}
+@media (max-width: 1100px) and (min-width: 761px) {
+    .sim-workspace {
+        grid-template-columns: 360px minmax(0, 1fr);
+    }
+    .sim-workspace .si-head,
+    .sim-workspace .si-body {
+        padding-inline: var(--space-4);
+    }
+    .sim-workspace .si-head-tools {
+        width: 100%;
+        margin-left: 0;
+    }
+}
+@media (max-width: 760px) {
+    .sim-workspace {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+    .sim-mobile-view {
+        display: block;
+        padding: var(--space-3) var(--space-4);
+        border-bottom: 1px solid var(--ms-border);
+        background: var(--ms-surface);
+    }
+    .sim-creation-dock {
+        border-right: 0;
+    }
+    .sim-workspace[data-view="create"] > .sim-results,
+    .sim-workspace[data-view="results"] > .sim-creation-dock {
+        display: none;
+    }
+    .sim-dock-head {
+        padding: var(--space-4) var(--space-4) 0;
+    }
+    .sim-creation-dock .sp-composer-body {
+        padding: var(--space-4);
+        scrollbar-gutter: auto;
+    }
+    .sim-creation-dock .sp-generation-footer {
+        padding: var(--space-3) var(--space-4);
+        padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    }
+    .sim-workspace .si-head,
+    .sim-workspace .si-body {
+        padding-inline: var(--space-4);
+    }
+    .sim-workspace .si-head-tools {
+        flex: 1 0 100%;
+        width: 100%;
+        margin-left: 0;
+    }
+    .sim-workspace .si-kind-filter {
+        flex: 1;
+        min-width: 120px;
+        width: auto;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sim-workspace *,
+    .sim-workspace *::before,
+    .sim-workspace *::after {
+        transition-duration: 0s;
+        animation-duration: 0s;
+    }
+}

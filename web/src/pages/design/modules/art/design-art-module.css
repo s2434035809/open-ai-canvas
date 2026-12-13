@@ -1,29 +1,36 @@
 /* ============================================================================
-   创意画板 (Mona Art 1:1 Parity Layout — Pure MONA Obsidian Visual System)
+   创意画板 (Mona Art Layout — Workspace Theme)
    ============================================================================ */
 
 .design-studio-shell,
 .art-project-popover,
 .art-studio-root,
 .dark .art-studio-root {
-    --art-rail-bg: #000000;
-    --art-col-bg: #0d0d10;
-    --art-drawer-bg: #101013;
-    --art-stage-bg: #0a0a0c;
-    --art-card-bg: #16161a;
-    --art-card-hover: #202026;
-    --art-popover-bg: rgba(20, 20, 24, 0.98);
-    --art-border: rgba(255, 255, 255, 0.08);
-    --art-border-strong: rgba(255, 255, 255, 0.14);
-    --art-ink: #f5f5f7;
-    --art-muted: #a1a1aa;
-    --art-soft: #6e6e77;
+    --art-rail-bg: var(--workspace-navigation);
+    --art-col-bg: var(--background);
+    --art-drawer-bg: var(--workspace-surface);
+    --art-stage-bg: var(--workspace-canvas);
+    --art-card-bg: var(--card-surface);
+    --art-card-hover: var(--card-surface-hover);
+    --art-popover-bg: color-mix(in srgb, var(--popover) 98%, transparent);
+    --art-border: var(--border);
+    --art-border-strong: var(--workspace-border-strong);
+    --art-ink: var(--foreground);
+    --art-muted: var(--text-secondary);
+    --art-soft: var(--text-tertiary);
     --art-blue: #2563eb;
     --art-purple: #8b5cf6;
-    --art-pill-bg: #18181d;
-    --art-pill-active-bg: #24242b;
-    --art-dock-bg: rgba(20, 20, 24, 0.92);
-    --art-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    --art-pill-bg: var(--card-surface);
+    --art-pill-active-bg: var(--card-surface-raised);
+    --art-dock-bg: color-mix(in srgb, var(--popover) 92%, transparent);
+    --art-shadow: var(--elevation-overlay);
+    color-scheme: light;
+}
+
+.dark .design-studio-shell,
+.dark .art-project-popover,
+.dark .art-studio-root {
+    color-scheme: dark;
 }
 
 .art-studio-root,
@@ -221,12 +228,12 @@
 .art-popover-footer-meta {
     margin-top: 6px;
     padding: 8px 10px 4px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--art-border);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     font-size: 12px;
-    color: #f5f5f7;
+    color: var(--art-ink);
 }
 
 .art-popover-footer-meta strong {
@@ -622,12 +629,12 @@
     flex: none;
     transform: scale(0.92);
     transform-origin: left center;
-    --thinking-label-color: #a1a1aa;
-    color: #a1a1aa;
+    --thinking-label-color: var(--art-muted);
+    color: var(--art-muted);
 }
 
 .art-composer-left .thinking-level-slider span {
-    color: #a1a1aa !important;
+    color: var(--art-muted) !important;
 }
 
 .art-composer-right {
@@ -686,7 +693,7 @@
     font-size: 11.5px;
     outline: none;
     cursor: pointer;
-    color-scheme: light dark;
+    color-scheme: inherit;
 }
 
 .art-composer-left .art-inline-select {
@@ -728,7 +735,7 @@
 .art-composer-model-picker.canvas-composer-model-picker[aria-expanded="true"] {
     background: var(--art-card-hover) !important;
     border-color: var(--art-border-strong) !important;
-    color: #ffffff !important;
+    color: var(--art-ink) !important;
 }
 
 .art-composer-model-picker .canvas-model-picker-label {
@@ -792,7 +799,7 @@
 
 .art-inline-err {
     margin: 0;
-    color: #f87171;
+    color: var(--status-error);
     font-size: 11.5px;
 }
 
@@ -860,7 +867,7 @@
 .art-tool-icon.is-agent-toggle.is-active {
     background: color-mix(in srgb, var(--art-purple) 24%, var(--art-card-bg));
     border-color: var(--art-purple);
-    color: #c4b5fd;
+    color: color-mix(in srgb, var(--art-purple) 78%, var(--art-ink));
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--art-purple) 22%, transparent);
 }
 
@@ -1408,7 +1415,7 @@
 
 .art-layer-delete-btn:hover:not(:disabled) {
     background: rgba(239, 68, 68, 0.14);
-    color: #f87171;
+    color: var(--status-error);
 }
 
 .art-layer-delete-btn:disabled {
@@ -1807,10 +1814,10 @@
 }
 
 .art-task-status.is-succeeded {
-    color: #34d399;
+    color: var(--status-success);
 }
 .art-task-status.is-failed {
-    color: #f87171;
+    color: var(--status-error);
 }
 
 /* ==================== COL 4: INFINITE CANVAS STAGE ==================== */
@@ -2295,7 +2302,7 @@
 .art-minimap-camera {
     position: absolute;
     inset: 14% 18%;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid color-mix(in srgb, var(--art-ink) 25%, transparent);
     pointer-events: none;
 }
 
@@ -2337,11 +2344,11 @@
     left: auto;
     min-width: 196px;
     max-width: 240px;
-    background: #141418;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
+    box-shadow: var(--art-shadow);
     backdrop-filter: blur(12px);
-    color: #f5f5f7;
+    color: var(--art-ink);
 }
 
 .art-popover-caption {
@@ -2384,7 +2391,7 @@
 }
 
 .art-popover-item.is-danger {
-    color: #f87171;
+    color: var(--status-error);
 }
 
 .art-popover-divider {
@@ -2427,7 +2434,7 @@
     border-radius: 14px;
     background: var(--art-popover-bg);
     color: var(--art-ink);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52);
+    box-shadow: var(--art-shadow);
     overflow: hidden;
 }
 
@@ -2669,7 +2676,7 @@
     flex: none;
 }
 .art-err-text {
-    color: #f87171;
+    color: var(--status-error);
     font-size: 11.5px;
 }
 
@@ -2868,7 +2875,7 @@
     height: 100%;
     background: var(--art-popover-bg);
     border-left: 1px solid var(--art-border-strong);
-    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--elevation-panel);
 }
 
 .art-slideover-header {
@@ -2982,17 +2989,17 @@
     right: 16px;
     bottom: 16px;
     width: min(440px, calc(100vw - 32px));
-    background: #241b0f !important;
-    border: 1px solid rgba(251, 191, 36, 0.48) !important;
-    color: #fef3c7 !important;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    background: color-mix(in srgb, var(--status-warning) 12%, var(--popover)) !important;
+    border: 1px solid color-mix(in srgb, var(--status-warning) 48%, transparent) !important;
+    color: var(--art-ink) !important;
+    box-shadow: var(--art-shadow);
 }
 
 .art-alert .ant-alert-message,
 .art-alert .ant-alert-title,
 .art-alert .ant-alert-description,
 .art-alert .ant-alert-close-icon {
-    color: #fef3c7 !important;
+    color: var(--art-ink) !important;
 }
 
 /* Responsive adjustments */
@@ -3102,7 +3109,7 @@
     padding: 6px;
     border-radius: 9px;
     border: 1px solid var(--art-border);
-    background: #101014;
+    background: var(--art-col-bg);
     min-width: 0;
 }
 
@@ -3157,7 +3164,7 @@
 
 .art-err-text {
     margin: 0;
-    color: #f87171;
+    color: var(--status-error);
     font-size: 12px;
     line-height: 1.45;
 }
@@ -3176,7 +3183,7 @@
     padding: 0 !important;
     border-radius: 10px;
     border: 1px solid var(--art-border);
-    background: #141418;
+    background: var(--art-card-bg);
 }
 
 .art-pinterest-thumb {
@@ -3216,49 +3223,61 @@
 
 /* ==================== LOVART 2.0 1:1 PARITY OVERRIDES ==================== */
 .art-studio-root.is-lovart2 {
-    background: #141414;
-    color: #f4f4f5;
+    background: var(--art-stage-bg);
+    color: var(--art-ink);
     width: 100%;
     height: 100dvh;
 }
 
 .art-studio-root.is-lovart2 .art-agent-col {
-    --foreground: var(--agent-ink, #f5f5f7);
-    --muted-foreground: var(--agent-caption, #a1a1aa);
-    --user-ink: var(--agent-ink, #f5f5f7);
-    --user-border: color-mix(in srgb, var(--agent-ink, #f5f5f7) 12%, transparent);
-    --border: color-mix(in srgb, var(--agent-ink, #f5f5f7) 12%, transparent);
-    --creation-text: var(--agent-ink, #f5f5f7);
-    --creation-muted: var(--agent-caption, #a1a1aa);
-    --creation-border: color-mix(in srgb, var(--agent-ink, #f5f5f7) 14%, transparent);
-    --creation-surface: var(--agent-material-solid, #141418);
-    --creation-surface-subtle: var(--agent-surface-raised, #1c1c22);
+    --foreground: var(--agent-ink, var(--art-ink));
+    --muted-foreground: var(--agent-caption, var(--art-muted));
+    --user-ink: var(--agent-ink, var(--art-ink));
+    --user-border: color-mix(in srgb, var(--agent-ink, var(--art-ink)) 12%, transparent);
+    --border: color-mix(in srgb, var(--agent-ink, var(--art-ink)) 12%, transparent);
+    --creation-text: var(--agent-ink, var(--art-ink));
+    --creation-muted: var(--agent-caption, var(--art-muted));
+    --creation-border: color-mix(in srgb, var(--agent-ink, var(--art-ink)) 14%, transparent);
+    --creation-surface: var(--agent-material-solid, var(--art-card-bg));
+    --creation-surface-subtle: var(--agent-surface-raised, var(--art-pill-bg));
     width: 396px;
     min-width: 356px;
     max-width: 44vw;
-    background: var(--agent-material-solid, #141418);
+    background: var(--agent-material-solid, var(--art-col-bg));
     border-left: 0;
-    border-right: 1px solid color-mix(in srgb, var(--agent-ink, #f5f5f7) 9%, transparent);
+    border-right: 1px solid color-mix(in srgb, var(--agent-ink, var(--art-ink)) 9%, transparent);
     border-radius: 0;
     box-shadow: none;
 }
 
 .art-studio-root.is-lovart2 .art-agent-col .ant-btn-text {
-    color: var(--agent-caption, #a1a1aa);
+    color: var(--agent-caption, var(--art-muted));
 }
 
 .art-studio-root.is-lovart2 .art-agent-col .ant-btn-text:hover {
-    color: var(--agent-ink, #f5f5f7);
-    background: var(--agent-surface-hover, rgba(255, 255, 255, 0.08));
+    color: var(--agent-ink, var(--art-ink));
+    background: var(--agent-surface-hover, var(--art-card-hover));
 }
 
-.art-studio-root.is-lovart2 .art-agent-col .agent-composer-model-trigger {
-    color: var(--agent-caption, #a1a1aa) !important;
+.art-agent-model-controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-bottom: var(--space-1);
 }
 
-.art-studio-root.is-lovart2 .art-agent-col .agent-composer-model-trigger:hover {
-    color: var(--agent-ink, #f5f5f7) !important;
-    background: var(--agent-surface-hover, rgba(255, 255, 255, 0.08)) !important;
+.art-agent-text-model-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.art-agent-text-model-label {
+    color: var(--agent-caption);
+    font-size: var(--fs-caption);
 }
 
 .art-studio-root.is-lovart2 .art-agent-col .agent-composer-toolbar {
@@ -3286,10 +3305,6 @@
     padding-inline: 8px;
 }
 
-.art-studio-root.is-lovart2 .art-agent-col .agent-composer-model-trigger {
-    padding-inline: 5px !important;
-}
-
 .art-studio-root.is-lovart2 .art-agent-col .agent-composer-submit > .w-full {
     min-width: 0;
 }
@@ -3302,12 +3317,12 @@
 .lovart-model-prefs-popover .canvas-composer-model-picker .canvas-model-picker-label,
 .lovart-model-prefs-popover .canvas-composer-model-picker .canvas-model-picker-label > span,
 .lovart-model-prefs-popover .canvas-composer-model-picker .canvas-model-picker-chevron {
-    color: #f4f4f5 !important;
+    color: var(--art-ink) !important;
 }
 
 .lovart-model-prefs-popover .canvas-composer-model-picker {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.14);
+    background: var(--art-card-bg);
+    border-color: var(--art-border-strong);
 }
 
 .art-studio-root.is-lovart2 .art-agent-col.is-maximized {
@@ -3320,7 +3335,7 @@
     min-height: 48px;
     height: auto;
     padding: 6px 12px;
-    border-bottom: 1px solid color-mix(in srgb, var(--agent-ink, #f5f5f7) 7%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--agent-ink, var(--art-ink)) 7%, transparent);
 }
 
 .art-studio-root.is-lovart2 .art-agent-col .agent-conversation-frame {
@@ -3338,7 +3353,7 @@
     border-radius: 50%;
     border: 0;
     background: transparent;
-    color: #ffffff;
+    color: var(--art-ink);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
@@ -3354,7 +3369,7 @@
 }
 
 .lovart-chat-split-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--art-card-hover);
 }
 
 .art-studio-root.is-lovart2 .art-agent-welcome {
@@ -3376,7 +3391,7 @@
     height: 38px;
     padding: 0 18px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid var(--art-border);
     background: transparent;
     justify-content: center;
     gap: 8px;
@@ -3384,8 +3399,8 @@
 }
 
 .art-studio-root.is-lovart2 .art-welcome-pill:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.18);
+    background: var(--art-card-hover);
+    border-color: var(--art-border-strong);
 }
 
 .lovart-thinking-tip-card {
@@ -3396,15 +3411,15 @@
     padding: 12px 14px;
     margin-bottom: 10px;
     border-radius: 16px;
-    background: #1b1b1d;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--art-card-bg);
+    border: 1px solid var(--art-border);
 }
 
 .lovart-thinking-tip-card strong {
     display: block;
     font-size: 12.5px;
     font-weight: 600;
-    color: #f4f4f5;
+    color: var(--art-ink);
     margin-bottom: 3px;
 }
 
@@ -3412,7 +3427,7 @@
     margin: 0;
     font-size: 11.5px;
     line-height: 1.45;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--art-muted);
 }
 
 .lovart-thinking-tip-card > button {
@@ -3420,8 +3435,8 @@
     padding: 0 12px;
     border-radius: 8px;
     border: 0;
-    background: #ffffff;
-    color: #111111;
+    background: var(--art-ink);
+    color: var(--art-col-bg);
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
@@ -3433,9 +3448,9 @@
     width: 54px;
     height: 60px;
     border-radius: 11px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    background: #28282c;
-    color: rgba(255, 255, 255, 0.58);
+    border: 1px solid var(--art-border);
+    background: var(--art-card-bg);
+    color: var(--art-muted);
     font-size: 11px;
     display: inline-flex;
     flex-direction: column;
@@ -3447,7 +3462,7 @@
 .lovart-cloud-status {
     display: inline-flex;
     align-items: center;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--art-muted);
 }
 
 .lovart-logo-dropdown {
@@ -3455,11 +3470,11 @@
     top: 34px;
     left: 0;
     width: 194px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 14px;
     padding: 6px;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+    box-shadow: var(--art-shadow);
     z-index: 1400;
     display: flex;
     flex-direction: column;
@@ -3471,7 +3486,7 @@
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     font-size: 12.5px;
     display: flex;
     align-items: center;
@@ -3481,7 +3496,7 @@
 }
 
 .lovart-logo-dropdown button:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--art-card-hover);
 }
 
 .lovart-logo-dropdown button:disabled {
@@ -3491,7 +3506,7 @@
 
 .lovart-logo-dropdown kbd {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.42);
+    color: var(--art-soft);
     font-family: inherit;
 }
 
@@ -3502,7 +3517,7 @@
     background: rgba(59, 130, 246, 0.1);
     border: 1px solid rgba(59, 130, 246, 0.25);
     font-size: 11.5px;
-    color: #bfdbfe;
+    color: var(--art-ink);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -3519,8 +3534,8 @@
 .lovart-inspect-banner button {
     border: 0;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
+    background: color-mix(in srgb, var(--art-ink) 12%, transparent);
+    color: var(--art-ink);
     font-size: 11px;
     padding: 3px 7px;
     cursor: pointer;
@@ -3546,8 +3561,8 @@
 }
 
 .art-studio-root.is-lovart2 .art-composer-card {
-    background: #1b1b1d;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--art-card-bg);
+    border: 1px solid var(--art-border);
     border-radius: 18px;
     padding: 12px 12px 10px;
 }
@@ -3560,16 +3575,16 @@
     padding: 6px 10px;
     margin-bottom: 8px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
+    background: color-mix(in srgb, var(--art-ink) 5%, transparent);
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--art-muted);
 }
 
 .lovart-video-asset-tip button {
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--art-border-strong);
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 11px;
     padding: 3px 8px;
     display: inline-flex;
@@ -3592,10 +3607,10 @@
     height: 26px;
     padding: 0 8px 0 5px;
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--art-card-hover);
+    border: 1px solid var(--art-border);
     font-size: 11.5px;
-    color: #e4e4e7;
+    color: var(--art-ink);
 }
 
 .lovart-selection-chip img {
@@ -3608,7 +3623,7 @@
 .lovart-selection-chip button {
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--art-muted);
     padding: 0;
     display: grid;
     place-items: center;
@@ -3620,8 +3635,8 @@
     height: 32px;
     border-radius: 50%;
     border: 0;
-    background: #ffffff;
-    color: #111111;
+    background: var(--art-ink);
+    color: var(--art-col-bg);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
@@ -3647,11 +3662,12 @@
     bottom: calc(100% + 6px);
     left: 10px;
     width: 320px;
-    background: #1b1b1e;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 16px;
     padding: 12px;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
     z-index: 1300;
 }
 
@@ -3685,13 +3701,13 @@
     background: transparent;
     border: 0;
     padding: 2px 0;
-    color: rgba(255, 255, 255, 0.46);
+    color: var(--art-soft);
     font-size: 12.5px;
     cursor: pointer;
 }
 
 .lovart-slash-tabs button.is-active {
-    color: #ffffff;
+    color: var(--art-ink);
     font-weight: 600;
 }
 
@@ -3710,7 +3726,7 @@
     border: 0;
     border-radius: 9px;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     font-size: 13px;
     display: flex;
     align-items: center;
@@ -3720,7 +3736,7 @@
 }
 
 .lovart-slash-row:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--art-card-hover);
 }
 
 .lovart-slash-detail {
@@ -3728,7 +3744,7 @@
     align-items: center;
     gap: 3px;
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--art-muted);
 }
 
 .lovart-slash-row:hover .lovart-slash-detail {
@@ -3740,7 +3756,7 @@
     grid-template-columns: 1fr 1fr;
     padding: 3px;
     border-radius: 10px;
-    background: #121214;
+    background: var(--art-col-bg);
     margin-bottom: 10px;
 }
 
@@ -3749,20 +3765,20 @@
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--art-muted);
     font-size: 12.5px;
     cursor: pointer;
 }
 
 .lovart-model-prefs-tabs button.is-active {
-    background: #27272a;
-    color: #ffffff;
+    background: var(--art-pill-active-bg);
+    color: var(--art-ink);
     font-weight: 600;
 }
 
 .lovart-model-prefs-sub {
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--art-soft);
     margin-bottom: 6px;
 }
 
@@ -3771,7 +3787,7 @@
     border-radius: 10px;
     border: 0;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -3782,15 +3798,15 @@
 
 .lovart-model-pref-item:hover,
 .lovart-model-pref-item.is-selected {
-    background: rgba(255, 255, 255, 0.07);
+    background: var(--art-card-hover);
 }
 
 .lovart-model-pref-icon {
     width: 26px;
     height: 26px;
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.85);
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     display: inline-grid;
     place-items: center;
     flex-shrink: 0;
@@ -3805,7 +3821,7 @@
 .lovart-model-pref-item small {
     display: block;
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.48);
+    color: var(--art-soft);
     line-height: 1.35;
 }
 
@@ -3815,8 +3831,8 @@
     padding: 0 9px;
     border-radius: 8px;
     border: 0;
-    background: rgba(255, 255, 255, 0.07);
-    color: #f4f4f5;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
     font-size: 12px;
     display: inline-flex;
     align-items: center;
@@ -3826,12 +3842,12 @@
 
 .lovart-spec-popover {
     width: 304px;
-    background: #1a1a1d;
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 18px;
     padding: 16px;
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.78);
-    color: #f4f4f5;
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
 }
 
 .lovart-spec-title {
@@ -3842,7 +3858,7 @@
 
 .lovart-spec-label {
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--art-muted);
     display: flex;
     align-items: center;
     gap: 5px;
@@ -3859,17 +3875,17 @@
 .lovart-spec-pill {
     height: 32px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.8);
+    border: 1px solid var(--art-border);
+    background: var(--art-card-bg);
+    color: var(--art-muted);
     font-size: 12.5px;
     cursor: pointer;
 }
 
 .lovart-spec-pill.is-active {
-    border-color: #ffffff;
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
+    border-color: var(--art-ink);
+    background: var(--art-pill-active-bg);
+    color: var(--art-ink);
     font-weight: 600;
 }
 
@@ -3884,20 +3900,20 @@
     flex: 1;
     height: 34px;
     border-radius: 9px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--art-card-bg);
     padding: 0 10px;
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--art-muted);
 }
 
 .lovart-spec-dim-input input {
     width: 100%;
     border: 0;
     background: transparent;
-    color: #ffffff;
+    color: var(--art-ink);
     font-size: 13px;
     outline: none;
 }
@@ -3907,7 +3923,7 @@
     height: 26px;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--art-muted);
     display: grid;
     place-items: center;
     cursor: pointer;
@@ -3922,9 +3938,9 @@
 .lovart-spec-aspect-card {
     height: 58px;
     border-radius: 11px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
-    color: rgba(255, 255, 255, 0.78);
+    border: 1px solid var(--art-border);
+    background: var(--art-card-bg);
+    color: var(--art-muted);
     font-size: 11px;
     display: flex;
     flex-direction: column;
@@ -3935,9 +3951,9 @@
 }
 
 .lovart-spec-aspect-card.is-active {
-    border-color: #ffffff;
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
+    border-color: var(--art-ink);
+    background: var(--art-pill-active-bg);
+    color: var(--art-ink);
 }
 
 .lovart-spec-aspect-box {
@@ -3950,8 +3966,8 @@
     height: 40px;
     min-height: 40px;
     padding: 0 10px;
-    background: #141414;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--art-col-bg);
+    border-bottom: 1px solid var(--art-border);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -3972,7 +3988,7 @@
     border-radius: 7px;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.68);
+    color: var(--art-muted);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
@@ -3980,8 +3996,8 @@
 
 .lovart-top-icon-btn:hover,
 .lovart-top-icon-btn.is-active {
-    background: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-top-icon-btn.is-references.is-active {
@@ -4011,14 +4027,14 @@
     padding: 0 7px;
     font-size: 12px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--art-muted);
     font-variant-numeric: tabular-nums;
 }
 
 .lovart-topbar-sep {
     width: 1px;
     height: 16px;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--art-border);
     margin: 0 6px;
 }
 
@@ -4033,7 +4049,7 @@
     padding: 0 10px;
     border-radius: 8px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.62);
+    color: var(--art-muted);
     font-size: 12.5px;
     display: inline-flex;
     align-items: center;
@@ -4043,13 +4059,13 @@
 }
 
 .lovart-page-tab:hover {
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-page-tab.is-active {
-    background: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
+    background: var(--art-pill-active-bg);
+    color: var(--art-ink);
     font-weight: 500;
 }
 
@@ -4059,7 +4075,7 @@
     border: 0;
     border-radius: 4px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--art-muted);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
@@ -4067,8 +4083,8 @@
 }
 
 .lovart-page-tab-close:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    background: color-mix(in srgb, var(--art-ink) 14%, transparent);
+    color: var(--art-ink);
 }
 
 .lovart-new-tab-btn {
@@ -4077,15 +4093,15 @@
     border-radius: 7px;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.62);
+    color: var(--art-muted);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
 }
 
 .lovart-new-tab-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-task-badge {
@@ -4093,7 +4109,7 @@
     padding: 3px 9px;
     border-radius: 999px;
     background: rgba(59, 130, 246, 0.18);
-    color: #93c5fd;
+    color: var(--art-ink);
     margin-right: 4px;
 }
 
@@ -4114,9 +4130,9 @@
     height: 28px;
     padding: 0 12px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
+    border: 1px solid var(--art-border-strong);
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 12.5px;
     cursor: pointer;
 }
@@ -4126,18 +4142,19 @@
     top: 34px;
     right: 0;
     width: 296px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 16px;
     padding: 14px;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
     z-index: 1400;
 }
 
 .lovart-share-tabs {
     display: flex;
     gap: 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--art-border);
     margin-bottom: 12px;
 }
 
@@ -4146,22 +4163,22 @@
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--art-muted);
     font-size: 13px;
     cursor: pointer;
 }
 
 .lovart-share-tabs button.is-active {
-    color: #ffffff;
-    border-bottom-color: #ffffff;
+    color: var(--art-ink);
+    border-bottom-color: var(--art-ink);
 }
 
 .lovart-share-url-box {
     padding: 10px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--art-card-bg);
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--art-muted);
     word-break: break-all;
 }
 
@@ -4169,9 +4186,9 @@
     height: 30px;
     padding: 0 12px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
+    border: 1px solid var(--art-border-strong);
+    background: var(--art-card-hover);
+    color: var(--art-ink);
     font-size: 12px;
     cursor: pointer;
 }
@@ -4179,9 +4196,9 @@
 .lovart-export-chip {
     height: 32px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.04);
-    color: #f4f4f5;
+    border: 1px solid var(--art-border);
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 12px;
     display: inline-flex;
     align-items: center;
@@ -4191,7 +4208,7 @@
 }
 
 .lovart-export-chip:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--art-card-hover);
 }
 
 /* Infinite Surface & Selected Element Handles */
@@ -4238,9 +4255,9 @@
     height: 44px;
     padding: 0 6px;
     border-radius: 14px;
-    background: #1e1e21;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+    background: var(--art-dock-bg);
+    border: 1px solid var(--art-border);
+    box-shadow: var(--art-shadow);
     gap: 2px;
     z-index: 66;
 }
@@ -4256,15 +4273,15 @@
     justify-content: center;
     gap: 6px;
     border-radius: 9px;
-    color: rgba(255, 255, 255, 0.8);
+    color: var(--art-muted);
     font-size: 12.5px;
     white-space: nowrap;
 }
 
 .art-bottom-dock.is-lovart-dock .art-dock-btn.is-active,
 .art-bottom-dock.is-lovart-dock .art-dock-btn:hover {
-    background: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 @container (max-width: 780px) {
@@ -4325,8 +4342,8 @@
     max-width: 100%;
     padding: 1px 6px 1px 2px;
     border-radius: 6px;
-    background: rgba(20, 20, 24, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--art-dock-bg);
+    border: 1px solid var(--art-border);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     display: inline-flex;
@@ -4334,7 +4351,7 @@
     gap: 5px;
     font-size: 10.5px;
     line-height: 1.15;
-    color: rgba(255, 255, 255, 0.88);
+    color: var(--art-ink);
     pointer-events: none;
     white-space: nowrap;
 }
@@ -4353,19 +4370,19 @@
 .lovart-el-origin-pill.is-original {
     background: rgba(16, 185, 129, 0.18);
     border: 1px solid rgba(52, 211, 153, 0.35);
-    color: #6ee7b7;
+    color: var(--status-success);
 }
 
 .lovart-el-origin-pill.is-generated {
     background: rgba(59, 130, 246, 0.2);
     border: 1px solid rgba(96, 165, 250, 0.38);
-    color: #93c5fd;
+    color: var(--status-loading);
 }
 
 .lovart-el-origin-pill.is-tool {
     background: rgba(168, 85, 247, 0.2);
     border: 1px solid rgba(192, 132, 252, 0.38);
-    color: #d8b4fe;
+    color: color-mix(in srgb, var(--art-purple) 78%, var(--art-ink));
 }
 
 .lovart-el-origin-name {
@@ -4398,7 +4415,7 @@
 .lovart-el-meta-left button {
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--art-muted);
     padding: 0;
     cursor: pointer;
 }
@@ -4446,15 +4463,37 @@
     height: 44px;
     padding: 0 7px;
     border-radius: 999px;
-    background: rgba(30, 30, 34, 0.94);
+    background: var(--art-dock-bg);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+    border: 1px solid var(--art-border-strong);
+    box-shadow: var(--art-shadow);
     display: inline-flex;
     align-items: center;
     gap: 2px;
     white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .lovart-floating-pill-wrap {
+        width: max-content;
+        max-width: calc(100vw - 32px);
+    }
+
+    .lovart-floating-pill {
+        width: max-content;
+        max-width: 100%;
+        height: auto;
+        min-height: 44px;
+        padding: 5px 7px;
+        flex-wrap: wrap;
+        border-radius: 18px;
+    }
+
+    .lovart-floating-pill :is(.lovart-pill-btn, .lovart-pill-icon-btn) {
+        flex-shrink: 0;
+        min-height: 36px;
+    }
 }
 
 .lovart-pill-btn {
@@ -4463,24 +4502,26 @@
     border-radius: 999px;
     border: 0;
     background: transparent;
-    color: rgba(244, 244, 245, 0.92);
+    color: var(--art-ink);
     font-size: 12.5px;
     font-weight: 500;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .lovart-pill-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-pill-btn.is-active {
-    background: rgba(255, 255, 255, 0.15);
-    color: #ffffff;
+    background: var(--art-pill-active-bg);
+    color: var(--art-ink);
 }
 
 .lovart-pill-icon-btn {
@@ -4490,17 +4531,19 @@
     border-radius: 50%;
     border: 0;
     background: transparent;
-    color: rgba(244, 244, 245, 0.9);
+    color: var(--art-ink);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .lovart-pill-icon-btn:hover,
 .lovart-pill-icon-btn.is-active {
-    background: rgba(255, 255, 255, 0.13);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-pill-more-dot {
@@ -4511,20 +4554,20 @@
     height: 5px;
     border-radius: 50%;
     background: #ef4444;
-    box-shadow: 0 0 0 1.5px rgba(30, 30, 34, 0.95);
+    box-shadow: 0 0 0 1.5px var(--art-dock-bg);
 }
 
 .lovart-pill-sep {
     width: 1px;
     height: 16px;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--art-border);
     margin: 0 4px;
     flex-shrink: 0;
 }
 
 .lovart-pill-busy {
     font-size: 11.5px;
-    color: #93c5fd;
+    color: var(--status-loading);
     padding: 0 8px;
 }
 
@@ -4534,8 +4577,8 @@
     padding: 0 14px;
     border-radius: 999px;
     border: 0;
-    background: #ffffff;
-    color: #111113;
+    background: var(--art-ink);
+    color: var(--art-col-bg);
     font-size: 12.5px;
     font-weight: 600;
     display: inline-flex;
@@ -4545,7 +4588,9 @@
     cursor: pointer;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: opacity 0.14s ease, transform 0.12s ease;
+    transition:
+        opacity 0.14s ease,
+        transform 0.12s ease;
 }
 
 .lovart-white-pill-btn:hover:not(:disabled),
@@ -4564,12 +4609,12 @@
     top: 40px;
     left: 0;
     width: 184px;
-    background: rgba(28, 28, 32, 0.97);
+    background: var(--art-popover-bg);
     backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--art-border-strong);
     border-radius: 14px;
     padding: 6px;
-    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.78);
+    box-shadow: var(--art-shadow);
     z-index: 1000;
 }
 
@@ -4580,7 +4625,7 @@
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     font-size: 12.5px;
     display: flex;
     align-items: center;
@@ -4590,7 +4635,7 @@
 }
 
 .lovart-more-item:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--art-card-hover);
 }
 
 .lovart-customize-flyout {
@@ -4598,12 +4643,12 @@
     top: 0;
     left: calc(100% + 6px);
     width: 168px;
-    background: rgba(28, 28, 32, 0.97);
+    background: var(--art-popover-bg);
     backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--art-border-strong);
     border-radius: 14px;
     padding: 6px;
-    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.78);
+    box-shadow: var(--art-shadow);
 }
 
 .lovart-inline-subpanel,
@@ -4612,12 +4657,12 @@
     max-width: min(390px, calc(100vw - 40px));
     padding: 14px;
     border-radius: 16px;
-    background: rgba(26, 26, 30, 0.96);
+    background: var(--art-popover-bg);
     backdrop-filter: blur(22px);
     -webkit-backdrop-filter: blur(22px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.76);
-    color: #f4f4f5;
+    border: 1px solid var(--art-border-strong);
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
     display: flex;
     flex-direction: column;
     gap: 11px;
@@ -4642,7 +4687,7 @@
     gap: 7px;
     font-size: 13px;
     font-weight: 600;
-    color: #ffffff;
+    color: var(--art-ink);
 }
 
 .lovart-tool-popover-actions {
@@ -4656,16 +4701,16 @@
     height: 24px;
     border-radius: 50%;
     border: 0;
-    background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.68);
+    background: var(--art-card-bg);
+    color: var(--art-muted);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
 }
 
 .lovart-tool-popover-close:hover {
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-model-pill-wrap {
@@ -4674,16 +4719,18 @@
     align-items: center;
     height: 26px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-card-bg);
+    border: 1px solid var(--art-border-strong);
     padding: 0 22px 0 9px;
     max-width: 176px;
-    transition: border-color 0.14s ease, background-color 0.14s ease;
+    transition:
+        border-color 0.14s ease,
+        background-color 0.14s ease;
 }
 
 .lovart-model-pill-wrap:hover {
-    background: rgba(255, 255, 255, 0.11);
-    border-color: rgba(255, 255, 255, 0.22);
+    background: var(--art-card-hover);
+    border-color: color-mix(in srgb, var(--art-ink) 22%, transparent);
 }
 
 .lovart-model-pill-select {
@@ -4691,7 +4738,7 @@
     -webkit-appearance: none;
     background: transparent;
     border: 0;
-    color: #e4e4e7;
+    color: var(--art-ink);
     font-size: 11.5px;
     font-weight: 500;
     outline: none;
@@ -4706,7 +4753,7 @@
     position: absolute;
     right: 7px;
     pointer-events: none;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--art-muted);
 }
 
 .lovart-seg-tabs {
@@ -4715,8 +4762,8 @@
     gap: 4px;
     padding: 3px;
     border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--art-card-bg);
+    border: 1px solid var(--art-border);
 }
 
 .lovart-seg-tab {
@@ -4724,7 +4771,7 @@
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.62);
+    color: var(--art-muted);
     font-size: 12px;
     font-weight: 500;
     display: inline-flex;
@@ -4732,23 +4779,25 @@
     justify-content: center;
     gap: 5px;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .lovart-seg-tab:hover {
-    color: #ffffff;
+    color: var(--art-ink);
 }
 
 .lovart-seg-tab.is-active {
-    background: rgba(255, 255, 255, 0.14);
-    color: #ffffff;
+    background: var(--art-pill-active-bg);
+    color: var(--art-ink);
     font-weight: 600;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-xs);
 }
 
 .lovart-tool-section-label {
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.56);
+    color: var(--art-muted);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -4764,27 +4813,30 @@
     height: 28px;
     padding: 0 10px;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.05);
-    color: rgba(244, 244, 245, 0.85);
+    border: 1px solid var(--art-border);
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 12px;
     display: inline-flex;
     align-items: center;
     gap: 5px;
     cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    transition:
+        background-color 0.12s ease,
+        border-color 0.12s ease,
+        color 0.12s ease;
 }
 
 .lovart-chip-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.2);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    border-color: var(--art-border-strong);
+    color: var(--art-ink);
 }
 
 .lovart-chip-btn.is-active {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: rgba(255, 255, 255, 0.42);
-    color: #ffffff;
+    background: var(--art-pill-active-bg);
+    border-color: color-mix(in srgb, var(--art-ink) 42%, transparent);
+    color: var(--art-ink);
     font-weight: 600;
 }
 
@@ -4797,9 +4849,9 @@
 .lovart-aspect-mini-card {
     height: 46px;
     border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.82);
+    border: 1px solid var(--art-border);
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 11px;
     display: flex;
     flex-direction: column;
@@ -4810,9 +4862,9 @@
 }
 
 .lovart-aspect-mini-card:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.22);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    border-color: var(--art-border-strong);
+    color: var(--art-ink);
 }
 
 .lovart-tool-input,
@@ -4820,9 +4872,9 @@
     width: 100%;
     box-sizing: border-box;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(14, 14, 17, 0.85);
-    color: #ffffff;
+    border: 1px solid var(--art-border-strong);
+    background: var(--art-col-bg);
+    color: var(--art-ink);
     font-size: 12px;
     padding: 8px 10px;
     outline: none;
@@ -4831,7 +4883,7 @@
 
 .lovart-tool-input:focus,
 .lovart-tool-textarea:focus {
-    border-color: rgba(255, 255, 255, 0.36);
+    border-color: color-mix(in srgb, var(--art-ink) 36%, transparent);
 }
 
 .lovart-tool-tags {
@@ -4844,9 +4896,9 @@
     height: 25px;
     padding: 0 8px 0 10px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.11);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    border: 1px solid var(--art-border-strong);
+    color: var(--art-ink);
     font-size: 11.5px;
     display: inline-flex;
     align-items: center;
@@ -4856,7 +4908,7 @@
 .lovart-tool-tag button {
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.58);
+    color: var(--art-muted);
     display: inline-grid;
     place-items: center;
     padding: 0;
@@ -4864,7 +4916,7 @@
 }
 
 .lovart-tool-tag button:hover {
-    color: #ffffff;
+    color: var(--art-ink);
 }
 
 .lovart-tool-check-row {
@@ -4872,13 +4924,13 @@
     align-items: center;
     gap: 7px;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.78);
+    color: var(--art-ink);
     cursor: pointer;
     user-select: none;
 }
 
 .lovart-tool-check-row input[type="checkbox"] {
-    accent-color: #ffffff;
+    accent-color: var(--art-ink);
     width: 14px;
     height: 14px;
     cursor: pointer;
@@ -4889,12 +4941,12 @@
     align-items: center;
     gap: 9px;
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.82);
+    color: var(--art-ink);
 }
 
 .lovart-tool-slider-row input[type="range"] {
     flex: 1;
-    accent-color: #ffffff;
+    accent-color: var(--art-ink);
 }
 
 .lovart-tool-footer {
@@ -4916,9 +4968,9 @@
     height: 28px;
     padding: 0 10px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.05);
-    color: rgba(255, 255, 255, 0.78);
+    border: 1px solid var(--art-border-strong);
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 11.5px;
     display: inline-flex;
     align-items: center;
@@ -4928,8 +4980,8 @@
 }
 
 .lovart-secondary-link-btn:hover {
-    background: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 /* Touch Edit (`📍 精准编辑`) Overlay */
@@ -4993,19 +5045,19 @@
     height: 32px;
     padding: 0 8px;
     border-radius: 999px;
-    background: #18181b;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    box-shadow: var(--art-shadow);
 }
 
 .lovart-touch-pin-card input {
     width: 168px;
     border: 0;
     background: transparent;
-    color: #ffffff;
+    color: var(--art-ink);
     font-size: 12px;
     outline: none;
 }
@@ -5013,7 +5065,7 @@
 .lovart-touch-pin-card button {
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.6);
+    color: var(--art-muted);
     cursor: pointer;
     display: grid;
     place-items: center;
@@ -5060,16 +5112,16 @@
 .art-gen-node-card.is-lovart-gen .art-gen-node-preview {
     border: 1.5px solid #3b82f6;
     border-radius: 4px;
-    background: #2b2b2e;
+    background: var(--art-card-bg);
 }
 
 .art-gen-node-card.is-lovart-gen .art-gen-node-composer {
-    background: #1e1e21;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border);
     border-radius: 18px;
     padding: 14px;
     margin-top: 8px;
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58);
+    box-shadow: var(--art-shadow);
 }
 
 .lovart-gen-submit-pill {
@@ -5077,8 +5129,8 @@
     padding: 0 12px;
     border-radius: 999px;
     border: 0;
-    background: rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.52);
+    background: var(--art-card-hover);
+    color: var(--art-muted);
     font-size: 12px;
     font-weight: 600;
     display: inline-flex;
@@ -5088,8 +5140,8 @@
 }
 
 .lovart-gen-submit-pill.is-ready {
-    background: #ffffff;
-    color: #111111;
+    background: var(--art-ink);
+    color: var(--art-col-bg);
 }
 
 /* Doodle Floating Sub-Bar (`15_dock_doodle.png`) */
@@ -5101,8 +5153,8 @@
     height: 36px;
     padding: 0 14px;
     border-radius: 999px;
-    background: #222225;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--art-dock-bg);
+    border: 1px solid var(--art-border);
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -5115,7 +5167,7 @@
     border: 0;
     padding: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--art-muted);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
@@ -5126,7 +5178,7 @@
     border: 0;
     padding: 0;
     background: transparent;
-    color: #ffffff;
+    color: var(--art-ink);
     font-size: 12.5px;
     font-weight: 500;
     text-align: center;
@@ -5144,7 +5196,7 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    border: 1.5px solid color-mix(in srgb, var(--art-ink) 45%, transparent);
     padding: 2px;
     background: transparent;
     cursor: pointer;
@@ -5163,8 +5215,8 @@
     left: 0;
     padding: 6px 8px;
     border-radius: 999px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     display: flex;
     gap: 6px;
 }
@@ -5173,7 +5225,7 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    border: 1px solid color-mix(in srgb, var(--art-ink) 25%, transparent);
     cursor: pointer;
 }
 
@@ -5193,14 +5245,14 @@
     height: 36px;
     padding: 0 6px;
     border-radius: 12px;
-    background: rgba(24, 24, 28, 0.88);
+    background: var(--art-dock-bg);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--art-border-strong);
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+    box-shadow: var(--art-shadow);
 }
 
 .lovart-br-btn {
@@ -5209,31 +5261,33 @@
     border-radius: 7px;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.86);
+    color: var(--art-ink);
     display: inline-grid;
     place-items: center;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .lovart-br-btn:hover,
 .lovart-br-btn.is-active {
-    background: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-br-color-ring {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.78);
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    border: 1.5px solid color-mix(in srgb, var(--art-ink) 78%, transparent);
+    box-shadow: 0 0 0 1px var(--art-border-strong);
 }
 
 .lovart-br-sep {
     width: 1px;
     height: 14px;
-    background: rgba(255, 255, 255, 0.18);
+    background: var(--art-border-strong);
     margin: 0 4px;
 }
 
@@ -5243,26 +5297,29 @@
     border-radius: 7px;
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.92);
+    color: var(--art-ink);
     font-size: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    transition: background-color 0.14s ease, color 0.14s ease;
+    transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
 }
 
 .lovart-br-zoom-btn:hover {
-    background: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-bg-popover {
     width: 256px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 16px;
     padding: 14px;
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.75);
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
 }
 
 .lovart-bg-popover-head {
@@ -5313,12 +5370,12 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    border: 1.5px solid var(--art-border-strong);
     cursor: pointer;
 }
 
 .lovart-bg-swatch.is-active {
-    border-color: #ffffff;
+    border-color: var(--art-ink);
     transform: scale(1.08);
 }
 
@@ -5326,30 +5383,31 @@
     height: 32px;
     padding: 0 10px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--art-card-bg);
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 12.5px;
-    color: rgba(255, 255, 255, 0.55);
+    color: var(--art-muted);
 }
 
 .lovart-hex-input input {
     width: 100%;
     border: 0;
     background: transparent;
-    color: #ffffff;
+    color: var(--art-ink);
     font-size: 12.5px;
     outline: none;
 }
 
 .lovart-zoom-popover {
     width: 184px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 12px;
     padding: 6px;
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
     display: flex;
     flex-direction: column;
 }
@@ -5360,7 +5418,7 @@
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     font-size: 12.5px;
     display: flex;
     align-items: center;
@@ -5369,20 +5427,20 @@
 }
 
 .lovart-zoom-popover button:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--art-card-hover);
 }
 
 .lovart-zoom-popover kbd {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--art-soft);
     font-family: inherit;
 }
 
 .lovart-minimap-floating {
     width: 184px;
     border-radius: 12px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     padding: 8px 10px;
 }
 
@@ -5391,21 +5449,21 @@
     align-items: center;
     justify-content: space-between;
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--art-muted);
     margin-bottom: 6px;
 }
 
 .lovart-minimap-head button {
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--art-muted);
     cursor: pointer;
 }
 
 .lovart-minimap-stage {
     height: 96px;
     border-radius: 8px;
-    background: #121214;
+    background: var(--art-stage-bg);
     position: relative;
     overflow: hidden;
     cursor: pointer;
@@ -5423,8 +5481,9 @@
     width: 280px;
     min-width: 280px;
     height: 100%;
-    background: #141416;
-    border-left: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--art-col-bg);
+    border-left: 1px solid var(--art-border);
+    color: var(--art-ink);
     display: flex;
     flex-direction: column;
     z-index: 45;
@@ -5433,7 +5492,7 @@
 .lovart-right-panel-head {
     height: 44px;
     padding: 0 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--art-border);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -5448,7 +5507,7 @@
 
 .lovart-history-section {
     padding: 12px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--art-border);
 }
 
 .lovart-history-head {
@@ -5461,7 +5520,7 @@
 .lovart-history-toggle {
     border: 0;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     font-size: 12.5px;
     font-weight: 600;
     display: inline-flex;
@@ -5478,7 +5537,7 @@
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: rgba(255, 255, 255, 0.38);
+    color: var(--art-soft);
     text-align: center;
 }
 
@@ -5493,8 +5552,8 @@
     padding: 0 8px;
     border: 0;
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.04);
-    color: #e4e4e7;
+    background: var(--art-card-bg);
+    color: var(--art-ink);
     font-size: 12px;
     display: flex;
     align-items: center;
@@ -5514,7 +5573,7 @@
     padding: 0 10px;
     border-radius: 9px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.82);
+    color: var(--art-ink);
     font-size: 12.5px;
     display: flex;
     align-items: center;
@@ -5525,8 +5584,8 @@
 .lovart-layer-row:hover,
 .lovart-layer-row.is-selected,
 .lovart-layer-row.is-gen {
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
+    background: var(--art-card-hover);
+    color: var(--art-ink);
 }
 
 .lovart-layer-name {
@@ -5542,13 +5601,13 @@
 }
 
 .lovart-gen-file-card {
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--art-border);
     border-radius: 10px;
-    background: #1c1c1f;
+    background: var(--art-card-bg);
     padding: 0;
     overflow: hidden;
     cursor: pointer;
-    color: #ffffff;
+    color: var(--art-ink);
     display: flex;
     flex-direction: column;
 }
@@ -5562,18 +5621,19 @@
 .lovart-gen-file-card span {
     font-size: 11px;
     padding: 5px;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--art-muted);
 }
 
 /* 17-Item Right-Click Context Menu (`27_canvas_context_menu.png`) */
 .lovart-context-menu {
     position: fixed;
     width: 204px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 14px;
     padding: 6px;
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.78);
+    box-shadow: var(--art-shadow);
+    color: var(--art-ink);
     z-index: 1500;
     display: flex;
     flex-direction: column;
@@ -5585,7 +5645,7 @@
     border: 0;
     border-radius: 7px;
     background: transparent;
-    color: #f4f4f5;
+    color: var(--art-ink);
     font-size: 12.5px;
     display: flex;
     align-items: center;
@@ -5595,7 +5655,7 @@
 }
 
 .lovart-context-menu button:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.09);
+    background: var(--art-card-hover);
 }
 
 .lovart-context-menu button:disabled {
@@ -5604,12 +5664,12 @@
 }
 
 .lovart-context-menu button.is-danger {
-    color: #f87171;
+    color: var(--status-error);
 }
 
 .lovart-context-menu kbd {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.42);
+    color: var(--art-soft);
     font-family: inherit;
 }
 
@@ -5618,11 +5678,11 @@
     top: 0;
     left: calc(100% + 4px);
     width: 148px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
     border-radius: 12px;
     padding: 6px;
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+    box-shadow: var(--art-shadow);
     display: flex;
     flex-direction: column;
 }
@@ -5636,14 +5696,14 @@
     height: 40px;
     padding: 0 18px;
     border-radius: 12px;
-    background: #1c1c1f;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+    background: var(--art-popover-bg);
+    border: 1px solid var(--art-border-strong);
+    box-shadow: var(--art-shadow);
     display: inline-flex;
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: #ffffff;
+    color: var(--art-ink);
     z-index: 980;
 }
 
@@ -5663,7 +5723,7 @@
 .lovart-drawer-text-tabs {
     display: flex;
     gap: 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--art-border);
     margin-bottom: 12px;
 }
 
@@ -5672,14 +5732,14 @@
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--art-muted);
     font-size: 12.5px;
     cursor: pointer;
 }
 
 .lovart-drawer-text-tabs button.is-active {
-    color: #ffffff;
-    border-bottom-color: #ffffff;
+    color: var(--art-ink);
+    border-bottom-color: var(--art-ink);
     font-weight: 600;
 }
 
@@ -5687,9 +5747,9 @@
     width: 100%;
     height: 58px;
     border-radius: 12px;
-    border: 1px dashed rgba(255, 255, 255, 0.18);
-    background: rgba(255, 255, 255, 0.02);
-    color: rgba(255, 255, 255, 0.85);
+    border: 1px dashed var(--art-border-strong);
+    background: color-mix(in srgb, var(--art-ink) 2%, transparent);
+    color: var(--art-ink);
     font-size: 13px;
     display: inline-flex;
     align-items: center;
@@ -5699,8 +5759,8 @@
 }
 
 .lovart-dashed-create-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.35);
+    background: var(--art-card-hover);
+    border-color: color-mix(in srgb, var(--art-ink) 35%, transparent);
 }
 
 /* 2-Column Masonry Grid for Pinterest & 小影剪藏 Drawers (`14_top_3_pinterest.png`, `14_top_4_clipper.png`) */
@@ -5708,7 +5768,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--art-border);
     margin-bottom: 8px;
 }
 
@@ -5721,8 +5781,8 @@
     break-inside: avoid;
     margin-bottom: 8px;
     border-radius: 10px;
-    background: #202023;
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: var(--art-card-bg);
+    border: 1px solid var(--art-border);
     overflow: hidden;
     position: relative;
     cursor: pointer;
@@ -5787,7 +5847,8 @@
 }
 
 @keyframes artLivePulseDot {
-    0%, 100% {
+    0%,
+    100% {
         opacity: 1;
         transform: scale(1);
     }
@@ -5803,7 +5864,9 @@
     overflow: hidden;
     background: rgba(18, 19, 24, 0.92);
     border: 1px solid rgba(96, 165, 250, 0.55);
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(59, 130, 246, 0.25);
+    box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(59, 130, 246, 0.25);
     z-index: 68;
     display: flex;
     flex-direction: column;
@@ -5814,7 +5877,9 @@
 
 .art-live-task-card.is-error {
     border-color: rgba(248, 113, 113, 0.68);
-    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(248, 113, 113, 0.28);
+    box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(248, 113, 113, 0.28);
 }
 
 .art-live-task-backdrop {

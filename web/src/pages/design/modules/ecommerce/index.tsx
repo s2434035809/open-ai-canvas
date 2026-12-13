@@ -29,6 +29,7 @@ import {
     Trash2,
     Upload,
     WandSparkles,
+    Workflow,
     X,
 } from "lucide-react";
 
@@ -39,18 +40,23 @@ import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip"
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { EmptyState } from "@/components/ui/product/empty-state";
+import { AgentAvatarVideo } from "@/components/canvas/agent-avatar-video";
 import { CapabilityBanner } from "@/pages/design/shared/capability-banner";
 import { StudioSideRail } from "@/pages/design/shell/studio-side-rail";
 import { commerceModelCatalog } from "@/pages/ecommerce/model-catalog";
 import { useEffectiveConfig } from "@/stores/use-config-store";
+import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import type { DesignDocumentSummary } from "@/services/api/design";
-import { ECOMMERCE_TOOLS, ecommerceToolPath, resolveEcommerceRoute, searchEcommerceCatalog, type EcommerceTool } from "./catalog";
+import { ECOMMERCE_STUDIO_TOOLS, ecommerceToolPath, resolveEcommerceRoute, searchEcommerceCatalog, type EcommerceTool } from "./catalog";
 import { addEcommerceSlot, MAX_ECOMMERCE_OUTPUTS, removeEcommerceSlot, resizeEcommerceSlots, resolveEcommerceSlotSize, updateEcommerceSlot, type EcommerceOutput } from "./ecommerce-model";
 import { ecommerceOutputUrl, ecommerceSourceUrl } from "./ecommerce-media";
 import { EcommerceExamples } from "./ecommerce-examples";
 import { EcommerceLocalControls, EcommerceRoiCalculator } from "./ecommerce-utilities";
 import { useEcommerceWorkspace, type EcommerceWorkspace } from "./use-ecommerce-workspace";
+import { MeiyeControls, MeiyeGuidance } from "./meiye-controls";
+import "./ecommerce-welcome.css";
 import "./ecommerce.css";
+import { shouldShowEcommerceWelcome } from "./ecommerce-welcome";
 
 const RATIOS = ["1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2"];
 const RESOLUTIONS = ["1K", "2K", "4K"];
@@ -67,7 +73,12 @@ const archetypeLabels = {
 
 export function DesignEcommerceModule() {
     const { categorySlug, toolSlug } = useParams();
+    const location = useLocation();
     const tool = resolveEcommerceRoute(categorySlug, toolSlug);
+    const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowEcommerceWelcome({ pathname: location.pathname, categorySlug, toolSlug, search: location.search, hash: location.hash }));
+    useEffect(() => {
+        setWelcomeOpen(shouldShowEcommerceWelcome({ pathname: location.pathname, categorySlug, toolSlug, search: location.search, hash: location.hash }));
+    }, [categorySlug, toolSlug, location.pathname, location.search, location.hash]);
     if (!tool)
         return (
             <div className="design-ecommerce decom-unavailable">
@@ -76,7 +87,33 @@ export function DesignEcommerceModule() {
         );
     // A route owns its operation and document. Remounting prevents late tasks from
     // writing into a different tool after a user confirms navigation.
-    return <EcommerceWorkbench key={tool.id} tool={tool} />;
+    return (
+        <>
+            <EcommerceWorkbench key={tool.id} tool={tool} />
+            <EcommerceWelcomeDialog open={welcomeOpen} onClose={() => setWelcomeOpen(false)} />
+        </>
+    );
+}
+
+function EcommerceWelcomeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+    return (
+        <AppModal open={open} title="电商创作助手" centered width={540} onCancel={onClose} footer={null} className="decom-welcome-modal">
+            <div className="decom-welcome">
+                <div className="decom-welcome-owl" aria-hidden="true">
+                    <img src="/doll/owl/mascot-idle.webp" alt="" draggable={false} />
+                    <AgentAvatarVideo src="/doll/owl/idle.mp4" className="decom-welcome-owl-video" />
+                </div>
+                <div className="decom-welcome-copy">
+                    <h2>你好，我是小影</h2>
+                    <p>告诉我商品和想要的效果，我会先帮你梳理电商创作方案，再由你确认下一步。</p>
+                </div>
+                <div className="decom-welcome-actions">
+                    <Button onClick={onClose}>先看看工作台</Button>
+                    <Button type="primary" onClick={() => { onClose(); useGlobalAgentStore.getState().openAgent(); }}>开始对话</Button>
+                </div>
+            </div>
+        </AppModal>
+    );
 }
 
 function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
@@ -98,7 +135,7 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
     const historyRestored = useRef(false);
     const blocker = useBlocker(({ currentLocation, nextLocation }) => workspace.busy && currentLocation.pathname !== nextLocation.pathname && !workspace.isHistoryNavigation(nextLocation));
     const categories = useMemo(() => searchEcommerceCatalog(query, onlyFavorites ? workspace.favorites : undefined), [query, onlyFavorites, workspace.favorites]);
-    const favoriteTools = ECOMMERCE_TOOLS.filter((entry) => workspace.favorites.includes(entry.id));
+    const favoriteTools = ECOMMERCE_STUDIO_TOOLS.filter((entry) => workspace.favorites.includes(entry.id));
     const completed = workspace.outputs.filter((output) => output.status === "completed");
     const isRoi = tool.name === "ROI计算器";
 
@@ -149,6 +186,14 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
     return (
         <div className={`design-ecommerce${collapsed ? " is-rail-collapsed" : ""}`}>
             <StudioSideRail title="电商视觉" collapsed={collapsed} onCollapsedChange={setCollapsed} className="decom-rail">
+                <Link to="/plugins/design/ecommerce/workbench" className="decom-meiye-entry">
+                    <Workflow size={17} aria-hidden />
+                    <span>
+                        <strong>梅野电商工作台</strong>
+                        <small>画布 · 图片 · 视频 · 详情套餐</small>
+                    </span>
+                    <ArrowRight size={14} aria-hidden />
+                </Link>
                 <div className="decom-rail-section-label">创作</div>
                 <div className="decom-rail-search">
                     <Input aria-label="搜索功能" placeholder="搜索功能" prefix={<Search size={14} aria-hidden />} allowClear value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -164,7 +209,7 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
                             {favoriteTools.map((entry) => toolButton(entry, true))}
                         </section>
                     )}
-                    <div className="decom-catalog-caption">{query ? `找到 ${categories.reduce((sum, category) => sum + category.tools.length, 0)} 个入口` : "20 大类 · 206 个创作场景"}</div>
+                    <div className="decom-catalog-caption">{query ? `找到 ${categories.reduce((sum, category) => sum + category.tools.length, 0)} 个入口` : "206 个创作场景 · 13 个梅野工作流"}</div>
                     {categories.map((category) => {
                         const open = Boolean(query) || onlyFavorites || openCategories.includes(category.slug);
                         return (
@@ -200,6 +245,10 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
                         <ChevronRight size={12} aria-hidden />
                         <strong>{tool.name}</strong>
                     </nav>
+                    <Link to="/plugins/design/ecommerce/workbench" className="decom-topbar-history decom-topbar-workbench">
+                        <Workflow size={14} aria-hidden />
+                        <span>梅野工作台</span>
+                    </Link>
                     <button type="button" className="decom-topbar-history" onClick={openHistory}>
                         <Clock3 size={14} aria-hidden />
                         <span>生成记录</span>
@@ -267,6 +316,8 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
                                     <p>在右侧输入经营数据，结果实时更新。计算在浏览器本地完成。</p>
                                     <p className="decom-muted">订单成本包含商品、平台费、广告与固定支出；退货率单独列出。</p>
                                 </div>
+                            ) : tool.meiyeFunction ? (
+                                <MeiyeControls workspace={workspace} />
                             ) : (
                                 <EcommerceToolForm workspace={workspace} />
                             )}
@@ -338,7 +389,7 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
                                                   ? "由小影完成分析"
                                                   : tool.archetype === "one-sentence-agent" && !workspace.planned
                                                     ? "先策划，再确认生成"
-                                                    : `${workspace.slots.length} 个用途 · ${workspace.ratio} · ${workspace.resolution}`)}
+                                                    : `${workspace.outputCount} 个结果 · ${workspace.ratio === "auto" ? "原图比例" : workspace.ratio} · ${workspace.resolution}`)}
                                     </span>
                                     <span>{workspace.busy && <LoaderCircle size={13} className="decom-spinning" aria-hidden />}</span>
                                 </div>
@@ -372,7 +423,7 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
                                                   : "小影分析与创作"
                                               : tool.archetype === "one-sentence-agent" && !workspace.planned
                                                 ? "小影规划出图方案"
-                                                : `开始生成 ${workspace.slots.length}`}
+                                                : `开始生成 ${workspace.outputCount}`}
                                     </Button>
                                 )}
                             </footer>
@@ -411,7 +462,9 @@ function EcommerceWorkbench({ tool }: { tool: EcommerceTool }) {
                                     </div>
                                 </div>
                                 <div className="decom-stage-scroll">
-                                    {stageTab === "examples" ? (
+                                    {tool.meiyeFunction && (stageTab === "examples" || (!workspace.outputs.length && !workspace.analysis && !workspace.approval)) ? (
+                                        <MeiyeGuidance workspace={workspace} />
+                                    ) : stageTab === "examples" ? (
                                         <EcommerceExamples tool={tool} busy={workspace.busy} onUse={() => void workspace.useExample()} />
                                     ) : (
                                         <>

@@ -13,6 +13,8 @@ import (
 )
 
 func RegisterEcommerceRoutes(r *gin.RouterGroup, svc *service.Service) {
+	registerEcommerceExecutionRoutes(r, svc)
+	registerEcommerceTextRoutes(r, svc)
 	skillAdmin := r.Group("", requireSkillAdministration(svc))
 	skillAdmin.POST("/admin/ecommerce/skills/install", func(c *gin.Context) {
 		user, err := currentUser(c, svc)

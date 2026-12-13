@@ -1,0 +1,159 @@
+/* 批量生成占位沿用创建页的布局，限定在梅野组件的宿主内。 */
+.generation-pending-host .creation-media-pending {
+    --creation-pending-accent: var(--status-loading);
+    --gen-steps-ink: var(--creation-text);
+    --gen-steps-muted: var(--creation-muted);
+    --gen-steps-track: color-mix(in srgb, var(--creation-text) 12%, transparent);
+    --gen-steps-accent: var(--creation-pending-accent);
+    position: relative;
+    display: grid;
+    width: min(var(--creation-media-pending-max-width), calc(100% - var(--space-8)), calc(var(--creation-media-pending-max-height) * var(--creation-media-ratio, 1)));
+    min-height: 168px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: var(--space-2);
+    isolation: isolate;
+    overflow: hidden;
+    margin: var(--space-3) 0 0 var(--space-8);
+    border: 0;
+    border-radius: var(--r-lg);
+    background: var(--creation-surface-muted);
+    box-shadow: inset 0 0 0 1px var(--creation-border);
+    padding: var(--space-3);
+}
+.generation-pending-host .creation-media-pending[data-sync="interrupted"],
+.generation-pending-host .creation-media-pending[data-saving="retrying"] {
+    --creation-pending-accent: var(--status-warning);
+}
+
+.generation-pending-host .creation-media-pending-surface {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    background: radial-gradient(120% 90% at 16% 0%, color-mix(in srgb, var(--creation-pending-accent) 20%, transparent), transparent 62%), radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, var(--creation-text) 8%, transparent), transparent 64%);
+    animation: creation-pending-drift 6s ease-in-out infinite alternate;
+}
+.generation-pending-host .creation-media-pending-surface::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 34%, color-mix(in srgb, var(--creation-text) 8%, transparent) 50%, transparent 66%);
+    content: "";
+    opacity: 0;
+    transform: translateX(-100%);
+    animation: creation-pending-sheen 3.4s var(--motion-ease-in-out) infinite;
+}
+.generation-pending-host .creation-media-pending[data-sync="interrupted"] .creation-media-pending-surface::after,
+.generation-pending-host .creation-media-pending[data-phase="uncertain"] .creation-media-pending-surface::after {
+    display: none;
+}
+
+.generation-pending-host .creation-media-pending-spec {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    justify-self: start;
+    gap: 6px;
+    overflow: hidden;
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--creation-surface) 72%, transparent);
+    color: var(--creation-muted);
+    padding: 3px 9px 3px 7px;
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.generation-pending-host .creation-media-pending-spec svg {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 auto;
+}
+.generation-pending-host .creation-media-pending-spec {
+    grid-row: 1;
+}
+.generation-pending-host .creation-media-pending-body {
+    grid-row: 2;
+}
+.generation-pending-host .creation-media-pending-foot {
+    grid-row: 3;
+}
+
+.generation-pending-host .creation-media-pending-body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: var(--space-3) var(--space-2);
+    text-align: center;
+}
+.generation-pending-host .creation-media-pending-title {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: 8px;
+    color: var(--creation-text);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: var(--lh-heading);
+}
+.generation-pending-host .creation-media-pending-title::before {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-radius: var(--r-full);
+    background: var(--creation-pending-accent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--creation-pending-accent) 18%, transparent);
+    content: "";
+    animation: creation-state-pulse 1.4s ease-in-out infinite;
+}
+.generation-pending-host .creation-media-pending-meta {
+    min-height: 1.5em;
+    color: var(--creation-muted);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+}
+.generation-pending-host .creation-media-pending-hint {
+    color: var(--creation-muted);
+    font-size: var(--fs-label);
+    line-height: 1.5;
+    opacity: 0.85;
+}
+.generation-pending-host .creation-media-pending-foot {
+    display: flex;
+    min-height: 20px;
+    align-items: flex-end;
+    justify-content: center;
+}
+.generation-pending-host .creation-media-pending-foot .generation-phase-steps {
+    width: min(220px, 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .generation-pending-host .creation-media-pending-surface,
+    .generation-pending-host .creation-media-pending-surface::after,
+    .generation-pending-host .creation-media-pending-title::before {
+        animation: none;
+    }
+    .generation-pending-host .creation-media-pending-surface::after {
+        display: none;
+    }
+}
+
+.no-motion .generation-pending-host .creation-media-pending-surface,
+.no-motion .generation-pending-host .creation-media-pending-surface::after,
+.no-motion .generation-pending-host .creation-media-pending-title::before {
+    animation: none;
+}
+
+@media (max-width: 800px) {
+    .generation-pending-host .creation-media-pending {
+        width: min(var(--creation-media-pending-max-width), 100%, calc(var(--creation-media-pending-max-height) * var(--creation-media-ratio, 1)));
+        margin-left: 0;
+    }
+}

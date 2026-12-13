@@ -114,7 +114,7 @@ describe("完整电商场景目录", () => {
     });
 
     test("搜索支持类目、中文、多词与大小写，收藏筛选与搜索组合生效", () => {
-        expect(searchEcommerceCatalog("  ").flatMap((category) => category.tools)).toHaveLength(211);
+        expect(searchEcommerceCatalog("  ").flatMap((category) => category.tools)).toHaveLength(224);
         const listing = searchEcommerceCatalog("listing").flatMap((category) => category.tools);
         expect(listing.length).toBeGreaterThan(0);
         expect(listing.map((entry) => entry.id)).toEqual(searchEcommerceCatalog("LISTING").flatMap((category) => category.tools.map((entry) => entry.id)));

@@ -57,10 +57,11 @@ import { createDesignDocument as createBlankDesignDocument } from "@/lib/design/
 import { designModelOptionLabel, designModelsByCapability } from "@/pages/design/shared/capabilities";
 import { useDesignHandoffStore } from "@/pages/design/shared/use-design-handoff-store";
 import { createDesignDocument as createRemoteDesignDocument, deleteDesignDocument, getDesignDocument, listDesignDocuments, type DesignDocumentSummary } from "@/services/api/design";
-import { clipWebpage, designMediaProxyUrl, searchPinterestPins, type ClippedWebpageResult, type PinterestPinItem } from "@/services/api/design-integrations";
+import { clipWebpage, designMediaProxyUrl, type ClippedWebpageResult } from "@/services/api/design-integrations";
 import { listAddedSkills, listSkills, type Skill } from "@/services/api/skills";
 import { ArtClipperInstallModal } from "./art-clipper-modal";
 import { useClipperExtensionStatus } from "./use-clipper-extension-status";
+import { usePinterestFeed } from "./use-pinterest-feed";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -480,9 +481,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
     const [homeClippedResult, setHomeClippedResult] = useState<ClippedWebpageResult | null>(null);
     const [hubClipperModalOpen, setHubClipperModalOpen] = useState(false);
     const hubClipperStatus = useClipperExtensionStatus();
-    const [homePinQuery, setHomePinQuery] = useState("极简海报");
-    const [homePins, setHomePins] = useState<PinterestPinItem[]>([]);
-    const [homePinLoading, setHomePinLoading] = useState(false);
+    const { query: homePinQuery, setQuery: setHomePinQuery, resultQuery: homePinResultQuery, pins: homePins, loading: homePinLoading, error: homePinError, search: handleHomePinSearch } = usePinterestFeed(homeFeedTab === "pinterest");
 
     // Two-Column Skill Pre-flight Launch Modal (`Image 5: 海报设计 / 开始制作`)
     const [skillLaunchModal, setSkillLaunchModal] = useState<{
@@ -794,7 +793,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
             const docTitle = options?.title?.trim() || "Untitled";
             try {
                 const doc = createBlankDesignDocument(docTitle);
-                doc.pages[0] = { ...doc.pages[0]!, name: "页面 1", width: 1024, height: 1024, background: "#1A1A1A" };
+                doc.pages[0] = { ...doc.pages[0]!, name: "页面 1", width: 1024, height: 1024, background: "transparent" };
                 doc.metadata = { subModule: "art", comments: [], doodles: [] };
                 const saved = await createRemoteDesignDocument({
                     title: docTitle,
@@ -1053,29 +1052,6 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
         },
         [homeClipUrl],
     );
-
-    const handleHomePinSearch = useCallback(
-        async (q = homePinQuery) => {
-            const trimmed = q.trim();
-            if (!trimmed) return;
-            setHomePinLoading(true);
-            try {
-                const res = await searchPinterestPins(trimmed);
-                setHomePins(res.items);
-            } catch {
-                setHomePins([]);
-            } finally {
-                setHomePinLoading(false);
-            }
-        },
-        [homePinQuery],
-    );
-
-    useEffect(() => {
-        if (homeFeedTab === "pinterest" && homePins.length === 0 && !homePinLoading) {
-            void handleHomePinSearch("极简海报");
-        }
-    }, [handleHomePinSearch, homeFeedTab, homePinLoading, homePins.length]);
 
     return (
         <div
@@ -2464,10 +2440,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                                 <button
                                                     key={tag}
                                                     type="button"
-                                                    onClick={() => {
-                                                        setHomePinQuery(tag);
-                                                        void handleHomePinSearch(tag);
-                                                    }}
+                                                    onClick={() => void handleHomePinSearch(tag)}
                                                     style={{
                                                         height: 30,
                                                         padding: "0 14px",
@@ -2485,11 +2458,12 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                         </div>
                                         <div style={{ display: "flex", gap: 8 }}>
                                             <input
+                                                aria-label="Pinterest 搜索词"
                                                 value={homePinQuery}
                                                 onChange={(e) => setHomePinQuery(e.target.value)}
                                                 placeholder="搜索 Pinterest 视觉灵感…"
                                                 onKeyDown={(e) => {
-                                                    if (e.key === "Enter" && homePinQuery.trim()) void handleHomePinSearch();
+                                                    if (e.key === "Enter" && homePinQuery.trim()) void handleHomePinSearch(homePinQuery);
                                                 }}
                                                 style={{
                                                     width: 240,
@@ -2503,22 +2477,22 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                                     outline: "none",
                                                 }}
                                             />
-                                            <button type="button" className="lovart-mini-tool" disabled={homePinLoading} onClick={() => void handleHomePinSearch()}>
+                                            <button type="button" className="lovart-mini-tool" disabled={homePinLoading || !homePinQuery.trim()} onClick={() => void handleHomePinSearch(homePinQuery)}>
                                                 <Search size={13} />
                                                 <span>{homePinLoading ? "搜索中…" : "搜索"}</span>
                                             </button>
                                         </div>
                                     </div>
 
+                                    {homePinError ? <p className="art-err-text" role="alert">{homePinError}</p> : null}
+                                    {homePinLoading && !homePins.length ? <p className="art-muted-copy" role="status">正在加载 Pinterest 图片…</p> : null}
+                                    {!homePinLoading && !homePinError && !homePins.length ? <p className="art-muted-copy" role="status">未找到「{homePinResultQuery}」的图片，试试其他关键词。</p> : null}
                                     <div className="lovart-masonry-columns">
-                                        {(homePins.length > 0
-                                            ? homePins.map((pin) => ({
-                                                  id: pin.id,
-                                                  title: pin.title || "Pinterest 灵感",
-                                                  coverUrl: pin.proxyImageUrl || pin.proxyThumbUrl,
-                                              }))
-                                            : LOVART_SHOWCASE_ITEMS.slice(0, 12).map((it) => ({ id: it.id, title: it.title, coverUrl: it.coverUrl }))
-                                        ).map((pin) => (
+                                        {homePins.map((pin) => ({
+                                            id: pin.id,
+                                            title: pin.title || "Pinterest 灵感",
+                                            coverUrl: pin.proxyImageUrl || pin.proxyThumbUrl,
+                                        })).map((pin) => (
                                             <div
                                                 key={pin.id}
                                                 className="lovart-masonry-card"
@@ -3923,7 +3897,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                                 <button
                                     type="button"
-                                    style={{ background: "transparent", border: 0, color: "rgba(255,255,255,0.78)", fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer" }}
+                                    style={{ background: "transparent", border: 0, color: "var(--user-ink-muted)", fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer" }}
                                     onClick={() => {
                                         const tpl = OFFICIAL_COMMISSION_TEMPLATES[0]!;
                                         setCommissionForm((f) => ({ ...f, title: tpl.title, prompt: tpl.prompt, scheduleType: tpl.scheduleType, scheduleTime: tpl.scheduleTime }));
@@ -3932,7 +3906,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                     <LayoutGrid size={13} />
                                     <span>从模板创建</span>
                                 </button>
-                                <span style={{ width: 1, height: 12, background: "rgba(255,255,255,0.14)" }} />
+                                <span style={{ width: 1, height: 12, background: "var(--user-border)" }} />
                                 <button type="button" className="lovart-rail-icon-btn" onClick={() => setNewCommissionModal(false)}>
                                     <X size={16} />
                                 </button>
@@ -3942,7 +3916,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                         <div className="lovart-field">
                             <label>名称</label>
                             <div style={{ display: "flex", gap: 8 }}>
-                                <span style={{ width: 38, height: 38, borderRadius: 10, background: "#28282b", border: "1px solid rgba(255,255,255,0.08)", display: "grid", placeItems: "center", flexShrink: 0 }}>
+                                <span style={{ width: 38, height: 38, borderRadius: 10, background: "var(--user-surface-muted)", border: "1px solid var(--user-border)", display: "grid", placeItems: "center", flexShrink: 0 }}>
                                     <Lightbulb size={16} />
                                 </span>
                                 <input value={commissionForm.title} onChange={(e) => setCommissionForm((f) => ({ ...f, title: e.target.value }))} placeholder="请输入名称" />
@@ -3951,7 +3925,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
 
                         <div className="lovart-field">
                             <label>指令</label>
-                            <div style={{ borderRadius: 12, background: "#28282b", border: "1px solid rgba(255,255,255,0.08)", padding: 12 }}>
+                            <div style={{ borderRadius: 12, background: "var(--user-surface-muted)", border: "1px solid var(--user-border)", padding: 12 }}>
                                 <textarea
                                     rows={3}
                                     value={commissionForm.prompt}
@@ -3963,7 +3937,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                     <button type="button" className="lovart-circle-btn" style={{ width: 26, height: 26 }} onClick={() => handleLaunchTool("quick-edit")}>
                                         <Plus size={15} />
                                     </button>
-                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "rgba(255,255,255,0.88)" }}>
+                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, color: "var(--user-ink)" }}>
                                         <IconSmileyAgent size={14} />
                                         <span>小影 Agent</span>
                                         <ChevronDown size={12} style={{ opacity: 0.6 }} />
@@ -4006,7 +3980,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                             <label>积分消耗上限</label>
                             <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
                                 <input value={commissionForm.creditCap} onChange={(e) => setCommissionForm((f) => ({ ...f, creditCap: e.target.value }))} placeholder="请输入积分消耗上限" style={{ paddingRight: 110 }} />
-                                <span style={{ position: "absolute", right: 12, fontSize: 12, color: "rgba(255,255,255,0.45)" }}>当前积分：99</span>
+                                <span style={{ position: "absolute", right: 12, fontSize: 12, color: "var(--user-ink-soft)" }}>当前积分：99</span>
                             </div>
                         </div>
 
@@ -4016,7 +3990,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                 style={{
                                     background: "transparent",
                                     border: 0,
-                                    color: commissionForm.prompt.trim() ? "#ffffff" : "rgba(255,255,255,0.38)",
+                                    color: commissionForm.prompt.trim() ? "var(--user-ink)" : "var(--user-ink-soft)",
                                     fontSize: 12.5,
                                     display: "inline-flex",
                                     alignItems: "center",

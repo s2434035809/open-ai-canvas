@@ -14,7 +14,7 @@ import { pluginMatchesSearch } from "@/lib/plugins/plugin-search";
 import "@/lib/plugins/builtin";
 import { EAGLE_PLUGIN_ID } from "@/lib/plugins/builtin/eagle";
 import { PROMPT_OPTIMIZER_PLUGIN_ID } from "@/lib/plugins/builtin/prompt-optimizer";
-import { DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
+import { DESIGN_STUDIO_PLUGIN_ID } from "@/lib/plugins/design-studio-registry";
 import { RUNNINGHUB_PLUGIN_ID } from "@/lib/plugins/builtin/workflows";
 import { isOfficialApplicationPluginId } from "@/lib/plugins/official-applications";
 import type { PluginManifest, RegisteredPlugin } from "@/lib/plugins/plugin-types";
@@ -166,7 +166,12 @@ export default function PluginsPage() {
     }, [eagle?.config.baseUrl, eagle?.config.autoUploadGenerated, eagle?.config.generatedFolderId]);
 
     const visiblePlugins = useMemo(
-        () => registeredPlugins.filter((plugin) => user?.role === "admin" || features.systemPluginsVisibleToUsers || backendPluginById.get(plugin.manifest.id)?.management?.kind === "application" || isOfficialApplicationPluginId(plugin.manifest.id)),
+        () =>
+            registeredPlugins.filter(
+                (plugin) =>
+                    plugin.manifest.id !== DESIGN_STUDIO_PLUGIN_ID &&
+                    (user?.role === "admin" || features.systemPluginsVisibleToUsers || backendPluginById.get(plugin.manifest.id)?.management?.kind === "application" || isOfficialApplicationPluginId(plugin.manifest.id)),
+            ),
         [backendPluginById, features.systemPluginsVisibleToUsers, registeredPlugins, user?.role],
     );
 
@@ -222,8 +227,6 @@ export default function PluginsPage() {
     const canConfigurePlugin = (plugin: RegisteredPlugin) => Boolean(pluginStates[plugin.manifest.id]?.canConfigure) && (hasPluginConfiguration(plugin) || plugin.manifest.id === RUNNINGHUB_PLUGIN_ID);
 
     const isPluginEnabled = (plugin: RegisteredPlugin) => pluginStates[plugin.manifest.id]?.effectiveEnabled === true;
-
-    const applicationOpenRoute = (plugin: RegisteredPlugin) => (plugin.manifest.id === DESIGN_STUDIO_PLUGIN_ID ? DESIGN_STUDIO_ROOT_PATH : undefined);
 
     const togglePlugin = async (plugin: RegisteredPlugin, enabled: boolean) => {
         const pluginId = plugin.manifest.id;
@@ -504,16 +507,6 @@ export default function PluginsPage() {
                                                                             onClick={() => setSettingsPluginId(plugin.manifest.id)}
                                                                         >
                                                                             设置
-                                                                        </Button>
-                                                                    ) : applicationOpenRoute(plugin) ? (
-                                                                        <Button
-                                                                            className="plugin-settings-button"
-                                                                            icon={<ExternalLink className="size-4" />}
-                                                                            disabled={!enabled}
-                                                                            title={enabled ? undefined : "先启用该应用"}
-                                                                            onClick={() => navigate(applicationOpenRoute(plugin)!)}
-                                                                        >
-                                                                            打开
                                                                         </Button>
                                                                     ) : null}
                                                                 </div>

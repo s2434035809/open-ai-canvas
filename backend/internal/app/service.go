@@ -134,7 +134,8 @@ const taskLogPayloadLimit = 4000
 type CreateTaskRequest struct {
 	creationPrepare *creationTaskPreparation
 	admission       *taskAdmission
-	workbenchKind   string
+	workbenchKind    string
+	ecommerceSurface string
 	// callerHoldsStorageMu 只给已经持有 Service.storageMu 的内部调用设置。
 	// 文件容量检查不能再锁一次，否则审批改参数会自锁。
 	callerHoldsStorageMu  bool
@@ -157,7 +158,8 @@ type TaskListOptions struct {
 	Limit         int
 	ProjectID     string
 	ActiveOnly    bool
-	WorkbenchKind string
+	WorkbenchKind  string
+	WorkbenchScope string
 }
 
 func New(repo *repository.Repository, dataDir string) *Service {
@@ -217,6 +219,7 @@ func (s *Service) StartWorker() {
 	s.startResourceThumbnailWorker()
 	s.startSkillSyncWorker(ctx)
 	s.startEcommerceSkillSyncWorker(ctx)
+	s.startEcommerceExecutionWorker()
 	s.startPaymentWorker(ctx)
 	s.startBillingAutoRefundWorker()
 	s.startArkPortraitWorker()
@@ -288,7 +291,7 @@ func (s *Service) Tasks(userID string, limit int) ([]TaskSummary, error) {
 }
 
 func (s *Service) TasksWithOptions(userID string, options TaskListOptions) ([]TaskSummary, error) {
-	tasks, err := s.repo.TasksWithWorkbenchKind(userID, options.Limit, options.ProjectID, options.ActiveOnly, options.WorkbenchKind)
+	tasks, err := s.repo.TasksWithWorkbenchScope(userID, options.Limit, options.ProjectID, options.ActiveOnly, options.WorkbenchKind, options.WorkbenchScope)
 	if err != nil {
 		return nil, err
 	}

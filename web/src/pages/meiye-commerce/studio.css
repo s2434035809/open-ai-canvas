@@ -1,0 +1,165 @@
+.app-product-workspace .meiye-studio.ms-scope,
+body.app-product-overlays:has(.meiye-studio) {
+    --ms-bg: var(--user-page-bg);
+    --ms-page: var(--user-page-bg);
+    --ms-surface: var(--user-surface);
+    --ms-surface-2: var(--user-surface-raised);
+    --ms-soft: var(--user-surface-muted);
+    --ms-hover: var(--user-surface-hover);
+    --ms-border: var(--user-border);
+    --ms-border-strong: var(--user-border-strong);
+    --ms-text: var(--user-ink);
+    --ms-text-2: var(--user-ink-muted);
+    --ms-muted: var(--user-ink-muted);
+    --ms-faint: var(--user-ink-soft);
+    --ms-accent: var(--user-accent);
+    --ms-accent-strong: var(--user-accent);
+    --ms-accent-soft: var(--control-selected-bg);
+    --ms-accent-text: var(--control-selected-fg);
+    --ms-ink: var(--button-primary-bg);
+    --ms-ink-text: var(--button-primary-fg);
+    --ms-danger: var(--destructive);
+    --ms-shadow: var(--elevation-card);
+    --ms-shadow-pop: var(--elevation-overlay);
+    --ms-icon-fill: var(--user-accent);
+}
+
+/* 子模块会将 user 令牌反向映射到 ms；继承已解析的根值，避免形成循环。 */
+.app-product-workspace .meiye-studio .ms-scope,
+body.app-product-overlays:has(.meiye-studio) .ms-scope {
+    --ms-bg: inherit;
+    --ms-page: inherit;
+    --ms-surface: inherit;
+    --ms-surface-2: inherit;
+    --ms-soft: inherit;
+    --ms-hover: inherit;
+    --ms-border: inherit;
+    --ms-border-strong: inherit;
+    --ms-text: inherit;
+    --ms-text-2: inherit;
+    --ms-muted: inherit;
+    --ms-faint: inherit;
+    --ms-accent: inherit;
+    --ms-accent-strong: inherit;
+    --ms-accent-soft: inherit;
+    --ms-accent-text: inherit;
+    --ms-ink: inherit;
+    --ms-ink-text: inherit;
+    --ms-danger: inherit;
+    --ms-shadow: inherit;
+    --ms-shadow-pop: inherit;
+    --ms-icon-fill: inherit;
+}
+
+.meiye-studio {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--ms-page);
+}
+.mcy-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 60px;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--ms-border);
+    background: var(--ms-surface);
+}
+.mcy-return {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--r-md);
+    color: var(--ms-muted);
+}
+.mcy-return:hover {
+    color: var(--ms-text);
+    background: var(--ms-hover);
+}
+.mcy-return:focus-visible {
+    outline: 2px solid var(--ms-accent);
+    outline-offset: 2px;
+}
+.mcy-title {
+    flex: none;
+    color: var(--ms-text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+}
+.mcy-task-select {
+    width: 200px;
+    max-width: 100%;
+    margin-left: var(--space-2);
+}
+.mcy-task-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.mcy-assistant.ant-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+}
+.mcy-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+.mcy-stage {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.mcy-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 100%;
+    color: var(--ms-muted);
+    font-size: 13px;
+}
+.mcy-disabled {
+    flex: none;
+    margin: 0;
+    padding: 9px 16px;
+    color: var(--ms-text-2);
+    background: var(--ms-soft);
+    font-size: 12px;
+}
+@media (max-width: 760px) {
+    .mcy-header {
+        gap: var(--space-2);
+        min-height: 56px;
+        padding-inline: var(--space-3);
+    }
+    .mcy-title {
+        display: none;
+    }
+    .mcy-task-select {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+        margin-left: 0;
+    }
+    .mcy-assistant.ant-btn {
+        min-height: 36px;
+        padding-inline: var(--space-2);
+    }
+}

@@ -1,0 +1,132 @@
+.decom-meiye-intro {
+    margin: 0;
+    color: var(--user-ink-muted);
+    line-height: 1.65;
+}
+.decom-meiye-slots,
+.decom-meiye-options,
+.decom-meiye-options > label {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-2, 8px);
+}
+.decom-meiye-options > label,
+.decom-meiye-pair > label {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+.decom-meiye-options .ant-select,
+.decom-meiye-pair .ant-select,
+.decom-meiye-pair .ant-input-number {
+    width: 100%;
+    min-width: 0;
+}
+.decom-meiye-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-3, 12px);
+}
+.decom-meiye-pair > label {
+    display: grid;
+    gap: var(--space-2, 8px);
+    min-width: 0;
+}
+.decom-meiye-slot {
+    padding: var(--space-3, 12px);
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-lg, 12px);
+    background: var(--user-surface-muted);
+}
+.decom-meiye-slot > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2, 8px);
+    margin-bottom: var(--space-2, 8px);
+}
+.decom-meiye-slot strong {
+    color: var(--user-ink);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+}
+.decom-meiye-slot strong span,
+.decom-meiye-slot small,
+.decom-meiye-slot > p {
+    color: var(--user-ink-soft);
+    font-size: var(--fs-meta, 11px);
+    font-weight: 400;
+}
+.decom-meiye-slot strong span {
+    margin-left: var(--space-2, 8px);
+}
+.decom-meiye-slot > p {
+    margin: var(--space-2, 8px) 0 0;
+    line-height: 1.5;
+}
+.decom-meiye-upload-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2, 8px);
+}
+.decom-meiye-thumb,
+.decom-meiye-upload {
+    width: 76px;
+    height: 92px;
+    border: 1px solid var(--user-border-strong);
+    border-radius: var(--radius-md, 8px);
+    background: var(--user-surface);
+}
+.decom-meiye-thumb {
+    position: relative;
+}
+.decom-meiye-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: inherit;
+}
+.decom-meiye-thumb > button {
+    position: absolute;
+    right: 0;
+    top: 0;
+    color: var(--wb-on-media);
+    background: var(--wb-glass-strong);
+}
+.decom-meiye-upload {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2, 8px);
+    border-style: dashed;
+    color: var(--user-ink-muted);
+    cursor: pointer;
+    font-size: var(--fs-meta, 11px);
+}
+.decom-meiye-upload:hover,
+.decom-meiye-suggestions button:hover {
+    background: var(--user-surface-hover);
+}
+.decom-meiye-suggestions {
+    display: grid;
+    gap: var(--space-1, 4px);
+    margin-top: var(--space-2, 8px);
+}
+.decom-meiye-guidance .decom-meiye-suggestions {
+    max-width: 580px;
+}
+.decom-meiye-suggestions button {
+    padding: var(--space-2, 8px);
+    border: 1px solid var(--user-border);
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    color: var(--user-ink-muted);
+    text-align: left;
+    line-height: 1.5;
+    cursor: pointer;
+    font-size: var(--fs-meta, 11px);
+}
+.decom-meiye button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}

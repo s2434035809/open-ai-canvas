@@ -2,6 +2,10 @@ package handler
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -14,6 +18,226 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+func TestPinterestDirectModeUsesWorkingTLSProfileWithoutChangingGlobalTransport(t *testing.T) {
+	t.Setenv("CANVAS_PINTEREST_DIRECT", "true")
+	defaultTransport := http.DefaultTransport
+	defaultTLSConfig := defaultTransport.(*http.Transport).TLSClientConfig
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 1 || r.TLS.Version != tls.VersionTLS12 {
+			t.Errorf("Pinterest direct connection used %s / TLS %x", r.Proto, r.TLS.Version)
+		}
+		w.Write([]byte("connected"))
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	client := pinterestHTTPClient(time.Second, nil)
+	transport := client.Transport.(*http.Transport).Clone()
+	defer transport.CloseIdleConnections()
+	transport.TLSClientConfig.RootCAs = x509.NewCertPool()
+	transport.TLSClientConfig.RootCAs.AddCert(server.Certificate())
+	client.Transport = transport
+	response, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil || string(body) != "connected" {
+		t.Fatalf("Pinterest direct response body=%q err=%v", body, err)
+	}
+	if transport.Proxy != nil {
+		t.Fatal("Pinterest direct mode still uses a proxy")
+	}
+	if http.DefaultTransport != defaultTransport || defaultTransport.(*http.Transport).TLSClientConfig != defaultTLSConfig {
+		t.Fatal("Pinterest direct mode changed the global outbound transport")
+	}
+	redirect, _ := http.NewRequest(http.MethodGet, "https://other.example/", nil)
+	if err := client.CheckRedirect(redirect, nil); err == nil {
+		t.Fatal("Pinterest direct mode allowed a redirect outside official domains")
+	}
+}
+
+func TestPinterestDefaultModePreservesConfiguredProxyTransport(t *testing.T) {
+	for _, setting := range []string{"", "false"} {
+		t.Run(setting, func(t *testing.T) {
+			t.Setenv("CANVAS_PINTEREST_DIRECT", setting)
+			client := pinterestHTTPClient(time.Second, nil)
+			if client.Transport != nil {
+				t.Fatal("default Pinterest mode should inherit the existing global proxy transport")
+			}
+		})
+	}
+}
+
+type pinterestDNSRoundTripper func(*http.Request) (*http.Response, error)
+
+func (roundTrip pinterestDNSRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return roundTrip(req)
+}
+
+func TestPinterestDNSValidatesFixedResolverResponse(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		payload string
+		status  int
+		wantIPs []netip.Addr
+	}{
+		{name: "public addresses", payload: `{"Status":0,"Answer":[{"type":5,"data":"cdn.example."},{"type":1,"data":"151.101.0.84"},{"type":1,"data":"151.101.0.84"},{"type":1,"data":"151.101.64.84"}]}`, wantIPs: []netip.Addr{netip.MustParseAddr("151.101.0.84"), netip.MustParseAddr("151.101.64.84")}},
+		{name: "fake IP rejected", payload: `{"Status":0,"Answer":[{"type":1,"data":"198.18.1.129"}]}`},
+		{name: "private IP rejected", payload: `{"Status":0,"Answer":[{"type":1,"data":"192.168.1.1"}]}`},
+		{name: "mixed public and private rejected", payload: `{"Status":0,"Answer":[{"type":1,"data":"151.101.0.84"},{"type":1,"data":"127.0.0.1"}]}`},
+		{name: "non IPv4 answer rejected", payload: `{"Status":0,"Answer":[{"type":1,"data":"::1"}]}`},
+		{name: "invalid address rejected", payload: `{"Status":0,"Answer":[{"type":1,"data":"invalid"}]}`},
+		{name: "empty response rejected", payload: `{"Status":0,"Answer":[]}`},
+		{name: "CNAME without IP rejected", payload: `{"Status":0,"Answer":[{"type":5,"data":"cdn.example."}]}`},
+		{name: "DNS failure rejected", payload: `{"Status":3}`},
+		{name: "malformed response rejected", payload: `{invalid`},
+		{name: "HTTP failure rejected", status: http.StatusBadGateway, payload: `{}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &http.Client{Transport: pinterestDNSRoundTripper(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Scheme != "https" || req.URL.Host != "1.1.1.1" || req.URL.Path != "/dns-query" || req.URL.Query().Get("name") != "i.pinimg.com" || req.URL.Query().Get("type") != "A" {
+					t.Fatalf("unexpected DNS request destination: %s", req.URL)
+				}
+				if req.Header.Get("Accept") != "application/dns-json" {
+					t.Fatal("DNS request is missing its JSON response type")
+				}
+				status := test.status
+				if status == 0 {
+					status = http.StatusOK
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(test.payload)), Request: req}, nil
+			})}
+			addresses, err := resolvePinterestPublicIPs(t.Context(), "i.pinimg.com", client)
+			if test.wantIPs == nil {
+				if !errors.Is(err, errPinterestDNS) {
+					t.Fatalf("unsafe or invalid DNS response should fail explicitly, got addresses=%v err=%v", addresses, err)
+				}
+				return
+			}
+			if err != nil || len(addresses) != len(test.wantIPs) {
+				t.Fatalf("addresses=%v err=%v, want %v", addresses, err, test.wantIPs)
+			}
+			for index, address := range addresses {
+				if address != test.wantIPs[index] {
+					t.Fatalf("address %d=%s, want %s", index, address, test.wantIPs[index])
+				}
+			}
+		})
+	}
+	client := &http.Client{Transport: pinterestDNSRoundTripper(func(*http.Request) (*http.Response, error) {
+		return nil, context.DeadlineExceeded
+	})}
+	if _, err := resolvePinterestPublicIPs(t.Context(), "i.pinimg.com", client); !errors.Is(err, errPinterestDNS) {
+		t.Fatalf("DNS connection failure must be explicit: %v", err)
+	}
+}
+
+func TestPinterestDNSClientPreservesHTTPSVerificationAndRejectsRedirects(t *testing.T) {
+	transport := pinterestDNSClient.Transport.(*http.Transport)
+	if transport.Proxy != nil || (transport.TLSClientConfig != nil && transport.TLSClientConfig.InsecureSkipVerify) {
+		t.Fatal("Pinterest image DNS must use direct HTTPS with certificate verification")
+	}
+	if pinterestDNSClient.Timeout <= 0 || pinterestDNSClient.Timeout > 5*time.Second {
+		t.Fatal("Pinterest image DNS must have its bounded timeout")
+	}
+	req, _ := http.NewRequest(http.MethodGet, "https://other.example/", nil)
+	if err := pinterestDNSClient.CheckRedirect(req, nil); err != http.ErrUseLastResponse {
+		t.Fatal("the fixed DNS endpoint must reject redirects")
+	}
+}
+
+func TestPinterestPageUsesVerifiedDNSInDirectMode(t *testing.T) {
+	t.Setenv("CANVAS_PINTEREST_DIRECT", "true")
+	originalClient := pinterestDNSClient
+	t.Cleanup(func() { pinterestDNSClient = originalClient })
+	for _, pageURL := range []string{
+		"https://www.pinterest.com/example-user/feed.rss",
+		"https://www.pinterest.com/example-user/posters.rss",
+		"https://www.pinterest.com/example-user/posters/",
+		"https://www.pinterest.com/pin/1234567890/",
+		"https://pin.it/example",
+	} {
+		t.Run(pageURL, func(t *testing.T) {
+			calls := 0
+			pinterestDNSClient = &http.Client{Transport: pinterestDNSRoundTripper(func(req *http.Request) (*http.Response, error) {
+				calls++
+				parsed, _ := url.Parse(pageURL)
+				if req.URL.Host != "1.1.1.1" || req.URL.Query().Get("name") != parsed.Hostname() {
+					t.Fatalf("Pinterest page used unexpected DNS request %s", req.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"Status":0,"Answer":[{"type":1,"data":"127.0.0.1"}]}`)), Request: req}, nil
+			})}
+			if _, _, _, err := fetchSafePinterestPage(t.Context(), pageURL, 1024); !errors.Is(err, errPinterestDNS) {
+				t.Fatalf("Pinterest page did not use verified DNS and reject its private answer: %v", err)
+			}
+			if calls != 1 {
+				t.Fatalf("Pinterest page DNS calls=%d, want 1", calls)
+			}
+		})
+	}
+}
+
+func TestPinterestResolverCoversOfficialPageAndImageHosts(t *testing.T) {
+	t.Setenv("CANVAS_PINTEREST_DIRECT", "true")
+	originalClient := pinterestDNSClient
+	t.Cleanup(func() { pinterestDNSClient = originalClient })
+	for _, host := range []string{"pinterest.com", "www.pinterest.com", "UK.PINTEREST.COM.", "pin.it", "pinimg.com", "i.pinimg.com"} {
+		t.Run(host, func(t *testing.T) {
+			pinterestDNSClient = &http.Client{Transport: pinterestDNSRoundTripper(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Query().Get("name") != host {
+					t.Fatalf("Pinterest resolver changed host %q to %q", host, req.URL.Query().Get("name"))
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"Status":0,"Answer":[{"type":1,"data":"151.101.0.84"}]}`)), Request: req}, nil
+			})}
+			addresses, err := resolveDesignMediaPublicIPs(t.Context(), host)
+			if err != nil || len(addresses) != 1 || addresses[0] != netip.MustParseAddr("151.101.0.84") {
+				t.Fatalf("official Pinterest host did not use verified public DNS: addresses=%v err=%v", addresses, err)
+			}
+		})
+	}
+}
+
+func TestPinterestFeedReportsVerifiedDNSFailure(t *testing.T) {
+	t.Setenv("CANVAS_PINTEREST_DIRECT", "true")
+	originalClient := pinterestDNSClient
+	t.Cleanup(func() { pinterestDNSClient = originalClient })
+	pinterestDNSClient = &http.Client{Transport: pinterestDNSRoundTripper(func(*http.Request) (*http.Response, error) {
+		return nil, context.DeadlineExceeded
+	})}
+	_, err := fetchPinterestBoard(t.Context(), "https://www.pinterest.com/example-user/")
+	if !errors.Is(err, errPinterestDNS) || !strings.Contains(err.Error(), "DNS") {
+		t.Fatalf("profile feed hid its DNS connection failure: %v", err)
+	}
+}
+
+func TestPinterestImageHostOnlyAcceptsOfficialDomains(t *testing.T) {
+	for _, host := range []string{"pinimg.com", "i.pinimg.com", "S.PINIMG.COM."} {
+		if !isPinterestImageHost(host) {
+			t.Errorf("official image host rejected: %s", host)
+		}
+	}
+	for _, host := range []string{"pinimg.com.evil.example", "evilpinimg.com", "pinterest.com", "localhost", "127.0.0.1"} {
+		if isPinterestImageHost(host) {
+			t.Errorf("unrelated image host accepted: %s", host)
+		}
+	}
+}
+
+func TestPinterestMediaResolverKeepsPrivateDestinationBlocked(t *testing.T) {
+	for _, enabled := range []string{"true", "false"} {
+		t.Run(enabled, func(t *testing.T) {
+			t.Setenv("CANVAS_PINTEREST_DIRECT", enabled)
+			for _, host := range []string{"127.0.0.1", "192.168.1.1", "pinimg.com.localhost"} {
+				if _, err := resolveDesignMediaPublicIPs(t.Context(), host); err == nil {
+					t.Errorf("private or unrelated destination allowed in direct mode %s: %s", enabled, host)
+				}
+			}
+		})
+	}
+}
 
 func TestParsePinterestSearchJSON(t *testing.T) {
 	input := `{"resource_response":{"bookmark":"next-bookmark","data":{"results":[

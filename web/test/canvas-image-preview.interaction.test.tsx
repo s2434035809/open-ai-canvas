@@ -214,6 +214,45 @@ test("连续滚轮稳定累积并限制在 25% 到 800%，限位后仍拦截事�
     }
 });
 
+test("触屏可用的缩放按钮会放大、缩小和适应窗口，不改变底层画布", async () => {
+    const f = await fixture();
+    try {
+        await f.load();
+        const button = (label: string) => document.querySelector<HTMLButtonElement>(`.canvas-image-preview-modal button[aria-label="${label}"]`)!;
+        await act(async () => button("放大图片").click());
+        expect(transform(f.image())).toEqual({ x: 0, y: 0, scale: 1.25 });
+        expect(document.querySelector('output[aria-label="当前图片缩放"]')?.textContent).toBe("125%");
+        await act(async () => button("缩小图片").click());
+        expect(transform(f.image())).toEqual({ x: 0, y: 0, scale: 1 });
+        await wheel(f.image(), -100, { clientX: 650, clientY: 300 });
+        await act(async () => button("适应窗口").click());
+        expect(transform(f.image())).toEqual({ x: 0, y: 0, scale: 1 });
+        for (let i = 0; i < 30; i++) await act(async () => button("放大图片").click());
+        expect(transform(f.image()).scale).toBe(8);
+        expect(button("放大图片").disabled).toBe(true);
+        for (let i = 0; i < 30; i++) await act(async () => button("缩小图片").click());
+        expect(transform(f.image()).scale).toBe(0.25);
+        expect(button("缩小图片").disabled).toBe(true);
+        expect(f.viewportChanges).toEqual([]);
+    } finally {
+        await f.dispose();
+    }
+});
+
+test("图片加载失败时禁用缩放按钮，避免呈现可用的错误预览", async () => {
+    const f = await fixture("https://example.invalid/preview.png");
+    try {
+        const buttons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="toolbar"][aria-label="图片缩放"] button'));
+        expect(buttons()).toHaveLength(3);
+        expect(buttons().every((button) => button.disabled)).toBe(true);
+        await f.error();
+        expect(buttons().every((button) => button.disabled)).toBe(true);
+        expect(transform(f.image()).scale).toBe(1);
+    } finally {
+        await f.dispose();
+    }
+});
+
 test("兼容行和页单位滚轮，零增量不改变图片", async () => {
     const f = await fixture();
     try {

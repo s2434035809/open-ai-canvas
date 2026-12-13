@@ -1,4 +1,5 @@
 import { createClientUUID } from "@/lib/client-id";
+import { MEIYE_COMMERCE_ROOT_PATH } from "@/lib/meiye-commerce-routes";
 import { App, Button, Input, Select } from "antd";
 import { AlertCircle, ArrowDownToLine, ArrowUp, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "lucide-react";
 import { HistoryIcon, LightbulbIcon } from "@/components/ui/ecommerce-icons";
@@ -2391,8 +2392,11 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         </>
     );
 
+    const workspaceEntry = <Button onClick={() => navigate(MEIYE_COMMERCE_ROOT_PATH)}>电商工作区</Button>;
+
     const projectActions = (
         <div className="ecs-head-actions">
+            {workspaceActive ? workspaceEntry : null}
             {productVideoAvailable ? (
                 <Button type="text" icon={<Clapperboard size={15} />} onClick={() => makeProductVideo(firstDeliveredResource)}>
                     商品视频
@@ -2438,7 +2442,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                             <p className="miora-studio-subtitle">将你的商品图一站式转化为高转化主图、详情页、社媒种草与大促营销物料。</p>
                         </div>
                     )}
-                    {workspaceActive ? projectActions : null}
+                    {workspaceActive ? projectActions : <div className="ecs-head-actions">{workspaceEntry}</div>}
                 </header>
                 <div className="ecs-mobile-tabs">
                     <SegmentedControl<"create" | "works">

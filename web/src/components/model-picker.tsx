@@ -43,6 +43,8 @@ type ModelPickerProps = {
     modelDisabledReason?: (model: string) => string;
     /** 将型号与渠道拆开显示，供调用方按可用空间收纳。 */
     adaptiveTrigger?: boolean;
+    /** 触发器仅展示精简型号名；完整名称仍保留在 title 和下拉列表中。 */
+    compactTriggerLabel?: boolean;
     /** 创建首页在手机上使用底部选择面板和精简型号文案。 */
     mobileSheet?: boolean;
     /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
@@ -74,6 +76,7 @@ export function ModelPicker({
     catalogSource = "session",
     modelDisabledReason,
     adaptiveTrigger = false,
+    compactTriggerLabel = false,
     mobileSheet = false,
     videoDraftMode = false,
     onVideoDraftModeChange,
@@ -479,13 +482,11 @@ export function ModelPicker({
                         <span className="canvas-model-picker-trigger-icon">
                             <ModelIcon config={config} model={current} />
                         </span>
-                        <span className="canvas-model-picker-trigger-text min-w-0 flex-1 truncate">
-                            {current && mobileSheetContainer ? (
-                                selectedVideoDraft ? (
-                                    videoDraftOptionLabel(compactCreationModelLabel(config, current, showConfiguredModelName))
-                                ) : (
-                                    compactCreationModelLabel(config, current, showConfiguredModelName)
-                                )
+                        <span className={cn("canvas-model-picker-trigger-text min-w-0 flex-1 truncate", compactTriggerLabel && !mobileSheetContainer && "is-compact")}>
+                            {current && (mobileSheetContainer || compactTriggerLabel) ? (
+                                <span className="canvas-model-picker-trigger-primary">
+                                    {selectedVideoDraft ? videoDraftOptionLabel(compactCreationModelLabel(config, current, showConfiguredModelName)) : compactCreationModelLabel(config, current, showConfiguredModelName)}
+                                </span>
                             ) : current ? (
                                 adaptiveTrigger && currentLabelParts ? (
                                     <>

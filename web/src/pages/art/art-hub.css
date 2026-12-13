@@ -1584,11 +1584,11 @@
     width: 100%;
     max-width: 560px;
     border-radius: 20px;
-    background: #1e1e20;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: var(--user-surface);
+    border: 1px solid var(--user-border);
     padding: 22px 24px;
-    color: #ffffff;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+    color: var(--user-ink);
+    box-shadow: var(--elevation-overlay);
 }
 
 .lovart-field {
@@ -1600,7 +1600,7 @@
 
 .lovart-field label {
     font-size: 12.5px;
-    color: rgba(255, 255, 255, 0.62);
+    color: var(--user-ink-muted);
 }
 
 .lovart-field input,
@@ -1608,9 +1608,9 @@
 .lovart-field select {
     width: 100%;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: #28282b;
-    color: #ffffff;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
     padding: 10px 12px;
     font-size: 13.5px;
     outline: none;
@@ -1618,8 +1618,19 @@
 }
 
 .lovart-field input:focus,
-.lovart-field textarea:focus {
-    border-color: rgba(255, 255, 255, 0.28);
+.lovart-field textarea:focus,
+.lovart-field select:focus {
+    border-color: var(--user-border-strong);
+}
+
+.lovart-field input::placeholder,
+.lovart-field textarea::placeholder {
+    color: var(--user-ink-soft);
+}
+
+.lovart-field select option {
+    background: var(--user-surface);
+    color: var(--user-ink);
 }
 
 /* Miora mobile parity: keep the art route's header, scroll stage and cards

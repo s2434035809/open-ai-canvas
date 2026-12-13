@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { resolve } from "node:path";
 import { useThemeStore } from "../src/stores/use-theme-store";
 import { useCanvasThemeStore } from "../src/stores/canvas/use-canvas-theme-store";
 
@@ -6,7 +7,7 @@ const workspaceBefore = useThemeStore.getState().theme;
 const canvasBefore = useCanvasThemeStore.getState().theme;
 afterEach(() => {
     useThemeStore.setState({ theme: workspaceBefore });
-    useCanvasThemeStore.setState({ theme: canvasBefore, active: false });
+    useCanvasThemeStore.setState({ theme: canvasBefore });
 });
 
 describe("canvas theme ownership", () => {
@@ -19,19 +20,16 @@ describe("canvas theme ownership", () => {
         expect(css).toContain("--user-page-bg: #151517");
     });
 
-    test("defaults to black while allowing an explicit light theme", () => {
+    test("canvas background defaults to black while allowing an explicit light tone", () => {
         expect(useCanvasThemeStore.getInitialState().theme).toBe("dark");
         useCanvasThemeStore.getState().setTheme("light");
         expect(useCanvasThemeStore.getState().theme).toBe("light");
     });
-    test("editing the canvas theme never mutates the workspace preference", () => {
+    test("editing the canvas background never mutates the workspace UI preference", () => {
         useThemeStore.setState({ theme: "light" });
-        useCanvasThemeStore.setState({ active: true });
         useCanvasThemeStore.getState().setTheme("dark");
         expect(useThemeStore.getState().theme).toBe("light");
         expect(useCanvasThemeStore.getState().theme).toBe("dark");
-        useCanvasThemeStore.setState({ active: false });
-        expect(useThemeStore.getState().theme).toBe("light");
     });
     test("workspace switches cannot change canvas preference", () => {
         useCanvasThemeStore.setState({ theme: "light" });
@@ -39,7 +37,7 @@ describe("canvas theme ownership", () => {
         expect(useCanvasThemeStore.getState().theme).toBe("light");
     });
     test("rejects malformed canvas themes", () => {
-        useCanvasThemeStore.setState({ theme: "light", active: true });
+        useCanvasThemeStore.setState({ theme: "light" });
         useCanvasThemeStore.getState().setTheme("invalid" as "light");
         expect(useCanvasThemeStore.getState().theme).toBe("light");
     });
@@ -47,4 +45,8 @@ describe("canvas theme ownership", () => {
         const source = await Bun.file(new URL("../src/stores/canvas/use-canvas-theme-store.ts", import.meta.url)).text();
         expect(source).toContain("partialize: ({ theme }) => ({ theme })");
     });
+    test("主页与编辑器共用实时 UI 主题，离开和重新读取偏好后仍保持选择，作品底色不变", () => {
+        const result = Bun.spawnSync([process.execPath, "test", "./test/fixtures/canvas-theme-scope.harness.tsx"], { cwd: resolve(import.meta.dir, ".."), timeout: 60_000 });
+        expect(result.exitCode, new TextDecoder().decode(result.stdout) + new TextDecoder().decode(result.stderr)).toBe(0);
+    }, 65_000);
 });

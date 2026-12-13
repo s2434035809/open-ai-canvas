@@ -13,7 +13,7 @@ import { WorkspaceStorageLimitNotice } from "@/components/layout/workspace-stora
 import { WorkspaceWalletHost } from "@/components/layout/workspace-wallet-modal";
 import { GenerationSuccessNotifier } from "@/components/layout/generation-success-notifier";
 import { useWorkspaceDocumentTitle } from "@/hooks/use-workspace-document-title";
-import { isArtCanvasEditorPath, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
+import { isArtCanvasEditorPath } from "@/lib/plugins/design-studio-registry";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { isSpatialWorkbenchPath, workspacePagePath } from "@/lib/workspace-routes";
@@ -39,7 +39,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     const showGlobalTopBar = !hideChrome;
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
     const creationWorkspace = pagePath === "/" || pagePath === "/create" || pagePath.startsWith("/c/");
-    const designStudio = isDesignStudioPath(pathname) || isArtCanvasEditorPath(pagePath);
+    const designStudio = isArtCanvasEditorPath(pagePath);
     const studioSubWorkbench =
         !hideChrome &&
         !designStudio &&

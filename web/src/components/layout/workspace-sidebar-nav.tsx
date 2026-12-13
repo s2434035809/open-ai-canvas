@@ -9,7 +9,6 @@ import {
     Image as ImageIcon,
     Infinity as InfinityIcon,
     Package,
-    Palette,
     PanelLeftClose,
     PanelLeftOpen,
     Plug,
@@ -39,13 +38,12 @@ import { useWorkspaceLogout } from "@/hooks/use-workspace-logout";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useEffectiveSkin } from "@/stores/use-appearance-preferences-store";
 import { aceternityMotion } from "@/lib/aceternity-motion";
-import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH, isArtBoardPath, isDesignStudioPath } from "@/lib/plugins/design-studio-registry";
+import { ART_BOARD_ROOT_PATH, isArtBoardPath } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
 import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useUserStore, type FeatureAvailability } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
 import { useAppearanceStore } from "@/stores/use-appearance-store";
-import { usePluginStore } from "@/stores/use-plugin-store";
 import { useThemeStore } from "@/stores/use-theme-store";
 import { WorkspaceAccountCard } from "./workspace-account-card";
 import { WorkspaceSidebarCheckin } from "./workspace-sidebar-checkin";
@@ -55,6 +53,8 @@ import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
 import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { teamIdFromPath } from "@/lib/team-query-keys";
+import { WorkspaceModeSwitcher } from "@/components/mode/workspace-mode-switcher";
+import "@/components/mode/mode-shell.css";
 import "./workspace-sidebar-history.css";
 
 export type WorkspaceNavItem = {
@@ -85,7 +85,6 @@ const COLLAPSED_TITLE_KEYS: Record<string, string> = {
     skills: "nav.collapsed.skills",
     plugins: "nav.collapsed.plugins",
     tasks: "nav.collapsed.tasks",
-    design: "nav.collapsed.design",
 };
 
 function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): WorkspaceNavItem {
@@ -93,7 +92,7 @@ function toolItem(slug: NavigationToolSlug, to: string, t: TFunction): Workspace
     return { id: slug, title: tool ? t(tool.labelKey) : slug, icon: tool?.icon, to };
 }
 
-function buildNav(features: FeatureAvailability, isAdmin: boolean, designEnabled: boolean, t: TFunction, canUseSkills: boolean): { groups: WorkspaceNavGroup[]; footer: WorkspaceNavItem[] } {
+export function buildNav(features: FeatureAvailability, isAdmin: boolean, t: TFunction, canUseSkills: boolean): { groups: WorkspaceNavGroup[]; footer: WorkspaceNavItem[] } {
     const studioItems: WorkspaceNavItem[] = [
         { ...toolItem("canvas", "/canvas", t), title: t("nav.sidebar.canvas") },
         ...(features.shortDramaEnabled ? [{ ...toolItem("projects", "/projects", t), title: t("nav.sidebar.projects") }] : []),
@@ -111,7 +110,6 @@ function buildNav(features: FeatureAvailability, isAdmin: boolean, designEnabled
                 ...(features.pluginCenterEnabled || isAdmin ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
                 { id: "skills-hub", title: "技能 · 连接器 · 记忆", icon: Package, to: "/skills" },
                 ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", collapsedTitle: "团队", icon: Users, to: "/teams" }] : []),
-                ...(designEnabled ? [{ id: "design", title: t("nav.sidebar.design"), icon: Palette, to: DESIGN_STUDIO_ROOT_PATH }] : []),
             ],
         },
         ...(studioItems.length
@@ -196,30 +194,33 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     if (collapsed) {
         return (
-            <div className="app-workspace-sidebar-brand-row is-collapsed relative shrink-0 flex items-center justify-center px-3 pt-3">
-                {user && teamsEnabled ? (
-                    <>
-                        <TeamSpaceSwitcher collapsed onNavigate={onNavigate} />
-                        <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
-                            <PanelLeftOpen aria-hidden />
+            <div className="app-workspace-sidebar-brand-row is-collapsed relative shrink-0 flex flex-col items-center justify-center gap-1 px-2 pt-2">
+                <div className="flex w-full items-center justify-center gap-1">
+                    {user && teamsEnabled ? (
+                        <>
+                            <TeamSpaceSwitcher collapsed onNavigate={onNavigate} />
+                            <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
+                                <PanelLeftOpen aria-hidden />
+                            </button>
+                        </>
+                    ) : (
+                        <button type="button" onClick={onExpand} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.expandSidebarMenu")} title="展开侧边栏">
+                            {appearance.logoConfigured ? (
+                                <BrandLogoFrame
+                                    className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
+                                    logoClassName="size-5 object-contain"
+                                    alt=""
+                                    fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
+                                />
+                            ) : (
+                                <span className="miora-aklio-collapsed-mark" aria-hidden="true">
+                                    <img src="/logo-aklio-owl.png?v=3" alt="Aklio" className="miora-aklio-owl-icon" draggable={false} />
+                                </span>
+                            )}
                         </button>
-                    </>
-                ) : (
-                    <button type="button" onClick={onExpand} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.expandSidebarMenu")} title="展开侧边栏">
-                        {appearance.logoConfigured ? (
-                            <BrandLogoFrame
-                                className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
-                                logoClassName="size-5 object-contain"
-                                alt=""
-                                fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
-                            />
-                        ) : (
-                            <span className="miora-aklio-collapsed-mark" aria-hidden="true">
-                                <img src="/logo-aklio-owl.png?v=3" alt="Aklio" className="miora-aklio-owl-icon" draggable={false} />
-                            </span>
-                        )}
-                    </button>
-                )}
+                    )}
+                </div>
+                <WorkspaceModeSwitcher collapsed onNavigate={onNavigate} />
             </div>
         );
     }
@@ -256,6 +257,7 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                     )}
                 </Link>
             )}
+            <WorkspaceModeSwitcher collapsed={false} onNavigate={onNavigate} />
             <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.collapseSidebar")} title={t("shell.collapseSidebar")} onClick={onCollapse}>
                 <PanelLeftClose className="size-4" strokeWidth={1.65} aria-hidden />
             </button>
@@ -548,12 +550,10 @@ function SkillsHubPopoverNavItem({ item, activeId, collapsed, onSelect }: { item
 }
 
 // 菜单项 id 与实际路由不一定同名：/toolbox/image 和 /toolbox/video 共用 toolbox 前缀，
-// 只取首段会让两者都匹配不到任何菜单项，侧栏因此没有高亮；/plugins/design
-// 是独立工作台，高亮要落到它自己的入口而不是「插件」。
+// 只取首段会让两个工具箱入口都匹配不到任何菜单项，侧栏因此没有高亮。
 export function workspaceNavActiveId(pathname: string, section?: string | null) {
     const segments = pathname.split("/").filter(Boolean);
     if (isArtBoardPath(pathname)) return "art";
-    if (isDesignStudioPath(pathname)) return "design";
     if (segments[0] === "toolbox" && segments[1]) return `toolbox-${segments[1]}`;
     const slug = segments[0] || "home";
     if (slug === "create" || slug === "c") return "home";
@@ -566,11 +566,10 @@ export function WorkspaceSidebarNav({ collapsed, onNavigate, onOpenSearch, onExp
     const [searchParams] = useSearchParams();
     const features = useUserStore((state) => state.features);
     const user = useUserStore((state) => state.user);
-    const designEnabled = usePluginStore((state) => state.pluginStates[DESIGN_STUDIO_PLUGIN_ID]?.effectiveEnabled === true);
     const { handleLogout } = useWorkspaceLogout();
     const { t, i18n } = useTranslation();
     const canUseSkills = useSkillLibraryAccess();
-    const personalNav = useMemo(() => buildNav(features, user?.role === "admin", designEnabled, t, canUseSkills), [features, user?.role, designEnabled, t, i18n.language, canUseSkills]);
+    const personalNav = useMemo(() => buildNav(features, user?.role === "admin", t, canUseSkills), [features, user?.role, t, i18n.language, canUseSkills]);
     const teamId = features.teamsEnabled ? teamIdFromPath(pathname) : undefined;
     const base = teamId ? `/teams/${encodeURIComponent(teamId)}` : "";
     const { groups, footer } = teamId

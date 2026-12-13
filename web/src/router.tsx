@@ -7,7 +7,7 @@ import { RequireAuth } from "@/components/auth/require-auth";
 import { RequireSkillAdmin } from "@/components/auth/require-skill-admin";
 // 功能开关守卫包在页面 Suspense 之外，懒加载会让整个工作区退回全屏加载页；体积很小，直接静态引入。
 import { RequireFeature } from "@/components/auth/require-feature";
-import { RequireApplicationPlugin, StandaloneWorkspaceAdmission } from "@/components/plugins/require-application-plugin";
+import { StandaloneWorkspaceAdmission } from "@/components/plugins/require-application-plugin";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { StudioOpening } from "@/pages/projects/studio/studio-opening";
 import { workspaceRoutePages } from "@/lib/workspace-route-modules";
@@ -16,7 +16,9 @@ import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import { AuthScene } from "@/pages/auth/auth-scene";
 import RouteErrorPage from "@/pages/route-error";
 import { isGuestWorkspacePath } from "@/lib/guest-workspace";
-import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_PLUGIN_ID, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
+import { ART_BOARD_ROOT_PATH, DESIGN_STUDIO_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
+import { MEIYE_COMMERCE_ROOT_PATH } from "@/lib/meiye-commerce-routes";
+import { MeiyeCommerceEntry } from "@/pages/meiye-commerce/entry";
 import { teamIdFromPath } from "@/lib/team-query-keys";
 import { workspacePagePath, workspaceTeamId } from "@/lib/workspace-routes";
 
@@ -74,20 +76,12 @@ const CanvasProjectPage = workspaceRoutePages.canvasProject;
 const SharedCanvasPage = preloadableLazy(() => import("@/pages/canvas/shared"));
 const ArkPortraitResultPage = preloadableLazy(() => import("@/pages/ark-portrait-result"));
 const CreatePage = workspaceRoutePages.create;
-const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const NotFound = preloadableLazy(() => import("@/pages/not-found"));
-const DesignStudioPage = lazy(() => import("@/pages/design").then((module) => ({ default: module.DesignStudioPage })));
 const ArtHubScreen = lazy(() => import("@/pages/art").then((module) => ({ default: module.ArtHubScreen })));
 const DesignArtModule = lazy(() => import("@/pages/design/modules/art").then((module) => ({ default: module.DesignArtModule })));
-const DesignChatModule = lazy(() => import("@/pages/design/modules/chat").then((module) => ({ default: module.ChatModuleScreen })));
-const DesignAudioModule = lazy(() => import("@/pages/design/modules/audio").then((module) => ({ default: module.DesignAudioModule })));
-const DesignEcommerceModule = lazy(() => import("@/pages/design/modules/ecommerce").then((module) => ({ default: module.DesignEcommerceModule })));
-const DesignEnhanceModule = lazy(() => import("@/pages/design/modules/enhance").then((module) => ({ default: module.DesignEnhanceModule })));
-const DesignTvModule = lazy(() => import("@/pages/design/modules/tv").then(({ DesignTvModule }) => ({ default: DesignTvModule })));
-const DesignSuiteModule = lazy(() => import("@/pages/design/modules/suite").then(({ DesignSuiteModule }) => ({ default: DesignSuiteModule })));
-const DesignLayersModule = lazy(() => import("@/pages/design/modules/layers").then((module) => ({ default: module.DesignLayersModule })));
+const MeiyeCommerceStudio = workspaceRoutePages.ecommerce;
 const SkillsPage = workspaceRoutePages.skills;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
 const ConnectorsPage = preloadableLazy(() => import("@/pages/connectors"));
@@ -119,14 +113,10 @@ function ArtDocRedirect() {
     return <Navigate to={documentId ? `${ART_BOARD_ROOT_PATH}/canvas/${encodeURIComponent(documentId)}` : ART_BOARD_ROOT_PATH} replace />;
 }
 
-function applicationPlugin(pluginId: string, element: ReactNode) {
-    return (
-        <RequireAuth>
-            <RequireFeature feature="pluginCenterEnabled">
-                <RequireApplicationPlugin pluginId={pluginId}>{deferred(element)}</RequireApplicationPlugin>
-            </RequireFeature>
-        </RequireAuth>
-    );
+function MeiyeCommerceRedirect() {
+    const { pathname, search, hash } = useLocation();
+    const suffix = pathname.slice(`${DESIGN_STUDIO_ROOT_PATH}/ecommerce/workbench`.length);
+    return <Navigate to={{ pathname: `${MEIYE_COMMERCE_ROOT_PATH}${suffix}`, search, hash }} replace />;
 }
 
 function AuthenticatedWorkspaceLayout() {
@@ -193,7 +183,18 @@ const routes: RouteObject[] = [
             { path: "/", element: deferred(<CreatePage />) },
             { path: "/create", element: deferred(<CreatePage />) },
             { path: "/c/:conversationId", element: deferred(<CreatePage />) },
-            { path: "/ecommerce", element: <RequireAuth>{deferred(<EcommercePage />)}</RequireAuth> },
+            { path: "/ecommerce", element: <RequireAuth><MeiyeCommerceEntry /></RequireAuth> },
+            { path: `${MEIYE_COMMERCE_ROOT_PATH}/*`, element: <RequireAuth>{deferred(<MeiyeCommerceStudio />)}</RequireAuth> },
+            {
+                path: `${DESIGN_STUDIO_ROOT_PATH}/ecommerce/workbench/*`,
+                element: (
+                    <RequireAuth>
+                        <MeiyeCommerceRedirect />
+                    </RequireAuth>
+                ),
+            },
+            { path: DESIGN_STUDIO_ROOT_PATH, element: <Navigate to="/" replace /> },
+            { path: `${DESIGN_STUDIO_ROOT_PATH}/*`, element: <Navigate to="/" replace /> },
             {
                 path: "/toolbox/image",
                 element: (
@@ -283,26 +284,6 @@ const routes: RouteObject[] = [
                     { path: "xiaoying", element: deferred(<ArtHubScreen initialSection="xiaoying" />) },
                     { path: "canvas/:documentId?", element: deferred(<DesignArtModule />) },
                     { path: ":documentId", element: <ArtDocRedirect /> },
-                ],
-            },
-            {
-                path: DESIGN_STUDIO_ROOT_PATH,
-                element: applicationPlugin(DESIGN_STUDIO_PLUGIN_ID, <DesignStudioPage />),
-                children: [
-                    { index: true, element: <Navigate to="chat" replace /> },
-                    { path: "editor", element: <Navigate to={`${ART_BOARD_ROOT_PATH}/canvas`} replace /> },
-                    { path: "art/:documentId?", element: <ArtDocRedirect /> },
-                    { path: "chat/:conversationId?", element: deferred(<DesignChatModule />) },
-                    { path: "audio/:subView?", element: deferred(<DesignAudioModule />) },
-                    { path: "ecommerce", element: deferred(<DesignEcommerceModule />) },
-                    { path: "ecommerce/:categorySlug/:toolSlug", element: deferred(<DesignEcommerceModule />) },
-                    { path: "enhance", element: deferred(<DesignEnhanceModule />) },
-                    { path: "tv", element: <Navigate to={`${DESIGN_STUDIO_ROOT_PATH}/tv/drama`} replace /> },
-                    { path: "tv/:subApp/:projectId?", element: deferred(<DesignTvModule />) },
-                    { path: "suite", element: <Navigate to={`${DESIGN_STUDIO_ROOT_PATH}/suite/ai-apps`} replace /> },
-                    { path: "suite/:toolSlug/:itemId?", element: deferred(<DesignSuiteModule />) },
-                    { path: "layers/:projectId?", element: deferred(<DesignLayersModule />) },
-                    { path: "*", element: deferred(<NotFound />) },
                 ],
             },
             {

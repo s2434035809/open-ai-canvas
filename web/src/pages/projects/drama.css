@@ -1,6 +1,11 @@
 /* 短剧自动制作：作品列表、新建流程与制作台。只引用设计 token，不散落颜色字面值。 */
 
 .drama-root {
+    /* 制作台沿用旧基础变量；在入口映射到 Studio 的同一组亮暗表面。 */
+    --background: var(--user-page-bg);
+    --surface: var(--user-surface);
+    --surface-hover: var(--user-surface-hover);
+    --foreground: var(--user-ink);
     --drama-line: color-mix(in oklab, var(--foreground) 9%, transparent);
     --drama-line-strong: color-mix(in oklab, var(--foreground) 16%, transparent);
     --drama-muted: color-mix(in oklab, var(--foreground) 56%, transparent);

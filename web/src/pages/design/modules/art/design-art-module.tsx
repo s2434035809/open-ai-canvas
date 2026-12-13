@@ -48,6 +48,7 @@ import {
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import type { InsertAssetPayload } from "@/components/canvas/asset-picker-modal";
 import { AgentWelcome } from "@/components/canvas/canvas-agent-welcome";
+import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import type { CloudAgentChatAttachment } from "@/components/canvas/canvas-cloud-agent-attachments";
 import { AgentChatComposer, AgentPlanBar, AgentQuestionBar, parseCloudAgentFormAnswer } from "@/components/canvas/canvas-cloud-agent-chat-ui";
 import { AgentContextRing, ComposerControls } from "@/components/canvas/canvas-cloud-agent-panel-parts";
@@ -82,6 +83,7 @@ import { getResourceBlob, resolveResourceUrl, resourceFileUrl, resourceIdFromSto
 import { resolveImageUrl } from "@/services/image-storage";
 import { resolveSkillMentions } from "@/services/skill-runtime";
 import { useEffectiveCanvasAppearance } from "@/stores/use-appearance-preferences-store";
+import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import { useAssetStore, type ImageAsset } from "@/stores/use-asset-store";
 import { useConfigStore } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
@@ -222,14 +224,7 @@ function findNonOverlappingRightSlot(
     let x = Math.round(targetEl.x + targetEl.width + gap + offsetIndex * (slotWidth + gap));
     const y = Math.round(targetEl.y);
     for (let guard = 0; guard < 24; guard++) {
-        const hit = elements.find(
-            (el) =>
-                el.id !== targetEl.id &&
-                x < el.x + el.width + 8 &&
-                x + slotWidth + 8 > el.x &&
-                y < el.y + el.height + 8 &&
-                y + slotHeight + 8 > el.y,
-        );
+        const hit = elements.find((el) => el.id !== targetEl.id && x < el.x + el.width + 8 && x + slotWidth + 8 > el.x && y < el.y + el.height + 8 && y + slotHeight + 8 > el.y);
         if (!hit) break;
         x = Math.round(hit.x + hit.width + gap);
     }
@@ -281,6 +276,7 @@ export function DesignArtModule() {
 }
 
 function DesignArtWorkspace() {
+    const uiTheme = useActiveTheme();
     const { documentId } = useParams<{ documentId?: string }>();
     const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
@@ -303,7 +299,7 @@ function DesignArtWorkspace() {
     const page = useDesignStore((state) => currentDesignPage(state));
     const selected = useMemo(() => (page ? page.elements.filter((element) => selectedIds.includes(element.id)) : []), [page, selectedIds]);
 
-    // Lovart 2.0 1:1 Layout Defaults: Left 398px Agent Open + Drawers CLOSED + #1A1A1A Infinite Stage!
+    // Canvas background overrides belong to the document; editor chrome follows the workspace theme.
     const [agentOpen, setAgentOpen] = useState(true);
     const [agentMaximized, setAgentMaximized] = useState(false);
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -312,7 +308,7 @@ function DesignArtWorkspace() {
     const [propSubTab, setPropSubTab] = useState<ArtPropertySubTab>("props");
     const [moreToolsSubTab, setMoreToolsSubTab] = useState<ArtMoreToolsSubTab>("more");
     const [hasVisibleArtboard, setHasVisibleArtboard] = useState(true);
-    const [stageBg, setStageBg] = useState("#1A1A1A");
+    const [stageBg, setStageBg] = useState("");
     const [standaloneAssetPickerOpen, setStandaloneAssetPickerOpen] = useState(false);
     const [inspectDismissed, setInspectDismissed] = useState(false);
     const [thinkingTipDismissed, setThinkingTipDismissed] = useState(false);
@@ -333,6 +329,7 @@ function DesignArtWorkspace() {
     const [dockGenMode, setDockGenMode] = useState<"image" | "video" | "font">("image");
     const [showMinimap, setShowMinimap] = useState(false);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+    const [imagePreview, setImagePreview] = useState<Extract<DesignElement, { kind: "image" }> | null>(null);
     const [editingPageTabIdx, setEditingPageTabIdx] = useState<number | null>(null);
 
     // Touch Edit (精准编辑), Erase Mask, Interactive Crop & In-Place Image Processing states
@@ -441,7 +438,9 @@ function DesignArtWorkspace() {
     const [agentView, setAgentView] = useState<"chat" | "history">("chat");
     const autoInsertedMediaRef = useRef<Set<string>>(new Set());
     const agentAppearance = useEffectiveCanvasAppearance();
-    const agentTheme = canvasThemes.dark;
+    const agentTheme = canvasThemes[uiTheme];
+    const [stageThemeColor, setStageThemeColor] = useState("");
+    const stageColorInput = stageBg || stageThemeColor;
     const [assetSearch, setAssetSearch] = useState("");
     const [remoteImageAssets, setRemoteImageAssets] = useState<ImageAsset[]>([]);
     const [assetLoading, setAssetLoading] = useState(false);
@@ -484,6 +483,11 @@ function DesignArtWorkspace() {
     const genDragRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
     const panRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
     const spaceDown = useRef(false);
+
+    useEffect(() => {
+        const stage = stageRef.current;
+        if (stage) setStageThemeColor(getComputedStyle(stage).getPropertyValue("--art-stage-bg").trim());
+    }, [uiTheme]);
 
     const sendHandoff = useDesignHandoffStore((state) => state.send);
     const consumeHandoff = useDesignHandoffStore((state) => state.consume);
@@ -941,6 +945,7 @@ function DesignArtWorkspace() {
             setComments([]);
             setDoodles([]);
             setDefaultStyle("");
+            setStageBg("");
             setGeneratorNodes([]);
             return () => {
                 disposed = true;
@@ -960,9 +965,7 @@ function DesignArtWorkspace() {
                 setComments((result.doc.metadata?.comments || []) as ArtComment[]);
                 setDoodles((result.doc.metadata?.doodles || []) as Doodle[]);
                 setDefaultStyle(String(result.doc.metadata?.defaultStyle || ""));
-                if (result.doc.metadata?.stageBg && typeof result.doc.metadata.stageBg === "string") {
-                    setStageBg(result.doc.metadata.stageBg);
-                }
+                setStageBg(typeof result.doc.metadata?.stageBg === "string" ? result.doc.metadata.stageBg : "");
                 if (result.doc.metadata?.speakerNotes && typeof result.doc.metadata.speakerNotes === "object") {
                     setSpeakerNotesByPage(result.doc.metadata.speakerNotes as Record<string, string>);
                 }
@@ -1152,15 +1155,7 @@ function DesignArtWorkspace() {
                     setCropTargetId(firstId);
                 } else if (pendingTool === "mockup") {
                     setActiveModal("mockup");
-                } else if (
-                    pendingTool === "color" ||
-                    pendingTool === "outpaint" ||
-                    pendingTool === "edit-text" ||
-                    pendingTool === "multi-angle" ||
-                    pendingTool === "move-subject" ||
-                    pendingTool === "flip-rotate" ||
-                    pendingTool === "quick-edit"
-                ) {
+                } else if (pendingTool === "color" || pendingTool === "outpaint" || pendingTool === "edit-text" || pendingTool === "multi-angle" || pendingTool === "move-subject" || pendingTool === "flip-rotate" || pendingTool === "quick-edit") {
                     setFloatingSubPanelRequest(pendingTool as SubPanelKind);
                 } else if (targetImgEl && (pendingTool === "remove-bg" || pendingTool === "upscale" || pendingTool === "vectorize" || pendingTool === "split-layers" || pendingTool === "gif")) {
                     const hasAiImage = Boolean(effectiveImageModel);
@@ -1808,13 +1803,7 @@ function DesignArtWorkspace() {
             } catch {
                 /* ignore */
             }
-            spawnGeneratorNode(
-                "video",
-                extName
-                    ? `严格延续视频「${extName}」尾帧画面的运动态势、人物姿态、光影氛围与运镜方向，自然流畅地向后延长拍摄`
-                    : "严格延续首帧画面的运动态势、人物姿态与光影氛围，自然平滑延长视频动作镜头",
-                extFrame,
-            );
+            spawnGeneratorNode("video", extName ? `严格延续视频「${extName}」尾帧画面的运动态势、人物姿态、光影氛围与运镜方向，自然流畅地向后延长拍摄` : "严格延续首帧画面的运动态势、人物姿态与光影氛围，自然平滑延长视频动作镜头", extFrame);
             if (extFrame) flashNotice("已抽取原视频最后一帧作为延长视频首帧");
         } else if (qTool === "comment") {
             setRightPanel("comments");
@@ -1828,12 +1817,7 @@ function DesignArtWorkspace() {
             } else {
                 pendingHomeToolRef.current = "mockup";
             }
-        } else if (
-            qTool &&
-            ["remove-bg", "upscale", "touch-edit", "erase", "crop", "color", "outpaint", "edit-text", "multi-angle", "vectorize", "move-subject", "flip-rotate", "split-layers", "gif", "quick-edit"].includes(
-                qTool,
-            )
-        ) {
+        } else if (qTool && ["remove-bg", "upscale", "touch-edit", "erase", "crop", "color", "outpaint", "edit-text", "multi-angle", "vectorize", "move-subject", "flip-rotate", "split-layers", "gif", "quick-edit"].includes(qTool)) {
             pendingHomeToolRef.current = qTool;
             const firstImg = (currentDesignPage(store.getState())?.elements || []).find((e): e is Extract<DesignElement, { kind: "image" }> => e.kind === "image");
             if (firstImg) {
@@ -1847,15 +1831,7 @@ function DesignArtWorkspace() {
                     setEraseTargetId(firstImg.id);
                 } else if (qTool === "crop") {
                     setCropTargetId(firstImg.id);
-                } else if (
-                    qTool === "color" ||
-                    qTool === "outpaint" ||
-                    qTool === "edit-text" ||
-                    qTool === "multi-angle" ||
-                    qTool === "move-subject" ||
-                    qTool === "flip-rotate" ||
-                    qTool === "quick-edit"
-                ) {
+                } else if (qTool === "color" || qTool === "outpaint" || qTool === "edit-text" || qTool === "multi-angle" || qTool === "move-subject" || qTool === "flip-rotate" || qTool === "quick-edit") {
                     setFloatingSubPanelRequest(qTool as SubPanelKind);
                 } else if (qTool === "remove-bg" || qTool === "upscale" || qTool === "vectorize" || qTool === "split-layers" || qTool === "gif") {
                     const hasAiImage = Boolean(effectiveImageModel);
@@ -1936,10 +1912,7 @@ function DesignArtWorkspace() {
             stageText?: string;
             offsetIndex?: number;
         };
-        postProcessImage?: (
-            img: { src: string; assetId?: string; width?: number; height?: number },
-            updateStage: (text: string, progress?: number) => void,
-        ) => Promise<{ src: string; assetId?: string; width?: number; height?: number }>;
+        postProcessImage?: (img: { src: string; assetId?: string; width?: number; height?: number }, updateStage: (text: string, progress?: number) => void) => Promise<{ src: string; assetId?: string; width?: number; height?: number }>;
     }): Promise<{ src: string; assetId?: string; width?: number; height?: number } | null> => {
         const cleanPrompt = opts.prompt.trim();
         if (!cleanPrompt) return null;
@@ -1947,22 +1920,10 @@ function DesignArtWorkspace() {
         const finalPrompt = opts.mode === "font" ? `高分辨率创意字体与版式设计（透明纯净背景）：${cleanPrompt}` : cleanPrompt;
         const candidates = generation.models[actualMode];
         const wantsTransparent = opts.configOverridesExtra?.transparentBackground === "true";
-        const transparentCapableModel =
-            wantsTransparent && actualMode === "image"
-                ? candidates.find((m) => Boolean(modelCapabilityConfigFor(generation.config, m).image?.transparentBackground.supported))
-                : undefined;
-        const chosen =
-            opts.model && candidates.includes(opts.model)
-                ? opts.model
-                : actualMode === "image"
-                  ? effectiveImageModel || transparentCapableModel || ""
-                  : effectiveVideoModel;
-        const replaceEl = opts.replaceElementId
-            ? currentDesignPage(store.getState())?.elements.find((e): e is Extract<DesignElement, { kind: "image" }> => e.id === opts.replaceElementId && e.kind === "image")
-            : undefined;
-        const inferredAspect =
-            opts.aspect ||
-            (replaceEl ? aspectRatioFromDimensions(replaceEl.naturalWidth || replaceEl.width, replaceEl.naturalHeight || replaceEl.height) : undefined);
+        const transparentCapableModel = wantsTransparent && actualMode === "image" ? candidates.find((m) => Boolean(modelCapabilityConfigFor(generation.config, m).image?.transparentBackground.supported)) : undefined;
+        const chosen = opts.model && candidates.includes(opts.model) ? opts.model : actualMode === "image" ? effectiveImageModel || transparentCapableModel || "" : effectiveVideoModel;
+        const replaceEl = opts.replaceElementId ? currentDesignPage(store.getState())?.elements.find((e): e is Extract<DesignElement, { kind: "image" }> => e.id === opts.replaceElementId && e.kind === "image") : undefined;
+        const inferredAspect = opts.aspect || (replaceEl ? aspectRatioFromDimensions(replaceEl.naturalWidth || replaceEl.width, replaceEl.naturalHeight || replaceEl.height) : undefined);
 
         const liveTaskId = opts.liveTask ? createDesignId("livetask") : "";
         const taskAbort = liveTaskId ? new AbortController() : undefined;
@@ -1972,16 +1933,7 @@ function DesignArtWorkspace() {
                 : { width: opts.liveTask.targetEl.width, height: opts.liveTask.targetEl.height }
             : null;
         const liveTaskRect =
-            opts.liveTask && liveSlotDims
-                ? opts.insertPosition ||
-                  findNonOverlappingRightSlot(
-                      currentDesignPage(store.getState())?.elements || [],
-                      opts.liveTask.targetEl,
-                      liveSlotDims.width,
-                      liveSlotDims.height,
-                      opts.liveTask.offsetIndex ?? 0,
-                  )
-                : null;
+            opts.liveTask && liveSlotDims ? opts.insertPosition || findNonOverlappingRightSlot(currentDesignPage(store.getState())?.elements || [], opts.liveTask.targetEl, liveSlotDims.width, liveSlotDims.height, opts.liveTask.offsetIndex ?? 0) : null;
         const updateLiveStage = (stageText: string, progress?: number) => {
             if (!liveTaskId) return;
             setLiveToolTasks((prev) =>
@@ -2057,10 +2009,7 @@ function DesignArtWorkspace() {
                 width: rw && rh ? Math.round((rw / Math.max(rw, rh)) * 1024) : 1024,
                 height: rw && rh ? Math.round((rh / Math.max(rw, rh)) * 1024) : 1024,
             };
-            const mappedImageOverrides =
-                actualMode === "image" && chosen
-                    ? (enhanceImageConfig(generation.config, chosen, targetDims) as Record<string, string>)
-                    : { size: ratio };
+            const mappedImageOverrides = actualMode === "image" && chosen ? (enhanceImageConfig(generation.config, chosen, targetDims) as Record<string, string>) : { size: ratio };
             const finalImageOverrides: Record<string, string> = {
                 ...mappedImageOverrides,
                 count: String(opts.count || 1),
@@ -2070,9 +2019,7 @@ function DesignArtWorkspace() {
                 mode: actualMode,
                 model: chosen || undefined,
                 prompt: actualMode === "image" ? applyArtDefaultStyle(finalPrompt, defaultStyle) : finalPrompt,
-                ...(actualMode === "image"
-                    ? { referenceImages: refs, configOverrides: finalImageOverrides }
-                    : { referenceImages: refs, configOverrides: { videoSeconds: opts.duration || "5", ...(opts.configOverridesExtra || {}) } }),
+                ...(actualMode === "image" ? { referenceImages: refs, configOverrides: finalImageOverrides } : { referenceImages: refs, configOverrides: { videoSeconds: opts.duration || "5", ...(opts.configOverridesExtra || {}) } }),
                 signal: taskAbort?.signal,
                 metadata: { documentId: documentId || undefined },
                 onTaskUpdate: (task) => {
@@ -2082,12 +2029,7 @@ function DesignArtWorkspace() {
                     }
                     if (liveTaskId) {
                         const pct = typeof task.progress === "number" ? Math.max(12, Math.min(95, task.progress)) : undefined;
-                        const label =
-                            task.status === "queued"
-                                ? "已入队 · 等待算力调度..."
-                                : task.status === "running"
-                                  ? "远端 AI 正在推理生成..."
-                                  : "即将完成...";
+                        const label = task.status === "queued" ? "已入队 · 等待算力调度..." : task.status === "running" ? "远端 AI 正在推理生成..." : "即将完成...";
                         updateLiveStage(label, pct);
                     }
                 },
@@ -2147,11 +2089,7 @@ function DesignArtWorkspace() {
                                     ? findNonOverlappingRightSlot(currentDesignPage(store.getState())?.elements.filter((e) => e.id !== insertedId) || [], opts.liveTask.targetEl, fitW, finalH)
                                     : { ...placement, width: fitW, height: finalH };
                             }
-                            const autoGeneratedName =
-                                opts.insertedLayerName ||
-                                (opts.mode === "font"
-                                    ? `AI字体_${cleanPrompt.slice(0, 14)}`
-                                    : `AI生成_${cleanPrompt.slice(0, 14)}`);
+                            const autoGeneratedName = opts.insertedLayerName || (opts.mode === "font" ? `AI字体_${cleanPrompt.slice(0, 14)}` : `AI生成_${cleanPrompt.slice(0, 14)}`);
                             const patch: Partial<DesignElement> = {
                                 name: autoGeneratedName,
                                 ...(idx === 0 && placement ? { x: placement.x, y: placement.y, width: placement.width, height: placement.height } : {}),
@@ -2159,13 +2097,7 @@ function DesignArtWorkspace() {
                             if (Object.keys(patch).length) store.getState().updateElement(insertedId, patch);
                             if (resolved.src.startsWith("data:image/") && !resolved.src.startsWith("data:image/svg+xml")) {
                                 const fileExt = resolved.src.startsWith("data:image/gif") ? "gif" : "png";
-                                void persistLargeRasterElementInBackground(
-                                    insertedId,
-                                    resolved.src,
-                                    `${autoGeneratedName}.${fileExt}`,
-                                    resolved.width,
-                                    resolved.height,
-                                );
+                                void persistLargeRasterElementInBackground(insertedId, resolved.src, `${autoGeneratedName}.${fileExt}`, resolved.width, resolved.height);
                             }
                         }
                     }
@@ -2220,13 +2152,7 @@ function DesignArtWorkspace() {
     };
 
     // Offload large local PNG/GIF data URLs into `/api/resources/<id>/file` so saving doc_json stays lightweight (<8MB)
-    const persistLargeRasterElementInBackground = (
-        elementId: string,
-        dataUrl: string,
-        fileName: string,
-        width?: number,
-        height?: number,
-    ) => {
+    const persistLargeRasterElementInBackground = (elementId: string, dataUrl: string, fileName: string, width?: number, height?: number) => {
         if (!dataUrl.startsWith("data:image/") || dataUrl.startsWith("data:image/svg+xml") || dataUrl.length < 48_000) return;
         const mimeMatch = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);/i);
         const ext = mimeMatch?.[1]?.includes("gif") ? "gif" : "png";
@@ -2250,10 +2176,7 @@ function DesignArtWorkspace() {
     // Place any locally or AI-processed image side-by-side so original artwork is always preserved
     const cleanSourceLayerLabel = (raw?: string) => (raw || "").trim().replace(/^原(?:图|视频)[_·\s]?/, "") || "图像";
 
-    const insertProcessedImageBeside = (
-        targetEl: Extract<DesignElement, { kind: "image" }>,
-        payload: { src: string; assetId?: string; naturalWidth: number; naturalHeight: number; width?: number; height?: number; nameSuffix: string },
-    ) => {
+    const insertProcessedImageBeside = (targetEl: Extract<DesignElement, { kind: "image" }>, payload: { src: string; assetId?: string; naturalWidth: number; naturalHeight: number; width?: number; height?: number; nameSuffix: string }) => {
         const outW = payload.width ?? targetEl.width;
         const outH = payload.height ?? targetEl.height;
         const slot = findNonOverlappingRightSlot(currentDesignPage(store.getState())?.elements || [], targetEl, outW, outH);
@@ -2312,9 +2235,7 @@ function DesignArtWorkspace() {
                 return;
             }
             const chosenPreset = BUILTIN_MOCKUP_PRESETS.find((p) => p.id === action.presetId) || BUILTIN_MOCKUP_PRESETS[1]!;
-            const baseEl = action.baseElementId
-                ? (page?.elements || []).find((el): el is Extract<DesignElement, { kind: "image" }> => el.id === action.baseElementId && el.kind === "image")
-                : undefined;
+            const baseEl = action.baseElementId ? (page?.elements || []).find((el): el is Extract<DesignElement, { kind: "image" }> => el.id === action.baseElementId && el.kind === "image") : undefined;
             const customNote = action.customNote?.trim();
             const promptText = baseEl
                 ? `商业实物样机高真实感融合：第 1 张参考图是实物载体底图，第 2 张参考图是平面设计图案/Logo。请将第 2 张图案自然透视贴合印刷到第 1 张载体的核心主视觉区，严格跟随实物表面${chosenPreset.surfaceWarp === "cylinder" ? "圆柱弧度透视" : chosenPreset.surfaceWarp === "fabric" ? "织物起伏褶皱" : "材质纹理"}与环境光影反光，保持载体背景与图案主体细节 100% 忠实不走形。${customNote ? `额外要求：${customNote}` : ""}`
@@ -2621,7 +2542,20 @@ function DesignArtWorkspace() {
 
             if (action.kind === "split-layers") {
                 if (action.engine === "studio") {
-                    sendHandoff("layers", [{ kind: "image", name: targetEl.name || "画布图层", url: resolveResourceUrl(targetEl.src, targetEl.src), storageKey: extractArtResourceStorageKey(targetEl.src, targetEl.assetId), width: targetEl.naturalWidth || targetEl.width, height: targetEl.naturalHeight || targetEl.height }], "art");
+                    sendHandoff(
+                        "layers",
+                        [
+                            {
+                                kind: "image",
+                                name: targetEl.name || "画布图层",
+                                url: resolveResourceUrl(targetEl.src, targetEl.src),
+                                storageKey: extractArtResourceStorageKey(targetEl.src, targetEl.assetId),
+                                width: targetEl.naturalWidth || targetEl.width,
+                                height: targetEl.naturalHeight || targetEl.height,
+                            },
+                        ],
+                        "art",
+                    );
                     navigate("/plugins/design/layers");
                     return;
                 }
@@ -2650,9 +2584,7 @@ function DesignArtWorkspace() {
                     } else {
                         let plannerText = "";
                         if (splitMode === "auto" && action.count !== "2") {
-                            const visionPlanner = generation.models.text.find(
-                                (m) => (modelCapabilityConfigFor(generation.config, m).text?.references.maxImages || 0) >= 1,
-                            );
+                            const visionPlanner = generation.models.text.find((m) => (modelCapabilityConfigFor(generation.config, m).text?.references.maxImages || 0) >= 1);
                             if (visionPlanner) {
                                 try {
                                     setImageToolBusy("AI 视觉识图规划拆层结构...");
@@ -2764,12 +2696,8 @@ function DesignArtWorkspace() {
                     const outFmtField = imgCaps?.parameters?.find((p) => p.name === "outputFormat" && p.enabled !== false);
                     const acceptsGifParam = Boolean(outFmtField && (!outFmtField.values?.length || outFmtField.values.includes("gif")));
                     const baseParams = parseImageParameters(generation.config.imageParameters);
-                    const gifConfigOverrides: Record<string, string> = acceptsGifParam
-                        ? { imageParameters: JSON.stringify({ ...baseParams, outputFormat: "gif" }) }
-                        : {};
-                    const motionDesc =
-                        action.prompt?.trim() ||
-                        (action.motionPreset ? `${action.motionPreset}，主体产生自然流畅的表情/姿态与光影循环动态` : "主角自然眨眼微动与光影流转的无缝循环动图");
+                    const gifConfigOverrides: Record<string, string> = acceptsGifParam ? { imageParameters: JSON.stringify({ ...baseParams, outputFormat: "gif" }) } : {};
+                    const motionDesc = action.prompt?.trim() || (action.motionPreset ? `${action.motionPreset}，主体产生自然流畅的表情/姿态与光影循环动态` : "主角自然眨眼微动与光影流转的无缝循环动图");
                     let returnedNativeGif = false;
                     await executeMediaGeneration({
                         mode: "image",
@@ -2786,9 +2714,7 @@ function DesignArtWorkspace() {
                             if (!isNativeGif) {
                                 try {
                                     const sk = extractArtResourceStorageKey(out.src, out.assetId);
-                                    const blob = sk
-                                        ? await getResourceBlob(sk, { purpose: "browser-process" })
-                                        : await fetch(resolveResourceUrl(out.src, out.src)).then((r) => (r.ok ? r.blob() : null));
+                                    const blob = sk ? await getResourceBlob(sk, { purpose: "browser-process" }) : await fetch(resolveResourceUrl(out.src, out.src)).then((r) => (r.ok ? r.blob() : null));
                                     if (blob) {
                                         if (blob.type === "image/gif") {
                                             isNativeGif = true;
@@ -3345,7 +3271,7 @@ function DesignArtWorkspace() {
         try {
             const doc = createDesignDocument("Untitled", "1:1");
             doc.pages[0] = { ...doc.pages[0]!, name: "页面 1", width: 1024, height: 1024, background: "transparent" };
-            doc.metadata = { subModule: "art", comments: [], doodles: [], stageBg: "#1A1A1A" };
+            doc.metadata = { subModule: "art", comments: [], doodles: [] };
             const result = await createRemoteDesignDocument({ title: "Untitled", description: ART_DESCRIPTION, coverUrl: "", pageCount: 1, doc });
             creationAgent.reset();
             setActiveAgentSessionId("");
@@ -3741,9 +3667,9 @@ function DesignArtWorkspace() {
     const attachedCanvasSelection = useMemo(() => selected.filter((el) => !detachedSelectionIds.includes(el.id)), [selected, detachedSelectionIds]);
 
     const primarySelected = selected.length === 1 ? selected[0]! : null;
-            const touchTargetEl = touchEditTargetId && page ? page.elements.find((e) => e.id === touchEditTargetId) || null : null;
-            const eraseTargetEl = eraseTargetId && page ? page.elements.find((e) => e.id === eraseTargetId) || null : null;
-            const cropTargetEl = cropTargetId && page ? page.elements.find((e): e is Extract<DesignElement, { kind: "image" }> => e.id === cropTargetId && e.kind === "image") || null : null;
+    const touchTargetEl = touchEditTargetId && page ? page.elements.find((e) => e.id === touchEditTargetId) || null : null;
+    const eraseTargetEl = eraseTargetId && page ? page.elements.find((e) => e.id === eraseTargetId) || null : null;
+    const cropTargetEl = cropTargetId && page ? page.elements.find((e): e is Extract<DesignElement, { kind: "image" }> => e.id === cropTargetId && e.kind === "image") || null : null;
 
     const renderLogoMenuDropdown = () =>
         logoMenuOpen ? (
@@ -3894,8 +3820,8 @@ function DesignArtWorkspace() {
                 }}
                 className={
                     isAgentMode
-                        ? "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.06] px-2 text-[11.5px] font-medium text-zinc-100 hover:bg-white/[0.12]"
-                        : "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.07] px-2.5 text-xs font-medium text-white hover:bg-white/[0.12]"
+                        ? "inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--art-border)] bg-[var(--art-card-bg)] px-2 text-[11.5px] font-medium text-[var(--art-ink)] hover:bg-[var(--art-card-hover)]"
+                        : "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[var(--art-border)] bg-[var(--art-card-bg)] px-2.5 text-xs font-medium text-[var(--art-ink)] hover:bg-[var(--art-card-hover)]"
                 }
             >
                 {composerMode === "image" ? <ImagePlus size={13} /> : composerMode === "video" ? <Film size={13} /> : <Bot className="size-3 text-sky-400" />}
@@ -3916,9 +3842,9 @@ function DesignArtWorkspace() {
                         zIndex: 1310,
                         padding: 6,
                         borderRadius: 14,
-                        background: "#1e1e22",
-                        border: "1px solid rgba(255,255,255,0.14)",
-                        boxShadow: "0 18px 44px rgba(0,0,0,0.72)",
+                        background: "var(--art-popover-bg)",
+                        border: "1px solid var(--art-border-strong)",
+                        boxShadow: "var(--art-shadow)",
                     }}
                     onClick={(e) => e.stopPropagation()}
                 >
@@ -3951,8 +3877,8 @@ function DesignArtWorkspace() {
                                         padding: m.desc ? "8px 10px" : "7px 10px",
                                         borderRadius: 9,
                                         border: 0,
-                                        background: active ? "rgba(255,255,255,0.08)" : "transparent",
-                                        color: "#f4f4f5",
+                                        background: active ? "var(--art-pill-active-bg)" : "transparent",
+                                        color: "var(--art-ink)",
                                         textAlign: "left",
                                         cursor: "pointer",
                                     }}
@@ -3960,7 +3886,7 @@ function DesignArtWorkspace() {
                                     <Icon size={15} style={{ marginTop: m.desc ? 2 : 0, flexShrink: 0, opacity: 0.88 }} />
                                     <span style={{ flex: 1, minWidth: 0 }}>
                                         <span style={{ display: "block", fontSize: 13, fontWeight: active ? 600 : 500 }}>{m.label}</span>
-                                        {m.desc ? <span style={{ display: "block", fontSize: 11, color: "rgba(255,255,255,0.48)", lineHeight: 1.35, marginTop: 2 }}>{m.desc}</span> : null}
+                                        {m.desc ? <span style={{ display: "block", fontSize: 11, color: "var(--art-muted)", lineHeight: 1.35, marginTop: 2 }}>{m.desc}</span> : null}
                                     </span>
                                     {active ? <Check size={14} style={{ marginTop: m.desc ? 2 : 0, flexShrink: 0 }} /> : null}
                                 </button>
@@ -3985,7 +3911,7 @@ function DesignArtWorkspace() {
             {/* ================= LEFT ZONE: BUILT-IN YINGCE AGENT PANEL ================= */}
             {agentOpen ? (
                 <section
-                    className={`art-agent-col canvas-agent-panel is-docked dark flex min-w-0 flex-col overflow-hidden ${agentMaximized ? "is-maximized" : ""}`}
+                    className={`art-agent-col canvas-agent-panel is-docked flex min-w-0 flex-col overflow-hidden ${agentMaximized ? "is-maximized" : ""}`}
                     style={
                         {
                             "--agent-surface-base": agentTheme.node.panel,
@@ -4044,7 +3970,7 @@ function DesignArtWorkspace() {
                             <span
                                 className="agent-panel-status-dot"
                                 style={{
-                                    color: activeQuestion || creationAgent.conversation?.agentApproval ? "#f59e0b" : creationAgent.running || creationAgent.submitting ? agentTheme.accent.primary : "#22c55e",
+                                    color: activeQuestion || creationAgent.conversation?.agentApproval ? "var(--status-warning)" : creationAgent.running || creationAgent.submitting ? agentTheme.accent.primary : "var(--status-success)",
                                 }}
                                 data-live={creationAgent.running || creationAgent.submitting ? "" : undefined}
                                 aria-hidden="true"
@@ -4223,14 +4149,7 @@ function DesignArtWorkspace() {
                                                 setQueuedPrompts((prev) => [...prev, { id: createDesignId("q"), text }]);
                                             }
                                         }}
-                                        onRetryFailedPrompt={(failedPrompt, meta) =>
-                                            void runAssistant(
-                                                failedPrompt,
-                                                undefined,
-                                                meta?.attachments,
-                                                meta?.failedRunId ? { retryFailedRunId: meta.failedRunId } : undefined,
-                                            )
-                                        }
+                                        onRetryFailedPrompt={(failedPrompt, meta) => void runAssistant(failedPrompt, undefined, meta?.attachments, meta?.failedRunId ? { retryFailedRunId: meta.failedRunId } : undefined)}
                                         onAnswerQuestion={(answer) => void runAssistant(answer)}
                                         onInsertMedia={insertXiaoyingMedia}
                                         onHandoffMedia={(target, item) => {
@@ -4297,7 +4216,7 @@ function DesignArtWorkspace() {
                             ) : null}
 
                             {creationAgent.error || xiaoying.error ? (
-                                <div className="mx-3 mb-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-200" role="alert">
+                                <div className="mx-3 mb-2 rounded-xl border border-status-error/30 bg-status-error/10 px-3 py-2 text-xs leading-5 text-status-error" role="alert">
                                     {creationAgent.error || xiaoying.error}
                                 </div>
                             ) : null}
@@ -4331,22 +4250,22 @@ function DesignArtWorkspace() {
                                     }}
                                     tray={
                                         queuedPrompts.length > 0 ? (
-                                            <div className="px-3 py-2 text-xs" style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                                            <div className="px-3 py-2 text-xs" style={{ borderBottom: "1px solid var(--art-border)" }}>
                                                 <div className="mb-1.5 flex items-center justify-between text-[11px] opacity-65">
                                                     <span>已排队 {queuedPrompts.length} 条 · 本轮结束后自动发送</span>
-                                                    <button type="button" className="border-0 bg-transparent p-0 text-[11px] text-zinc-400 hover:text-white" onClick={() => setQueuedPrompts([])}>
+                                                    <button type="button" className="border-0 bg-transparent p-0 text-[11px] text-[var(--art-muted)] hover:text-[var(--art-ink)]" onClick={() => setQueuedPrompts([])}>
                                                         清空
                                                     </button>
                                                 </div>
                                                 <div className="space-y-1">
                                                     {queuedPrompts.map((q, idx) => (
-                                                        <div key={q.id} className="flex items-center gap-2 rounded-lg bg-white/[0.05] px-2.5 py-1.5">
+                                                        <div key={q.id} className="flex items-center gap-2 rounded-lg bg-[var(--art-card-bg)] px-2.5 py-1.5">
                                                             <span className="opacity-50">{idx + 1}.</span>
                                                             <span className="min-w-0 flex-1 truncate">{q.text}</span>
                                                             {creationAgent.running ? (
                                                                 <button
                                                                     type="button"
-                                                                    className="shrink-0 rounded-md bg-blue-500/20 px-2 py-0.5 text-[11px] font-medium text-blue-300 hover:bg-blue-500/30"
+                                                                    className="shrink-0 rounded-md bg-[var(--control-selected-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--control-selected-fg)] hover:bg-[var(--control-selected-hover-bg)]"
                                                                     onClick={() => {
                                                                         setQueuedPrompts((prev) => prev.filter((item) => item.id !== q.id));
                                                                         void creationAgent.interjectMessage(q.text);
@@ -4357,7 +4276,7 @@ function DesignArtWorkspace() {
                                                             ) : null}
                                                             <button
                                                                 type="button"
-                                                                className="shrink-0 border-0 bg-transparent p-0.5 text-zinc-400 hover:text-white"
+                                                                className="shrink-0 border-0 bg-transparent p-0.5 text-[var(--art-muted)] hover:text-[var(--art-ink)]"
                                                                 aria-label="移除排队消息"
                                                                 onClick={() => setQueuedPrompts((prev) => prev.filter((item) => item.id !== q.id))}
                                                             >
@@ -4397,49 +4316,67 @@ function DesignArtWorkspace() {
                                         onToggle: () => setSelectionExcluded((v) => !v),
                                     }}
                                     contextBar={
-                                        <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1">
-                                            <div className="relative shrink-0 art-popover-anchor">
-                                                <button
-                                                    type="button"
-                                                    aria-label="选择生图与视频模型"
-                                                    title={`切换生图/视频默认模型（当前图像：${effectiveImageModel ? designModelOptionLabel(generation.config, effectiveImageModel) : "自动"}）`}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setComposerCubeOpen((v) => !v);
-                                                    }}
-                                                    className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition ${composerCubeOpen ? "border-white/25 bg-white/15 text-white" : "border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.09] hover:text-white"}`}
-                                                >
-                                                    <Box className="size-3" />
-                                                    <span>{effectiveImageModel ? `生图: ${designModelOptionLabel(generation.config, effectiveImageModel)}` : "生图/视频模型"}</span>
-                                                </button>
-                                                {composerCubeOpen ? (
-                                                    <ArtModelPrefsPopover
-                                                        config={generation.config}
-                                                        imageModels={generation.models.image}
-                                                        videoModels={generation.models.video}
-                                                        selectedImageModel={effectiveImageModel}
-                                                        selectedVideoModel={effectiveVideoModel}
-                                                        onSelectImageModel={handleImageModelChange}
-                                                        onSelectVideoModel={handleVideoModelChange}
-                                                    />
+                                        <div className="art-agent-model-controls">
+                                            <div className="art-agent-text-model-row">
+                                                <span className="art-agent-text-model-label">文本模型</span>
+                                                <ModelPicker
+                                                    config={xiaoying.config}
+                                                    value={effectiveAgentModel}
+                                                    capability="text"
+                                                    onChange={handleAgentModelChange}
+                                                    variant="creation"
+                                                    compactTriggerLabel
+                                                    className="art-agent-text-model-trigger"
+                                                    popoverClassName="agent-model-picker-popover"
+                                                    showSelectedPrice={false}
+                                                    showOptionPrices
+                                                    placeholder="选择文本模型"
+                                                />
+                                            </div>
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                <div className="relative shrink-0 art-popover-anchor">
+                                                    <button
+                                                        type="button"
+                                                        aria-label="选择生图与视频模型"
+                                                        title={`切换生图/视频默认模型（当前图像：${effectiveImageModel ? designModelOptionLabel(generation.config, effectiveImageModel) : "自动"}）`}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setComposerCubeOpen((v) => !v);
+                                                        }}
+                                                        className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition ${composerCubeOpen ? "border-[var(--art-border-strong)] bg-[var(--art-pill-active-bg)] text-[var(--art-ink)]" : "border-[var(--art-border)] bg-[var(--art-card-bg)] text-[var(--art-muted)] hover:bg-[var(--art-card-hover)] hover:text-[var(--art-ink)]"}`}
+                                                    >
+                                                        <Box className="size-3" />
+                                                        <span>{effectiveImageModel ? `生图: ${designModelOptionLabel(generation.config, effectiveImageModel)}` : "生图/视频模型"}</span>
+                                                    </button>
+                                                    {composerCubeOpen ? (
+                                                        <ArtModelPrefsPopover
+                                                            config={generation.config}
+                                                            imageModels={generation.models.image}
+                                                            videoModels={generation.models.video}
+                                                            selectedImageModel={effectiveImageModel}
+                                                            selectedVideoModel={effectiveVideoModel}
+                                                            onSelectImageModel={handleImageModelChange}
+                                                            onSelectVideoModel={handleVideoModelChange}
+                                                        />
+                                                    ) : null}
+                                                </div>
+                                                {creationAgent.running && assistantText.trim() ? (
+                                                    <button
+                                                        type="button"
+                                                        title="直接插话到当前正在运行的轮次（⌘+Enter）"
+                                                        onClick={() => {
+                                                            const t = assistantText.trim();
+                                                            if (!t) return;
+                                                            setAssistantText("");
+                                                            void creationAgent.interjectMessage(t);
+                                                        }}
+                                                        className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-status-warning/35 bg-status-warning/15 px-2.5 text-[11px] font-semibold text-status-warning hover:bg-status-warning/25"
+                                                    >
+                                                        <Zap className="size-3" />
+                                                        <span>直接插话 (⌘↵)</span>
+                                                    </button>
                                                 ) : null}
                                             </div>
-                                            {creationAgent.running && assistantText.trim() ? (
-                                                <button
-                                                    type="button"
-                                                    title="直接插话到当前正在运行的轮次（⌘+Enter）"
-                                                    onClick={() => {
-                                                        const t = assistantText.trim();
-                                                        if (!t) return;
-                                                        setAssistantText("");
-                                                        void creationAgent.interjectMessage(t);
-                                                    }}
-                                                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/25"
-                                                >
-                                                    <Zap className="size-3" />
-                                                    <span>直接插话 (⌘↵)</span>
-                                                </button>
-                                            ) : null}
                                         </div>
                                     }
                                     charLimit={AGENT_PROMPT_MAX_CHARS}
@@ -4463,35 +4400,17 @@ function DesignArtWorkspace() {
                                             />
                                         </div>
                                     }
-                                    submitAccessory={
-                                        <>
-                                            <ModelPicker
-                                                config={xiaoying.config}
-                                                value={effectiveAgentModel}
-                                                capability="text"
-                                                onChange={handleAgentModelChange}
-                                                variant="creation"
-                                                fullWidth
-                                                adaptiveTrigger
-                                                className="agent-composer-model-trigger !h-7 !min-w-0 !border-0 !shadow-none"
-                                                popoverClassName="agent-model-picker-popover"
-                                                showSelectedPrice={false}
-                                                showOptionPrices
-                                                placeholder="选择文本模型"
-                                            />
-                                            <AgentContextRing view={agentContextView} theme={agentTheme} iconOnly />
-                                        </>
-                                    }
+                                    submitAccessory={<AgentContextRing view={agentContextView} theme={agentTheme} iconOnly />}
                                 />
                             ) : (
                                 /* Direct Image / Video Composer Mode (1:1 Lovart Clean 2-Row Footer with Uncrushed System ModelPicker) */
                                 <div className="agent-composer-wrap min-w-0 shrink-0" onClick={(e) => e.stopPropagation()}>
-                                    <div className="agent-composer-surface relative rounded-[20px] border border-white/12 p-3 text-zinc-100 shadow-lg" style={{ background: "#1c1c21" }}>
+                                    <div className="agent-composer-surface relative rounded-[20px] border border-[var(--art-border)] bg-[var(--art-card-bg)] p-3 text-[var(--art-ink)] shadow-lg">
                                         <div className="mb-2.5 flex items-center gap-2">
                                             <button
                                                 type="button"
                                                 onClick={() => composerRefInput.current?.click()}
-                                                className="relative flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl border border-dashed border-white/20 bg-white/[0.03] text-[10px] text-zinc-400 hover:border-white/40 hover:text-zinc-200"
+                                                className="relative flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl border border-dashed border-[var(--art-border-strong)] bg-[var(--art-card-bg)] text-[10px] text-[var(--art-muted)] hover:border-[var(--art-muted)] hover:text-[var(--art-ink)]"
                                             >
                                                 {composerRefImage ? (
                                                     <>
@@ -4520,7 +4439,7 @@ function DesignArtWorkspace() {
                                                 <button
                                                     type="button"
                                                     onClick={() => composerTailInput.current?.click()}
-                                                    className="relative flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl border border-dashed border-white/20 bg-white/[0.03] text-[10px] text-zinc-400 hover:border-white/40 hover:text-zinc-200"
+                                                    className="relative flex h-12 w-12 shrink-0 flex-col items-center justify-center gap-0.5 overflow-hidden rounded-xl border border-dashed border-[var(--art-border-strong)] bg-[var(--art-card-bg)] text-[10px] text-[var(--art-muted)] hover:border-[var(--art-muted)] hover:text-[var(--art-ink)]"
                                                 >
                                                     {composerTailImage ? (
                                                         <>
@@ -4558,7 +4477,7 @@ function DesignArtWorkspace() {
                                                     handleComposerSubmit();
                                                 }
                                             }}
-                                            className="w-full resize-none border-0 bg-transparent text-[13px] leading-5 text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                                            className="w-full resize-none border-0 bg-transparent text-[13px] leading-5 text-[var(--art-ink)] placeholder:text-[var(--art-soft)] focus:outline-none"
                                         />
 
                                         {composerSpecOpen && composerMode === "image" ? (
@@ -4581,7 +4500,7 @@ function DesignArtWorkspace() {
                                         ) : null}
 
                                         {composerSpecOpen && composerMode === "video" ? (
-                                            <div className="mb-2 flex flex-wrap gap-1.5 rounded-xl border border-white/10 bg-black/40 p-2">
+                                            <div className="mb-2 flex flex-wrap gap-1.5 rounded-xl border border-[var(--art-border)] bg-[var(--art-popover-bg)] p-2">
                                                 {["首尾帧 · 16:9 · 5s", "首尾帧 · 9:16 · 5s", "首尾帧 · 1:1 · 5s", "首尾帧 · 16:9 · 10s", "首尾帧 · 9:16 · 10s"].map((spec) => (
                                                     <button
                                                         key={spec}
@@ -4592,7 +4511,7 @@ function DesignArtWorkspace() {
                                                             if (m?.[1]) setComposerAspect(m[1]);
                                                             setComposerSpecOpen(false);
                                                         }}
-                                                        className={`rounded-lg px-2 py-1 text-[11px] ${composerVideoSpec === spec ? "bg-white text-zinc-900 font-semibold" : "bg-white/5 text-zinc-300"}`}
+                                                        className={`rounded-lg px-2 py-1 text-[11px] ${composerVideoSpec === spec ? "bg-[var(--control-selected-bg)] text-[var(--control-selected-fg)] font-semibold" : "bg-[var(--art-card-bg)] text-[var(--art-muted)]"}`}
                                                     >
                                                         {spec}
                                                     </button>
@@ -4601,7 +4520,7 @@ function DesignArtWorkspace() {
                                         ) : null}
 
                                         {/* Row 1: Full-width System ModelPicker + Spec / Ratio Chip */}
-                                        <div className="mt-2 flex items-center gap-2 border-t border-white/[0.06] pt-2">
+                                        <div className="mt-2 flex items-center gap-2 border-t border-[var(--art-border)] pt-2">
                                             <div className="min-w-0 flex-1">
                                                 <ModelPicker
                                                     config={generation.config}
@@ -4610,7 +4529,8 @@ function DesignArtWorkspace() {
                                                     onChange={composerMode === "image" ? handleImageModelChange : handleVideoModelChange}
                                                     variant="creation"
                                                     fullWidth
-                                                    className="!h-7 !w-full !justify-between !rounded-lg !border !border-white/10 !bg-white/[0.05] !px-2.5 !text-xs !text-zinc-100 hover:!bg-white/[0.1] !shadow-none"
+                                                    compactTriggerLabel
+                                                    className="!h-7 !w-full !justify-between !rounded-lg !border !border-[var(--art-border)] !bg-[var(--art-card-bg)] !px-2.5 !text-xs !text-[var(--art-ink)] hover:!bg-[var(--art-card-hover)] !shadow-none"
                                                     popoverClassName="agent-model-picker-popover"
                                                     showSelectedPrice={false}
                                                     showOptionPrices
@@ -4620,14 +4540,14 @@ function DesignArtWorkspace() {
                                             <button
                                                 type="button"
                                                 onClick={() => setComposerSpecOpen((v) => !v)}
-                                                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11.5px] text-zinc-200 hover:bg-white/[0.09]"
+                                                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[var(--art-border)] bg-[var(--art-card-bg)] px-2.5 text-[11.5px] text-[var(--art-muted)] hover:bg-[var(--art-card-hover)]"
                                             >
                                                 <span>{composerMode === "image" ? `${composerQuality} · ${composerAspect} · ${composerCount}张` : composerVideoSpec}</span>
                                                 <ChevronDown size={11} className="opacity-60" />
                                             </button>
                                         </div>
 
-                                        {/* Row 2: Clean Mode Switcher Pill on Left + White Submit Circle on Right */}
+                                        {/* Mode switcher and submit action */}
                                         <div className="mt-2 flex items-center justify-between gap-2">
                                             {renderComposerModeSwitcher(false)}
                                             <button
@@ -4635,7 +4555,7 @@ function DesignArtWorkspace() {
                                                 disabled={!assistantText.trim() || generation.status === "submitting" || generation.status === "running"}
                                                 onClick={handleComposerSubmit}
                                                 aria-label={composerMode === "image" ? "立即生成图像" : "立即生成视频"}
-                                                className="inline-flex h-7 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold text-zinc-950 transition disabled:bg-white/15 disabled:text-zinc-400"
+                                                className="inline-flex h-7 items-center gap-1 rounded-full bg-primary px-3 text-xs font-semibold text-primary-foreground transition disabled:bg-[var(--art-pill-active-bg)] disabled:text-[var(--art-soft)]"
                                             >
                                                 <Zap size={12} fill="currentColor" />
                                                 <span>{composerMode === "image" ? "生成图像" : "生成视频"}</span>
@@ -4677,8 +4597,8 @@ function DesignArtWorkspace() {
                                                         gap: 12,
                                                         padding: "10px 12px",
                                                         borderRadius: 10,
-                                                        border: "1px solid rgba(255,255,255,0.1)",
-                                                        background: pinned ? "rgba(96,165,250,0.1)" : "rgba(255,255,255,0.03)",
+                                                        border: "1px solid var(--border)",
+                                                        background: pinned ? "var(--control-selected-bg)" : "var(--card-surface)",
                                                     }}
                                                 >
                                                     <div style={{ minWidth: 0, flex: 1 }}>
@@ -4763,7 +4683,7 @@ function DesignArtWorkspace() {
                                                     onKeyDown={(e) => {
                                                         if (e.key === "Enter") setEditingPageTabIdx(null);
                                                     }}
-                                                    style={{ width: 64, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 12 }}
+                                                    style={{ width: 64, background: "transparent", border: 0, outline: "none", color: "var(--art-ink)", fontSize: 12 }}
                                                 />
                                             ) : (
                                                 <span>{p.name || `页面 ${idx + 1}`}</span>
@@ -4838,11 +4758,11 @@ function DesignArtWorkspace() {
                                             <>
                                                 <div className="lovart-share-url-box">{shareUrl}</div>
                                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
-                                                    <select value={shareVisibility} onChange={(e) => setShareVisibility(e.target.value)} style={{ background: "transparent", border: 0, color: "rgba(255,255,255,0.8)", fontSize: 12.5, outline: "none" }}>
-                                                        <option value="仅我可见" style={{ background: "#1c1c1f" }}>
+                                                    <select value={shareVisibility} onChange={(e) => setShareVisibility(e.target.value)} style={{ background: "transparent", border: 0, color: "var(--art-ink)", fontSize: 12.5, outline: "none" }}>
+                                                        <option value="仅我可见" style={{ background: "var(--art-popover-bg)" }}>
                                                             仅我可见
                                                         </option>
-                                                        <option value="团队可查看" style={{ background: "#1c1c1f" }}>
+                                                        <option value="团队可查看" style={{ background: "var(--art-popover-bg)" }}>
                                                             团队可查看
                                                         </option>
                                                     </select>
@@ -5032,8 +4952,11 @@ function DesignArtWorkspace() {
                                 onToggleSnap={() => store.getState().toggleSnap()}
                                 stageGrid={stageGrid}
                                 onToggleStageGrid={() => setStageGrid((v) => !v)}
-                                stageBg={stageBg}
-                                onStageBgChange={setStageBg}
+                                stageBg={stageColorInput}
+                                onStageBgChange={(hex) => {
+                                    setStageBg(hex);
+                                    store.getState().setState({ dirty: true });
+                                }}
                                 showMinimap={showMinimap}
                                 onToggleMinimap={() => setShowMinimap((v) => !v)}
                                 customFonts={customFonts}
@@ -5068,7 +4991,7 @@ function DesignArtWorkspace() {
                         {/* INFINITE CANVAS STAGE */}
                         <main
                             className="art-stage-container"
-                            style={{ background: stageBg || "#1A1A1A" }}
+                            style={{ background: stageBg || "var(--art-stage-bg)" }}
                             onContextMenu={(e) => {
                                 e.preventDefault();
                                 setContextMenu({ x: e.clientX, y: e.clientY });
@@ -5106,7 +5029,7 @@ function DesignArtWorkspace() {
                                                 style={{
                                                     width: page.width * zoom,
                                                     height: page.height * zoom,
-                                                    background: page.background === "#141417" || page.background === "#ffffff" ? "transparent" : page.background,
+                                                    background: ["#141417", "#1a1a1a", "#ffffff"].includes(page.background.toLowerCase()) ? "transparent" : page.background,
                                                 }}
                                             >
                                                 {/* Selected Element Floating AI Toolbar (1:1 38_selected_img_more_menu.png) */}
@@ -5142,15 +5065,15 @@ function DesignArtWorkspace() {
                                                         }}
                                                         onExtendVideo={(videoEl) => void handleExtendVideoElement(videoEl)}
                                                         initialSubPanel={floatingSubPanelRequest}
+                                                        onPreviewImage={() => {
+                                                            if (primarySelected.kind === "image") setImagePreview(primarySelected);
+                                                        }}
                                                         onDownloadImage={() => {
                                                             if (primarySelected.kind === "image") {
                                                                 const a = globalThis.document.createElement("a");
                                                                 a.href = resolveResourceUrl(primarySelected.src, primarySelected.src);
                                                                 const isSvg = primarySelected.src.startsWith("data:image/svg+xml");
-                                                                const isGif =
-                                                                    primarySelected.src.startsWith("data:image/gif") ||
-                                                                    /\.gif(?:$|[?#])/i.test(primarySelected.src) ||
-                                                                    /(?:^|_)GIF|动图/i.test(primarySelected.name || "");
+                                                                const isGif = primarySelected.src.startsWith("data:image/gif") || /\.gif(?:$|[?#])/i.test(primarySelected.src) || /(?:^|_)GIF|动图/i.test(primarySelected.name || "");
                                                                 a.download = `${primarySelected.name || "lovart-image"}.${isGif ? "gif" : isSvg ? "svg" : "png"}`;
                                                                 a.click();
                                                             }
@@ -5207,10 +5130,26 @@ function DesignArtWorkspace() {
                                                                     const scaleR = b * c;
                                                                     const offsetBase = (1 - c) * 0.5;
                                                                     const m = [
-                                                                        (sr + s) * scaleR, sg * scaleR, sb * scaleR, 0, offsetBase + w,
-                                                                        sr * scaleR, (sg + s) * scaleR, sb * scaleR, 0, offsetBase + w * 0.15,
-                                                                        sr * scaleR, sg * scaleR, (sb + s) * scaleR, 0, offsetBase - w,
-                                                                        0, 0, 0, 1, 0,
+                                                                        (sr + s) * scaleR,
+                                                                        sg * scaleR,
+                                                                        sb * scaleR,
+                                                                        0,
+                                                                        offsetBase + w,
+                                                                        sr * scaleR,
+                                                                        (sg + s) * scaleR,
+                                                                        sb * scaleR,
+                                                                        0,
+                                                                        offsetBase + w * 0.15,
+                                                                        sr * scaleR,
+                                                                        sg * scaleR,
+                                                                        (sb + s) * scaleR,
+                                                                        0,
+                                                                        offsetBase - w,
+                                                                        0,
+                                                                        0,
+                                                                        0,
+                                                                        1,
+                                                                        0,
                                                                     ];
                                                                     return <feColorMatrix type="matrix" values={m.map((v) => v.toFixed(4)).join(" ")} />;
                                                                 })()}
@@ -5284,13 +5223,7 @@ function DesignArtWorkspace() {
                                                             element={element}
                                                             zoom={zoom}
                                                             selected={selectedIds.includes(element.id)}
-                                                            previewFilter={
-                                                                colorPreviewState?.id === element.id
-                                                                    ? "url(#art-color-preview-filter)"
-                                                                    : colorPreviewFilter?.id === element.id
-                                                                      ? colorPreviewFilter.filter
-                                                                      : undefined
-                                                            }
+                                                            previewFilter={colorPreviewState?.id === element.id ? "url(#art-color-preview-filter)" : colorPreviewFilter?.id === element.id ? colorPreviewFilter.filter : undefined}
                                                             onPointerDown={startElementDrag}
                                                             onResize={startElementResize}
                                                             onImageNaturalSize={(el, nw, nh) => {
@@ -5327,12 +5260,7 @@ function DesignArtWorkspace() {
                                                 {liveToolTasks.map((task) => {
                                                     const elapsedSec = Math.max(0, Math.floor((liveTaskNow - task.startedAt) / 1000));
                                                     const displayPct = computeSmoothTaskProgress(task.progress, elapsedSec);
-                                                    const displayStage =
-                                                        task.progress >= 95
-                                                            ? task.stageText
-                                                            : elapsedSec >= 40
-                                                              ? `${task.stageText}（模型高清推理中，较慢可取消换轻量模型）`
-                                                              : task.stageText;
+                                                    const displayStage = task.progress >= 95 ? task.stageText : elapsedSec >= 40 ? `${task.stageText}（模型高清推理中，较慢可取消换轻量模型）` : task.stageText;
                                                     const cardW = Math.max(210, task.width * zoom);
                                                     const cardH = Math.max(190, task.height * zoom);
                                                     return (
@@ -5384,7 +5312,17 @@ function DesignArtWorkspace() {
                                                                                 type="button"
                                                                                 aria-label="关闭失败任务提示"
                                                                                 onClick={() => setLiveToolTasks((prev) => prev.filter((t) => t.id !== task.id))}
-                                                                                style={{ background: "rgba(255,255,255,0.1)", border: 0, color: "#fff", borderRadius: 999, width: 20, height: 20, display: "inline-grid", placeItems: "center", cursor: "pointer" }}
+                                                                                style={{
+                                                                                    background: "rgba(255,255,255,0.1)",
+                                                                                    border: 0,
+                                                                                    color: "#fff",
+                                                                                    borderRadius: 999,
+                                                                                    width: 20,
+                                                                                    height: 20,
+                                                                                    display: "inline-grid",
+                                                                                    placeItems: "center",
+                                                                                    cursor: "pointer",
+                                                                                }}
                                                                             >
                                                                                 <X size={12} />
                                                                             </button>
@@ -5394,7 +5332,17 @@ function DesignArtWorkspace() {
                                                                             type="button"
                                                                             aria-label="取消当前 AI 任务"
                                                                             onClick={() => liveToolAbortRef.current.get(task.id)?.abort()}
-                                                                            style={{ background: "rgba(239,68,68,0.18)", border: "1px solid rgba(248,113,113,0.45)", color: "#fecaca", borderRadius: 999, padding: "2px 8px", fontSize: 10.5, fontWeight: 500, cursor: "pointer", whiteSpace: "nowrap" }}
+                                                                            style={{
+                                                                                background: "rgba(239,68,68,0.18)",
+                                                                                border: "1px solid rgba(248,113,113,0.45)",
+                                                                                color: "#fecaca",
+                                                                                borderRadius: 999,
+                                                                                padding: "2px 8px",
+                                                                                fontSize: 10.5,
+                                                                                fontWeight: 500,
+                                                                                cursor: "pointer",
+                                                                                whiteSpace: "nowrap",
+                                                                            }}
                                                                         >
                                                                             取消任务
                                                                         </button>
@@ -5402,9 +5350,7 @@ function DesignArtWorkspace() {
                                                                 </div>
                                                             </div>
                                                             <div className="art-live-task-body">
-                                                                <strong style={{ fontSize: 12.5, color: task.status === "error" ? "#fca5a5" : "#f8fafc" }}>
-                                                                    {task.status === "error" ? "执行未完成" : displayStage}
-                                                                </strong>
+                                                                <strong style={{ fontSize: 12.5, color: task.status === "error" ? "#fca5a5" : "#f8fafc" }}>{task.status === "error" ? "执行未完成" : displayStage}</strong>
                                                                 {task.status === "error" ? (
                                                                     <span style={{ fontSize: 11.5, color: "#fecaca", wordBreak: "break-word" }}>{task.error || task.stageText}</span>
                                                                 ) : (
@@ -5419,7 +5365,9 @@ function DesignArtWorkspace() {
                                                                 )}
                                                             </div>
                                                             <div className="art-live-task-foot">
-                                                                <span>{Math.round(task.width)} × {Math.round(task.height)}</span>
+                                                                <span>
+                                                                    {Math.round(task.width)} × {Math.round(task.height)}
+                                                                </span>
                                                                 <span>{task.status === "error" ? "点击重试或关闭" : "正在实时同步云端生成结果"}</span>
                                                             </div>
                                                         </div>
@@ -5747,7 +5695,7 @@ function DesignArtWorkspace() {
                                         </svg>
                                     </button>
                                     <input type="number" min={1} max={64} value={brushWidth} onChange={(e) => setBrushWidth(Math.max(1, Math.min(64, Number(e.target.value) || 1)))} className="lovart-doodle-px-input" aria-label="画笔粗细像素" />
-                                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.52)" }}>Px</span>
+                                    <span style={{ fontSize: 12, color: "var(--art-muted)" }}>Px</span>
                                     {doodleWidthOpen ? (
                                         <div className="lovart-doodle-palette" style={{ left: 32, padding: "8px 12px" }}>
                                             <input type="range" min={1} max={64} value={brushWidth} onChange={(e) => setBrushWidth(Number(e.target.value))} style={{ width: 92 }} aria-label="画笔粗细滑杆" />
@@ -5818,7 +5766,7 @@ function DesignArtWorkspace() {
 
                             {/* Bottom-Right 5-Control Utility Bar (`画布背景 / 图层 / 生成文件 / 小地图 | 100%`) */}
                             <ArtBottomRightBar
-                                stageBg={stageBg}
+                                stageBg={stageColorInput}
                                 onStageBgChange={(hex) => {
                                     setStageBg(hex);
                                     store.getState().setState({ dirty: true });
@@ -5986,9 +5934,7 @@ function DesignArtWorkspace() {
                     const anchor = primarySelected || selected[0] || (page?.elements[0] ?? null);
                     const displayW = anchor ? Math.round(anchor.width) : Math.min(520, width);
                     const displayH = Math.max(48, Math.round((displayW * height) / Math.max(1, width)));
-                    const slot = anchor
-                        ? findNonOverlappingRightSlot(page?.elements || [], anchor, displayW, displayH)
-                        : { x: 40, y: 40, width: displayW, height: displayH };
+                    const slot = anchor ? findNonOverlappingRightSlot(page?.elements || [], anchor, displayW, displayH) : { x: 40, y: 40, width: displayW, height: displayH };
                     const mId = store.getState().addImage({ src: dataUrl, naturalWidth: width, naturalHeight: height });
                     if (mId) {
                         store.getState().updateElement(mId, {
@@ -6059,6 +6005,15 @@ function DesignArtWorkspace() {
                 toolbarVisibility={toolbarVisibility}
                 onToggleToolbarItem={(key) => setToolbarVisibility((prev) => ({ ...prev, [key]: prev[key] === false ? true : false }))}
             />
+
+            {imagePreview ? (
+                <CanvasImagePreview
+                    src={resolveResourceUrl(imagePreview.src, imagePreview.src)}
+                    storageKey={extractArtResourceStorageKey(imagePreview.src, imagePreview.assetId)}
+                    alt={imagePreview.name || "画布图片"}
+                    onClose={() => setImagePreview(null)}
+                />
+            ) : null}
 
             <LocalProjectsSlideOver
                 open={localProjectsOpen}

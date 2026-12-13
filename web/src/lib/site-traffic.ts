@@ -38,7 +38,7 @@ export function resolveSiteTrafficPage(pathname: string): SiteTrafficPage | null
     if (/^\/canvas\/[^/]+$/.test(path)) return "canvas";
     if (path === "/assets") return "assets";
     if (path === "/tasks") return "history";
-    if (path === "/ecommerce") return "ecommerce";
+    if (path === "/ecommerce" || /^\/ecommerce\/workbench(?:\/|$)/.test(path)) return "ecommerce";
     if (/^\/projects(?:\/[^/]+(?:\/e\/[^/]+)?)?$/.test(path)) return "drama";
     if (/^\/skills(?:\/[^/]+\/edit)?$/.test(path)) return "skills";
     if (path === "/referral") return "referral";

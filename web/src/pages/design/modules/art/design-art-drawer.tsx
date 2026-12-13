@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     AlignCenterHorizontal,
     AlignCenterVertical,
@@ -66,16 +66,18 @@ import {
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import type { DesignElement, DesignPage } from "@/lib/design/contracts";
 import type { DesignStore } from "@/lib/design/store";
+import { assertCurrentUserSession, captureUserSession, scopedLocalStorage } from "@/lib/user-scope";
 import { resolveResourceUrl, resourceStorageKey } from "@/services/api/resources";
 import type { GenerationTask } from "@/services/api/task-center";
-import { clipWebpage, fetchPinterestBoard, searchPinterestPins, type ClippedWebpageResult, type PinterestPinItem } from "@/services/api/design-integrations";
+import { clipWebpage, type ClippedWebpageResult } from "@/services/api/design-integrations";
 import type { ImageAsset } from "@/stores/use-asset-store";
 import type { AiConfig } from "@/stores/use-config-store";
 import { designModelOptionLabel } from "@/pages/design/shared/capabilities";
 import { useArtXiaoyingStore } from "@/pages/art/art-xiaoying-memory-store";
 import { ArtClipperInstallModal } from "@/pages/art/art-clipper-modal";
 import { useClipperExtensionStatus } from "@/pages/art/use-clipper-extension-status";
-import { CLIPPER_PROMO_URL, LOVART_SHOWCASE_ITEMS } from "@/pages/art/art-lovart-visuals";
+import { CLIPPER_PROMO_URL } from "@/pages/art/art-lovart-visuals";
+import { usePinterestFeed } from "@/pages/art/use-pinterest-feed";
 import {
     ART_WORKFLOW_ITEMS,
     ARTBOARD_QUICK_PRESETS,
@@ -205,7 +207,6 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
     const kitLogoInputRef = useRef<HTMLInputElement>(null);
     const kitPhotoInputRef = useRef<HTMLInputElement>(null);
     const catAssetImgInputRef = useRef<HTMLInputElement>(null);
-    const [pinterestSubTab, setPinterestSubTab] = useState<"pins" | "boards">("pins");
     const [pinterestToolsOpen, setPinterestToolsOpen] = useState(false);
     const [clipperSubTab, setClipperSubTab] = useState<"all" | "uncategorized">("all");
     const [clipperAddOpen, setClipperAddOpen] = useState(true);
@@ -215,15 +216,25 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
     const [refFilter, setRefFilter] = useState<ArtReferenceFilter>("all");
     const [refFilterOpen, setRefFilterOpen] = useState(false);
     const [clipUrlInput, setClipUrlInput] = useState("");
-    const [inspoQuery, setInspoQuery] = useState("");
-    const [pinterestInput, setPinterestInput] = useState("");
-    const [pinterestPins, setPinterestPins] = useState<PinterestPinItem[]>([]);
-    const [pinterestBookmark, setPinterestBookmark] = useState("");
-    const [pinterestLoading, setPinterestLoading] = useState(false);
-    const [pinterestError, setPinterestError] = useState("");
+    const {
+        query: inspoQuery,
+        setQuery: setInspoQuery,
+        source: pinterestSource,
+        resultQuery: pinterestResultQuery,
+        pins: pinterestPins,
+        bookmark: pinterestBookmark,
+        loading: pinterestLoading,
+        error: pinterestError,
+        search: searchPinterest,
+        connectBoard: loadPinterestBoard,
+        refresh: refreshPinterest,
+    } = usePinterestFeed(tab === "pinterest", "yingce:design:pinterest-feed");
+    const [pinterestSubTab, setPinterestSubTab] = useState<"pins" | "boards">(pinterestSource.kind === "board" ? "boards" : "pins");
+    const [pinterestInput, setPinterestInput] = useState(pinterestSource.kind === "board" ? pinterestSource.input : "");
+    const [pinterestUserSession] = useState(captureUserSession);
     const [pinterestConnections, setPinterestConnections] = useState<Array<{ input: string; title: string; count: number }>>(() => {
         try {
-            const stored = localStorage.getItem("yingce:design:pinterest-connections");
+            const stored = scopedLocalStorage.getItem("yingce:design:pinterest-connections");
             return stored ? (JSON.parse(stored) as Array<{ input: string; title: string; count: number }>) : [];
         } catch {
             return [];
@@ -279,43 +290,14 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
     const filteredRefs = props.references.filter((item) => (refFilter === "all" ? true : item.kind === refFilter));
     const selectedElement = props.selected[0] ?? null;
 
-    const searchPinterest = useCallback(
-        async (query = inspoQuery, bookmark?: string) => {
-            const normalized = query.trim();
-            if (!normalized) return;
-            setPinterestLoading(true);
-            setPinterestError("");
-            try {
-                const result = await searchPinterestPins(normalized, bookmark);
-                setPinterestPins((current) => (bookmark ? [...current, ...result.items] : result.items));
-                setPinterestBookmark(result.bookmark);
-                setInspoQuery(normalized);
-            } catch (cause) {
-                setPinterestError(cause instanceof Error ? cause.message : "Pinterest 搜索失败，请稍后重试。");
-            } finally {
-                setPinterestLoading(false);
-            }
-        },
-        [inspoQuery],
-    );
-
     const connectPinterest = async (input = pinterestInput) => {
         const normalized = input.trim();
         if (!normalized) return;
-        setPinterestLoading(true);
-        setPinterestError("");
-        try {
-            const result = await fetchPinterestBoard(normalized);
-            const connection = { input: normalized, title: result.title || result.handle || normalized, count: result.items.length };
-            setPinterestConnections((current) => [connection, ...current.filter((item) => item.input !== normalized)].slice(0, 12));
-            setPinterestPins(result.items);
-            setPinterestBookmark("");
-            setPinterestInput("");
-        } catch (cause) {
-            setPinterestError(cause instanceof Error ? cause.message : "连接 Pinterest 画板失败，请检查输入后重试。");
-        } finally {
-            setPinterestLoading(false);
-        }
+        const result = await loadPinterestBoard(normalized);
+        if (!result || !result.items.length) return;
+        const connection = { input: normalized, title: result.title || result.handle || normalized, count: result.items.length };
+        setPinterestConnections((current) => [connection, ...current.filter((item) => item.input !== normalized)].slice(0, 12));
+        setPinterestInput((current) => (current.trim() === normalized ? "" : current));
     };
 
     const fetchClip = async (input = clipUrlInput) => {
@@ -345,10 +327,6 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
     };
 
     useEffect(() => {
-        if (tab === "pinterest" && !pinterestPins.length && !pinterestLoading && !pinterestError) void searchPinterest("极简海报");
-    }, [tab, pinterestPins.length, pinterestLoading, pinterestError, searchPinterest]);
-
-    useEffect(() => {
         if (props.initialClipUrl?.trim()) {
             const targetUrl = props.initialClipUrl.trim();
             setClipUrlInput(targetUrl);
@@ -360,11 +338,12 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
 
     useEffect(() => {
         try {
-            localStorage.setItem("yingce:design:pinterest-connections", JSON.stringify(pinterestConnections));
+            assertCurrentUserSession(pinterestUserSession);
+            scopedLocalStorage.setItem("yingce:design:pinterest-connections", JSON.stringify(pinterestConnections));
         } catch {
             /* session-only connection state */
         }
-    }, [pinterestConnections]);
+    }, [pinterestConnections, pinterestUserSession]);
 
     return (
         <aside className="art-drawer" aria-label={headerTitle[tab]}>
@@ -406,7 +385,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                         </div>
                     ) : tab === "pinterest" ? (
                         <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <button type="button" className="art-drawer-icon-btn" aria-label="刷新灵感" title="刷新灵感" onClick={() => void searchPinterest(inspoQuery || "极简海报")}>
+                            <button type="button" className="art-drawer-icon-btn" aria-label="刷新灵感" title="刷新灵感" disabled={pinterestLoading} onClick={() => void refreshPinterest()}>
                                 <RefreshCw size={14} className={pinterestLoading ? "is-spin" : ""} />
                             </button>
                             <button type="button" className={`art-drawer-icon-btn ${pinterestToolsOpen ? "is-active" : ""}`} aria-label="连接与搜索" title="连接 Pinterest 账号或搜索" onClick={() => setPinterestToolsOpen((v) => !v)}>
@@ -734,7 +713,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                           value={editingKit.name}
                                                           onChange={(e) => artMemStore.updateBrandKit(editingKit.id, { name: e.target.value })}
                                                           placeholder="未命名"
-                                                          style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 13.5, fontWeight: 600 }}
+                                                          style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", color: "var(--art-ink)", fontSize: 13.5, fontWeight: 600 }}
                                                       />
                                                   </div>
                                                   <div style={{ position: "relative" }}>
@@ -762,8 +741,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                               </div>
 
                                               {/* 描述 */}
-                                              <div style={{ paddingBottom: 14, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-                                                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5", marginBottom: 8 }}>描述</div>
+                                              <div style={{ paddingBottom: 14, borderBottom: "1px solid var(--art-border)" }}>
+                                                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)", marginBottom: 8 }}>描述</div>
                                                   <input
                                                       value={editingKit.tagline}
                                                       onChange={(e) => artMemStore.updateBrandKit(editingKit.id, { tagline: e.target.value })}
@@ -772,9 +751,9 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                           width: "100%",
                                                           height: 36,
                                                           borderRadius: 9,
-                                                          border: "1px solid rgba(255,255,255,0.06)",
-                                                          background: "rgba(255,255,255,0.05)",
-                                                          color: "#f4f4f5",
+                                                          border: "1px solid var(--art-border)",
+                                                          background: "var(--art-card-hover)",
+                                                          color: "var(--art-ink)",
                                                           padding: "0 11px",
                                                           fontSize: 12.5,
                                                           outline: "none",
@@ -783,13 +762,13 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                               </div>
 
                                               {/* Logo */}
-                                              <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                              <div style={{ padding: "14px 0", borderBottom: "1px solid var(--art-border)" }}>
                                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>Logo</span>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)" }}>Logo</span>
                                                       <button
                                                           type="button"
                                                           onClick={() => kitLogoInputRef.current?.click()}
-                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "var(--art-muted)", fontSize: 12, cursor: "pointer" }}
                                                       >
                                                           <Plus size={13} />
                                                           <span>添加</span>
@@ -798,7 +777,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                   {kitLogos.length > 0 ? (
                                                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                                                           {kitLogos.map((logo, idx) => (
-                                                              <div key={idx} style={{ position: "relative", width: 52, height: 52, borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)", background: "#141417" }}>
+                                                              <div key={idx} style={{ position: "relative", width: 52, height: 52, borderRadius: 8, overflow: "hidden", border: "1px solid var(--art-border)", background: "var(--art-card-bg)" }}>
                                                                   <img src={logo} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
                                                                   <button
                                                                       type="button"
@@ -830,9 +809,9 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                               </div>
 
                                               {/* 颜色 */}
-                                              <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                                              <div style={{ padding: "14px 0", borderBottom: "1px solid var(--art-border)" }}>
                                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>颜色</span>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)" }}>颜色</span>
                                                       <button
                                                           type="button"
                                                           onClick={() => {
@@ -840,7 +819,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                               const nextCol = paletteDefaults[editingKit.colors.length % paletteDefaults.length] || "#6366f1";
                                                               artMemStore.updateBrandKit(editingKit.id, { colors: [...editingKit.colors, nextCol] });
                                                           }}
-                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "var(--art-muted)", fontSize: 12, cursor: "pointer" }}
                                                       >
                                                           <Plus size={13} />
                                                           <span>添加</span>
@@ -857,8 +836,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                                       gap: 6,
                                                                       padding: "4px 8px 4px 5px",
                                                                       borderRadius: 8,
-                                                                      background: "rgba(255,255,255,0.05)",
-                                                                      border: "1px solid rgba(255,255,255,0.1)",
+                                                                      background: "var(--art-card-hover)",
+                                                                      border: "1px solid var(--art-border)",
                                                                       fontSize: 11.5,
                                                                       cursor: "pointer",
                                                                   }}
@@ -873,14 +852,14 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                                       }}
                                                                       style={{ width: 18, height: 18, border: 0, padding: 0, background: "transparent", cursor: "pointer" }}
                                                                   />
-                                                                  <span style={{ color: "rgba(255,255,255,0.82)", fontFamily: "monospace" }}>{col.toUpperCase()}</span>
+                                                                  <span style={{ color: "var(--art-ink)", fontFamily: "monospace" }}>{col.toUpperCase()}</span>
                                                                   <button
                                                                       type="button"
                                                                       onClick={(e) => {
                                                                           e.preventDefault();
                                                                           artMemStore.updateBrandKit(editingKit.id, { colors: editingKit.colors.filter((_, i) => i !== idx) });
                                                                       }}
-                                                                      style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.45)", padding: 0, cursor: "pointer" }}
+                                                                      style={{ border: 0, background: "transparent", color: "var(--art-soft)", padding: 0, cursor: "pointer" }}
                                                                   >
                                                                       <X size={11} />
                                                                   </button>
@@ -891,20 +870,20 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                               </div>
 
                                               {/* 字体 */}
-                                              <div style={{ padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.07)", position: "relative" }}>
+                                              <div style={{ padding: "14px 0", borderBottom: "1px solid var(--art-border)", position: "relative" }}>
                                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>字体</span>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)" }}>字体</span>
                                                       <button
                                                           type="button"
                                                           onClick={() => setFontPickerOpen((v) => !v)}
-                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "var(--art-muted)", fontSize: 12, cursor: "pointer" }}
                                                       >
                                                           <Plus size={13} />
                                                           <span>添加</span>
                                                       </button>
                                                   </div>
                                                   {fontPickerOpen ? (
-                                                      <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 6, padding: 8, borderRadius: 10, background: "#161619", border: "1px solid rgba(255,255,255,0.1)" }}>
+                                                      <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 6, padding: 8, borderRadius: 10, background: "var(--art-card-bg)", border: "1px solid var(--art-border)" }}>
                                                           {["PingFang SC", "Songti SC", "Helvetica Neue", "Georgia", "Playfair Display", "Inter"].map((fn) => (
                                                               <button
                                                                   key={fn}
@@ -932,8 +911,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                                       gap: 6,
                                                                       padding: "4px 9px",
                                                                       borderRadius: 7,
-                                                                      background: "rgba(255,255,255,0.05)",
-                                                                      border: "1px solid rgba(255,255,255,0.09)",
+                                                                      background: "var(--art-card-hover)",
+                                                                      border: "1px solid var(--art-border)",
                                                                       fontSize: 12,
                                                                   }}
                                                               >
@@ -944,7 +923,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                                           const nextFonts = kitFonts.filter((item) => item !== fn);
                                                                           artMemStore.updateBrandKit(editingKit.id, { fonts: nextFonts, headingFont: nextFonts[0] || "" });
                                                                       }}
-                                                                      style={{ border: 0, background: "transparent", color: "rgba(255,255,255,0.45)", padding: 0, cursor: "pointer" }}
+                                                                      style={{ border: 0, background: "transparent", color: "var(--art-soft)", padding: 0, cursor: "pointer" }}
                                                                   >
                                                                       <X size={11} />
                                                                   </button>
@@ -957,11 +936,11 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                               {/* 照片 */}
                                               <div style={{ padding: "14px 0", flex: 1 }}>
                                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>照片</span>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)" }}>照片</span>
                                                       <button
                                                           type="button"
                                                           onClick={() => kitPhotoInputRef.current?.click()}
-                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "var(--art-muted)", fontSize: 12, cursor: "pointer" }}
                                                       >
                                                           <Plus size={13} />
                                                           <span>添加</span>
@@ -970,7 +949,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                   {kitPhotos.length > 0 ? (
                                                       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginTop: 10 }}>
                                                           {kitPhotos.map((ph, idx) => (
-                                                              <div key={idx} style={{ position: "relative", aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.1)" }}>
+                                                              <div key={idx} style={{ position: "relative", aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid var(--art-border)" }}>
                                                                   <img src={ph} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                                                                   <button
                                                                       type="button"
@@ -999,7 +978,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                               </div>
 
                                               {/* Sticky Bottom White CTA: `添加到对话` (1:1 Image 3) */}
-                                              <div style={{ paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: "auto" }}>
+                                              <div style={{ paddingTop: 12, borderTop: "1px solid var(--art-border)", marginTop: "auto" }}>
                                                   <button
                                                       type="button"
                                                       onClick={() => {
@@ -1015,8 +994,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                           height: 36,
                                                           borderRadius: 10,
                                                           border: 0,
-                                                          background: "#ffffff",
-                                                          color: "#111113",
+                                                          background: "var(--art-ink)",
+                                                          color: "var(--art-card-bg)",
                                                           fontSize: 13,
                                                           fontWeight: 600,
                                                           cursor: "pointer",
@@ -1053,16 +1032,16 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                           </button>
 
                                           {artMemStore.brandKits.map((kit) => (
-                                              <div key={kit.id} onClick={() => setEditingBrandKitId(kit.id)} style={{ padding: 12, borderRadius: 12, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", cursor: "pointer" }}>
+                                              <div key={kit.id} onClick={() => setEditingBrandKitId(kit.id)} style={{ padding: 12, borderRadius: 12, background: "var(--art-card-bg)", border: "1px solid var(--art-border)", cursor: "pointer" }}>
                                                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                                                       <strong style={{ fontSize: 13 }}>{kit.name || "未命名"}</strong>
                                                       <ChevronRight size={14} style={{ opacity: 0.5 }} />
                                                   </div>
-                                                  {kit.tagline ? <p style={{ fontSize: 11.5, color: "rgba(255,255,255,0.5)", margin: "0 0 8px" }}>{kit.tagline}</p> : null}
+                                                  {kit.tagline ? <p style={{ fontSize: 11.5, color: "var(--art-muted)", margin: "0 0 8px" }}>{kit.tagline}</p> : null}
                                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                                                       <div style={{ display: "flex", gap: 5 }}>
                                                           {kit.colors.map((c, idx) => (
-                                                              <span key={idx} style={{ width: 18, height: 18, borderRadius: 5, background: c, border: "1px solid rgba(255,255,255,0.2)" }} />
+                                                              <span key={idx} style={{ width: 18, height: 18, borderRadius: 5, background: c, border: "1px solid var(--art-border-strong)" }} />
                                                           ))}
                                                       </div>
                                                       <button
@@ -1099,7 +1078,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                           value={editingAsset.name}
                                                           onChange={(e) => artMemStore.updateCategorizedAsset(editingAsset.id, { name: e.target.value })}
                                                           placeholder="未命名"
-                                                          style={{ flex: 1, background: "transparent", border: 0, outline: "none", color: "#fff", fontSize: 13.5, fontWeight: 600 }}
+                                                          style={{ flex: 1, background: "transparent", border: 0, outline: "none", color: "var(--art-ink)", fontSize: 13.5, fontWeight: 600 }}
                                                       />
                                                   </div>
                                                   <button
@@ -1115,8 +1094,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                   </button>
                                               </div>
 
-                                              <div style={{ paddingBottom: 14, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-                                                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5", marginBottom: 8 }}>描述</div>
+                                              <div style={{ paddingBottom: 14, borderBottom: "1px solid var(--art-border)" }}>
+                                                  <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)", marginBottom: 8 }}>描述</div>
                                                   <input
                                                       value={editingAsset.note || ""}
                                                       onChange={(e) => artMemStore.updateCategorizedAsset(editingAsset.id, { note: e.target.value })}
@@ -1125,9 +1104,9 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                           width: "100%",
                                                           height: 36,
                                                           borderRadius: 9,
-                                                          border: "1px solid rgba(255,255,255,0.06)",
-                                                          background: "rgba(255,255,255,0.05)",
-                                                          color: "#f4f4f5",
+                                                          border: "1px solid var(--art-border)",
+                                                          background: "var(--art-card-hover)",
+                                                          color: "var(--art-ink)",
                                                           padding: "0 11px",
                                                           fontSize: 12.5,
                                                           outline: "none",
@@ -1137,11 +1116,11 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
 
                                               <div style={{ padding: "14px 0", flex: 1 }}>
                                                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "#f4f4f5" }}>参考照片</span>
+                                                      <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--art-ink)" }}>参考照片</span>
                                                       <button
                                                           type="button"
                                                           onClick={() => catAssetImgInputRef.current?.click()}
-                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "rgba(255,255,255,0.68)", fontSize: 12, cursor: "pointer" }}
+                                                          style={{ display: "inline-flex", alignItems: "center", gap: 4, border: 0, background: "transparent", color: "var(--art-muted)", fontSize: 12, cursor: "pointer" }}
                                                       >
                                                           <Plus size={13} />
                                                           <span>添加</span>
@@ -1150,7 +1129,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                   {imgs.length > 0 ? (
                                                       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginTop: 10 }}>
                                                           {imgs.map((imgUrl, idx) => (
-                                                              <div key={idx} style={{ position: "relative", aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)" }}>
+                                                              <div key={idx} style={{ position: "relative", aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid var(--art-border)" }}>
                                                                   <img src={imgUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                                                                   <button
                                                                       type="button"
@@ -1179,11 +1158,11 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                           ))}
                                                       </div>
                                                   ) : (
-                                                      <p style={{ fontSize: 12, color: "rgba(255,255,255,0.42)", marginTop: 12 }}>点击右上角「+ 添加」上传多角度参考图，保持生成一致性。</p>
+                                                      <p style={{ fontSize: 12, color: "var(--art-soft)", marginTop: 12 }}>点击右上角「+ 添加」上传多角度参考图，保持生成一致性。</p>
                                                   )}
                                               </div>
 
-                                              <div style={{ paddingTop: 12, borderTop: "1px solid rgba(255,255,255,0.08)", marginTop: "auto" }}>
+                                              <div style={{ paddingTop: 12, borderTop: "1px solid var(--art-border)", marginTop: "auto" }}>
                                                   <button
                                                       type="button"
                                                       onClick={() => {
@@ -1193,7 +1172,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                                               imgs.slice(0, 4).map((url, i) => ({ url, name: `${editingAsset.name || catLabel}-${i + 1}` })),
                                                           );
                                                       }}
-                                                      style={{ width: "100%", height: 36, borderRadius: 10, border: 0, background: "#ffffff", color: "#111113", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                                                      style={{ width: "100%", height: 36, borderRadius: 10, border: 0, background: "var(--art-ink)", color: "var(--art-card-bg)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
                                                   >
                                                       添加到对话
                                                   </button>
@@ -1291,10 +1270,11 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                         </div>
 
                         {pinterestToolsOpen || pinterestSubTab === "boards" ? (
-                            <div className="art-drawer-stack" style={{ paddingBottom: 6, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                            <div className="art-drawer-stack" style={{ paddingBottom: 6, borderBottom: "1px solid var(--art-border)" }}>
                                 <div className="art-field">
                                     <span>连接 Pinterest 账号 / 画板</span>
                                     <input
+                                        aria-label="Pinterest 账号或画板"
                                         value={pinterestInput}
                                         onChange={(event) => setPinterestInput(event.target.value)}
                                         placeholder="用户名、pinterest.com/... 或 pin.it/..."
@@ -1318,42 +1298,35 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                         ))}
                                     </div>
                                 ) : null}
-                                <form
-                                    className="art-search-box"
-                                    onSubmit={(event) => {
-                                        event.preventDefault();
-                                        void searchPinterest();
-                                    }}
-                                >
-                                    <Search size={14} />
-                                    <input ref={pinterestSearchRef} value={inspoQuery} onChange={(event) => setInspoQuery(event.target.value)} placeholder="搜索 Pinterest 灵感…" />
-                                    <button type="submit" aria-label="搜索 Pinterest" disabled={!inspoQuery.trim() || pinterestLoading}>
-                                        <Search size={14} />
-                                    </button>
-                                </form>
-                                <div className="art-tag-wrap" aria-label="热门设计灵感">
-                                    {["极简海报", "包装设计", "时尚人像", "建筑空间", "UI 界面", "字体排版", "3D 材质"].map((query) => (
-                                        <button
-                                            key={query}
-                                            type="button"
-                                            className="art-tiny-btn"
-                                            onClick={() => {
-                                                setInspoQuery(query);
-                                                void searchPinterest(query);
-                                            }}
-                                        >
-                                            {query}
-                                        </button>
-                                    ))}
-                                </div>
                             </div>
                         ) : null}
 
+                        <form
+                            className="art-search-box"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                void searchPinterest(inspoQuery);
+                            }}
+                        >
+                            <Search size={14} />
+                            <input ref={pinterestSearchRef} aria-label="Pinterest 搜索词" value={inspoQuery} onChange={(event) => setInspoQuery(event.target.value)} placeholder="搜索 Pinterest 灵感…" />
+                            <button type="submit" aria-label="搜索 Pinterest" disabled={!inspoQuery.trim() || pinterestLoading}>
+                                <Search size={14} />
+                            </button>
+                        </form>
+                        <div className="art-tag-wrap" aria-label="热门设计灵感">
+                            {["极简海报", "包装设计", "时尚人像", "建筑空间", "UI 界面", "字体排版", "3D 材质"].map((query) => (
+                                <button key={query} type="button" className="art-tiny-btn" onClick={() => void searchPinterest(query)}>
+                                    {query}
+                                </button>
+                            ))}
+                        </div>
+
                         <p className="art-muted-copy" style={{ margin: "-2px 0 4px", fontSize: 11.5 }}>
-                            来自你的 Pinterest 收藏 · 版权归原作者所有
+                            {pinterestResultQuery ? `「${pinterestResultQuery}」的 Pinterest 灵感` : "当前 Pinterest 账号或画板的公开图片"} · 版权归原作者所有
                         </p>
 
-                        {pinterestError && pinterestToolsOpen ? (
+                        {pinterestError ? (
                             <p className="art-err-text" role="alert">
                                 {pinterestError}
                             </p>
@@ -1396,38 +1369,18 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                     </article>
                                 ))}
                             </div>
-                        ) : (
-                            <div className="lovart-masonry-2col">
-                                {LOVART_SHOWCASE_ITEMS.slice(0, 12).map((item) => (
-                                    <article key={item.id} className="lovart-masonry-pin" onClick={() => props.onClipImage(item.coverUrl, item.title, true)}>
-                                        <img src={item.coverUrl} alt={item.title} loading="lazy" decoding="async" />
-                                        <div className="lovart-masonry-pin-hover">
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    props.onClipImage(item.coverUrl, item.title, false);
-                                                }}
-                                            >
-                                                引用
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    props.onClipImage(item.coverUrl, item.title, true);
-                                                }}
-                                            >
-                                                入画布
-                                            </button>
-                                        </div>
-                                    </article>
-                                ))}
-                            </div>
-                        )}
+                        ) : pinterestLoading ? (
+                            <p className="art-muted-copy" role="status">
+                                正在加载 Pinterest 图片…
+                            </p>
+                        ) : !pinterestError ? (
+                            <p className="art-muted-copy" role="status">
+                                {pinterestResultQuery ? `未找到「${pinterestResultQuery}」的图片，试试其他关键词。` : "未读取到这个账号或画板的公开图片，可保留链接重试或搜索关键词。"}
+                            </p>
+                        ) : null}
 
                         {pinterestBookmark ? (
-                            <button type="button" className="art-pill-btn" disabled={pinterestLoading} onClick={() => void searchPinterest(inspoQuery, pinterestBookmark)}>
+                            <button type="button" className="art-pill-btn" disabled={pinterestLoading} onClick={() => void searchPinterest(pinterestResultQuery, pinterestBookmark)}>
                                 {pinterestLoading ? "正在加载…" : "加载更多"}
                             </button>
                         ) : null}
@@ -1447,9 +1400,9 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                         }}
                     >
                         {/* Always-visible Web Image Scraper Bar -> Extract Webpage HTML OR Direct Image URLs into Reference Assets */}
-                        <div className="art-drawer-stack" style={{ padding: 10, borderRadius: 12, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                        <div className="art-drawer-stack" style={{ padding: 10, borderRadius: 12, background: "var(--art-card-bg)", border: "1px solid var(--art-border)" }}>
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                                <strong style={{ fontSize: 12.5, color: "#f4f4f5" }}>抓取网页图片工具</strong>
+                                <strong style={{ fontSize: 12.5, color: "var(--art-ink)" }}>抓取网页图片工具</strong>
                                 <button type="button" className="art-tiny-btn" onClick={props.onClipClipboard} title="读取剪贴板图片或网址">
                                     <ClipboardPaste size={11} /> 剪贴板
                                 </button>
@@ -1470,9 +1423,9 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                         minWidth: 0,
                                         height: 32,
                                         borderRadius: 8,
-                                        border: "1px solid rgba(255,255,255,0.12)",
-                                        background: "#131316",
-                                        color: "#fff",
+                                        border: "1px solid var(--art-border)",
+                                        background: "var(--art-card-hover)",
+                                        color: "var(--art-ink)",
                                         padding: "0 10px",
                                         fontSize: 12,
                                         outline: "none",
@@ -1487,8 +1440,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                         padding: "0 12px",
                                         borderRadius: 8,
                                         border: 0,
-                                        background: "#ffffff",
-                                        color: "#111113",
+                                        background: "var(--art-ink)",
+                                        color: "var(--art-card-bg)",
                                         fontSize: 12,
                                         fontWeight: 600,
                                         cursor: "pointer",
@@ -1499,7 +1452,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                     {clipLoading ? "抓取中…" : "抓取"}
                                 </button>
                             </div>
-                            <span style={{ fontSize: 11, color: "rgba(255,255,255,0.46)", lineHeight: 1.4 }}>支持任意网页 URL 批量提图、单张图片直链或 ⌘V 直接贴图</span>
+                            <span style={{ fontSize: 11, color: "var(--art-soft)", lineHeight: 1.4 }}>支持任意网页 URL 批量提图、单张图片直链或 ⌘V 直接贴图</span>
                             {clipError ? (
                                 <p className="art-err-text" role="alert">
                                     {clipError}
@@ -1512,7 +1465,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                 <div className="art-inspo-body">
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                                         <strong style={{ fontSize: 12.5 }}>{clippedPage.title || clippedPage.siteName || clippedPage.url}</strong>
-                                        <span style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", flexShrink: 0 }}>共 {clippedPage.images.length} 张</span>
+                                        <span style={{ fontSize: 11, color: "var(--art-muted)", flexShrink: 0 }}>共 {clippedPage.images.length} 张</span>
                                     </div>
                                     {clippedPage.images.length > 0 ? (
                                         <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
@@ -1607,8 +1560,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                             <div
                                 style={{
                                     borderRadius: 14,
-                                    background: "#1c1c20",
-                                    border: "1px solid rgba(255,255,255,0.07)",
+                                    background: "var(--art-card-bg)",
+                                    border: "1px solid var(--art-border)",
                                     padding: "14px 12px 16px",
                                     textAlign: "center",
                                 }}
@@ -1616,8 +1569,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                 <div style={{ borderRadius: 10, overflow: "hidden", marginBottom: 14 }}>
                                     <img src={CLIPPER_PROMO_URL} alt="随处收藏灵感" style={{ width: "100%", height: "auto", display: "block" }} />
                                 </div>
-                                <strong style={{ display: "block", fontSize: 14, color: "#ffffff", marginBottom: 6 }}>{clipperExtStatus.installed ? "采集插件已就绪 · 随处悬停收藏" : "随处收藏灵感"}</strong>
-                                <p style={{ fontSize: 12, color: "rgba(255,255,255,0.56)", lineHeight: 1.5, margin: "0 0 14px" }}>
+                                <strong style={{ display: "block", fontSize: 14, color: "var(--art-ink)", marginBottom: 6 }}>{clipperExtStatus.installed ? "采集插件已就绪 · 随处悬停收藏" : "随处收藏灵感"}</strong>
+                                <p style={{ fontSize: 12, color: "var(--art-muted)", lineHeight: 1.5, margin: "0 0 14px" }}>
                                     {clipperExtStatus.installed ? "悬停网页图片点左下角「Save to 影策」按钮，或右键图片「存进影策画板」（不遮挡点击查看大图）" : "一键把网页图片收藏进创意画板，随时在参考素材与画布中使用"}
                                 </p>
                                 <button
@@ -1628,8 +1581,8 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                                         padding: "0 16px",
                                         borderRadius: 999,
                                         border: clipperExtStatus.installed ? "1px solid rgba(34,197,94,0.4)" : 0,
-                                        background: clipperExtStatus.installed ? "rgba(34,197,94,0.16)" : "#ffffff",
-                                        color: clipperExtStatus.installed ? "#86efac" : "#111113",
+                                        background: clipperExtStatus.installed ? "rgba(34,197,94,0.16)" : "var(--art-ink)",
+                                        color: clipperExtStatus.installed ? "#86efac" : "var(--art-card-bg)",
                                         fontSize: 12.5,
                                         fontWeight: 600,
                                         cursor: "pointer",
@@ -1655,7 +1608,7 @@ export function DesignArtDrawer(props: ArtDrawerProps) {
                         {artMemStore.clippedImages.length > 0 ? (
                             <>
                                 <div className="lovart-clipper-subhead" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                                    <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.75)" }}>已采集参考图片（{artMemStore.clippedImages.length}）</span>
+                                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--art-muted)" }}>已采集参考图片（{artMemStore.clippedImages.length}）</span>
                                     <button
                                         type="button"
                                         className="art-tiny-btn is-active"

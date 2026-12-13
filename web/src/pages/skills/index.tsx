@@ -126,6 +126,7 @@ export default function SkillsPage() {
     const [mySkills, setMySkills] = useState<Skill[]>([]);
     const [mySkillsTotal, setMySkillsTotal] = useState(0);
     const [mySkillsFilter, setMySkillsFilter] = useState<"all" | "added" | "created">("all");
+    const [mobileMySkillsExpanded, setMobileMySkillsExpanded] = useState(false);
     const [categories, setCategories] = useState<SkillCategory[]>(fallbackSkillCategories);
     const [total, setTotal] = useState(0);
     const [scopeCounts, setScopeCounts] = useState<Partial<Record<SkillScope, number>>>({});
@@ -594,14 +595,25 @@ export default function SkillsPage() {
                             .filter((item) => (mySkillsFilter === "added" ? !item.isOwner : mySkillsFilter === "created" ? item.isOwner : true))
                             .slice(0, 3);
                         return (
-                            <section className="miora-my-skills-section" aria-label="我的技能">
+                            <section className={cn("miora-my-skills-section", mobileMySkillsExpanded && "is-mobile-expanded")} aria-label="我的技能">
                                 <div className="miora-my-skills-head">
                                     <div className="miora-my-skills-head-left">
                                         <h2 className="miora-skills-block-title">
                                             <span>我的技能</span>
                                             <span className="miora-skills-block-count">({formatSkillCount(mineTotalCount)})</span>
                                         </h2>
-                                        <div className="miora-my-skills-subtabs" role="tablist" aria-label="我的技能来源筛选">
+                                        <button
+                                            type="button"
+                                            className="miora-my-skills-mobile-toggle"
+                                            aria-expanded={mobileMySkillsExpanded}
+                                            aria-controls="miora-my-skills-filters miora-my-skills-content"
+                                            aria-label={mobileMySkillsExpanded ? "收起我的技能" : "展开我的技能"}
+                                            onClick={() => setMobileMySkillsExpanded((expanded) => !expanded)}
+                                        >
+                                            <span>{mobileMySkillsExpanded ? "收起" : "展开"}</span>
+                                            <ChevronDown className="size-3.5" aria-hidden="true" />
+                                        </button>
+                                        <div id="miora-my-skills-filters" className="miora-my-skills-subtabs" role="tablist" aria-label="我的技能来源筛选">
                                             <button
                                                 type="button"
                                                 role="tab"
@@ -643,15 +655,17 @@ export default function SkillsPage() {
                                         <ChevronRight className="size-3.5" aria-hidden="true" />
                                     </button>
                                 </div>
-                                {filteredMySkills.length > 0 ? (
-                                    renderSkillGrid(filteredMySkills, "is-my-skills")
-                                ) : (
-                                    <div className="miora-my-skills-empty">
-                                        {mySkillsFilter === "added"
-                                            ? "还没有从技能广场开启技能，点击下方卡片右上角的开关即可加入。"
-                                            : "还没有自己创建的技能。"}
-                                    </div>
-                                )}
+                                <div id="miora-my-skills-content" className="miora-my-skills-content">
+                                    {filteredMySkills.length > 0 ? (
+                                        renderSkillGrid(filteredMySkills, "is-my-skills")
+                                    ) : (
+                                        <div className="miora-my-skills-empty">
+                                            {mySkillsFilter === "added"
+                                                ? "还没有从技能广场开启技能，点击下方卡片右上角的开关即可加入。"
+                                                : "还没有自己创建的技能。"}
+                                        </div>
+                                    )}
+                                </div>
                             </section>
                         );
                     })() : null}

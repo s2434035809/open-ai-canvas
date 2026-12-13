@@ -4,6 +4,7 @@ import type { SaveDesignDocumentInput } from "@/services/api/design";
 import type { CommerceModelProfile } from "@/pages/ecommerce/model-catalog";
 import type { EcommerceTool } from "./catalog";
 import type { EcommerceLocalOptions } from "./ecommerce-media";
+import type { MeiyeStoredDraft } from "./meiye-workflow";
 
 export type EcommerceSlot = { id: string; purpose: string; prompt: string; ratio?: string; resolution?: string };
 export type EcommerceSourceImage = { id: string; storageKey?: string; url?: string; name: string; width: number; height: number; mimeType: string };
@@ -26,6 +27,7 @@ export type EcommerceOutput = {
     taskId?: string;
     assetId?: string;
     sources?: EcommerceSourceImage[];
+    meiyeJob?: { references: string[]; anchor?: "lead" | "follow"; anchorAt?: "first" | "last" };
 };
 export type EcommerceStoredInput = { storageKey: string; name: string; width: number; height: number; mimeType: string };
 export type EcommerceBatch = {
@@ -40,6 +42,7 @@ export type EcommerceBatch = {
     slots: EcommerceSlot[];
     outputs: EcommerceOutput[];
     analysis?: string;
+    meiye?: MeiyeStoredDraft;
     settings?: { outputLanguage: string; background: string; quality: string; modelPreset: string; pose: string; videoSeconds: string; localOptions?: EcommerceLocalOptions };
     sourceVideo?: { storageKey: string; name: string; mimeType: string; bytes?: number };
     createdAt: string;

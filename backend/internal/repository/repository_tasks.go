@@ -421,6 +421,10 @@ func (r *Repository) Tasks(userID string, limit int, projectID string, activeOnl
 }
 
 func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID string, activeOnly bool, workbenchKind string) ([]model.Task, error) {
+	return r.TasksWithWorkbenchScope(userID, limit, projectID, activeOnly, workbenchKind, "")
+}
+
+func (r *Repository) TasksWithWorkbenchScope(userID string, limit int, projectID string, activeOnly bool, workbenchKind, scope string) ([]model.Task, error) {
 	var tasks []model.Task
 	if limit <= 0 || limit > 100 {
 		limit = 50
@@ -439,6 +443,14 @@ func (r *Repository) TasksWithWorkbenchKind(userID string, limit int, projectID 
 			query = query.Where("(workbench_kind = ? AND type = ?) OR (type = ? AND input_json::jsonb -> 'metadata' ->> 'source' = ? AND input_json::jsonb -> 'metadata' ->> 'workbenchKind' = ?)", workbenchKind, taskType, taskType, "workbench", workbenchKind)
 		} else {
 			query = query.Where("(workbench_kind = ? AND type = ?) OR (type = ? AND json_extract(input_json, '$.metadata.source') = ? AND json_extract(input_json, '$.metadata.workbenchKind') = ?)", workbenchKind, taskType, taskType, "workbench", workbenchKind)
+		}
+	}
+	if scope == "ecommerce" || scope == "generic" {
+		contextScope := r.ecommerceTaskScopeCondition("")
+		if scope == "ecommerce" {
+			query = query.Where(contextScope)
+		} else {
+			query = query.Where("NOT " + contextScope)
 		}
 	}
 	err := query.Order("created_at desc").Limit(limit).Find(&tasks).Error

@@ -37,6 +37,8 @@ services:
       CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS: ${CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS:-}
       HTTP_PROXY: ${CANVAS_DEV_HTTP_PROXY:-}
       HTTPS_PROXY: ${CANVAS_DEV_HTTPS_PROXY:-}
+      # Pinterest-only direct transport and verified page/image DNS for local proxy compatibility.
+      CANVAS_PINTEREST_DIRECT: ${CANVAS_PINTEREST_DIRECT:-false}
       NO_PROXY: ${CANVAS_DEV_NO_PROXY:-localhost,127.0.0.1,::1,backend,web,host.docker.internal}
       CANVAS_CORS_ORIGINS: ${CANVAS_CORS_ORIGINS:-http://localhost:3000}
       # 服务器访问地址：Agent 看图与生成参考图都靠它签发上游可取到的短时链接。
