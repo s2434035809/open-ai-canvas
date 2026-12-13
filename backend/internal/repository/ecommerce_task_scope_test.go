@@ -14,7 +14,7 @@ func TestTasksWithWorkbenchScopeFiltersBeforePaginationAndKeepsOwnership(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&model.Task{}); err != nil {
+	if err := db.AutoMigrate(&model.Task{}, &model.EcommerceProject{}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
