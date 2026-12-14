@@ -772,7 +772,7 @@ export function CanvasHomeComposer({ disabled, onBlankCanvas, onLaunch }: { disa
                             </button>
                         )}
                         <VoiceRecordingButton className="canvas-home-control canvas-home-voice" disabled={busy} onTranscribed={appendTranscription} />
-                        <button type="button" className="canvas-home-send" aria-label="发送并开始创作" title="发送并开始创作 · Enter 发送，Shift+Enter 换行" disabled={busy || (!prompt.trim() && !files.length && !assetPayloads.length)} onClick={submit}>
+                        <button type="button" className="miora-studio-send" aria-label="发送并开始创作" title="发送并开始创作 · Enter 发送，Shift+Enter 换行" disabled={busy || (!prompt.trim() && !files.length && !assetPayloads.length)} onClick={submit}>
                             {disabled ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
                         </button>
                     </div>

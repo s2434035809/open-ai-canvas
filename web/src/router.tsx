@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useRef, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, Outlet, redirectDocument, useLocation, useParams, type RouteObject } from "react-router";
 import { lazyAdminPage } from "@/pages/admin/admin-page-loader";
 
@@ -10,7 +10,7 @@ import { RequireFeature } from "@/components/auth/require-feature";
 import { StandaloneWorkspaceAdmission } from "@/components/plugins/require-application-plugin";
 import { FullScreenLoader, WorkspaceRouteLoader } from "@/components/ui/aceternity/full-screen-loader";
 import { StudioOpening } from "@/pages/projects/studio/studio-opening";
-import { workspaceRoutePages } from "@/lib/workspace-route-modules";
+import { preloadWorkspaceRoute, workspaceRoutePages } from "@/lib/workspace-route-modules";
 import { preloadableLazy } from "@/lib/preloadable-lazy";
 import { CanvasRefreshShell } from "@/pages/canvas/canvas-refresh-shell";
 import { AuthScene } from "@/pages/auth/auth-scene";
@@ -79,8 +79,9 @@ const CreatePage = workspaceRoutePages.create;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const NotFound = preloadableLazy(() => import("@/pages/not-found"));
-const ArtHubScreen = lazy(() => import("@/pages/art").then((module) => ({ default: module.ArtHubScreen })));
+const ArtHubScreen = workspaceRoutePages.art;
 const DesignArtModule = lazy(() => import("@/pages/design/modules/art").then((module) => ({ default: module.DesignArtModule })));
+const MeiyeCommerceHome = workspaceRoutePages.ecommerceHome;
 const MeiyeCommerceStudio = workspaceRoutePages.ecommerce;
 const SkillsPage = workspaceRoutePages.skills;
 const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
@@ -121,6 +122,12 @@ function MeiyeCommerceRedirect() {
 
 function AuthenticatedWorkspaceLayout() {
     const { pathname } = useLocation();
+    // 首屏页面与 UserLayout 并行加载，后续导航仍由侧栏按意图预取。
+    const initialPath = useRef<string | null>(null);
+    if (initialPath.current === null) {
+        initialPath.current = pathname;
+        preloadWorkspaceRoute(pathname);
+    }
     const isCanvasProjectRoute = workspacePagePath(pathname).startsWith("/canvas/");
     const fallback = isCanvasProjectRoute ? <CanvasRefreshShell /> : <FullScreenLoader label="正在打开创作空间" detail="准备当前页面" />;
     return (
@@ -183,7 +190,14 @@ const routes: RouteObject[] = [
             { path: "/", element: deferred(<CreatePage />) },
             { path: "/create", element: deferred(<CreatePage />) },
             { path: "/c/:conversationId", element: deferred(<CreatePage />) },
-            { path: "/ecommerce", element: <RequireAuth><MeiyeCommerceEntry /></RequireAuth> },
+            {
+                path: "/ecommerce",
+                element: (
+                    <RequireAuth>
+                        <MeiyeCommerceEntry home={deferred(<MeiyeCommerceHome />)} />
+                    </RequireAuth>
+                ),
+            },
             { path: `${MEIYE_COMMERCE_ROOT_PATH}/*`, element: <RequireAuth>{deferred(<MeiyeCommerceStudio />)}</RequireAuth> },
             {
                 path: `${DESIGN_STUDIO_ROOT_PATH}/ecommerce/workbench/*`,

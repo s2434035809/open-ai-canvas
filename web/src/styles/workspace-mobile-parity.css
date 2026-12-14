@@ -181,36 +181,12 @@
         }
 
         & .miora-studio-quick-row:not(.canvas-home-page *) {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
             width: 100%;
-            margin-top: 14px;
         }
 
         & .miora-studio-quick-card:not(.canvas-home-page *) {
-            width: 100%;
-            min-width: 0;
             min-height: 64px;
-            gap: 8px;
             padding: 10px;
-            border-radius: 14px;
-            background: var(--user-surface);
-        }
-
-        & .miora-studio-quick-card:last-child:nth-child(odd):not(.canvas-home-page *) {
-            grid-column: 1 / -1;
-        }
-
-        & .miora-studio-quick-copy:not(.canvas-home-page *) {
-            min-width: 0;
-        }
-
-        & .miora-studio-quick-copy:not(.canvas-home-page *) > * {
-            display: block;
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
         }
 
         & .miora-studio-tab-bar:not(.canvas-home-page *) {
@@ -263,13 +239,6 @@
             padding-inline: 10px;
             font-size: 12px;
             gap: 4px;
-        }
-
-        & .drama-library .miora-studio-pill-btn.is-primary {
-            height: 36px;
-            min-height: 36px;
-            padding-inline: 14px;
-            font-size: 12.5px;
         }
 
         & .miora-studio-tools > button {

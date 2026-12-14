@@ -18,31 +18,25 @@ import type { TryOnMarket } from "./tryon-runtime";
 import type { TryOnBatch } from "./tryon-store";
 import { useTryOn } from "./use-tryon";
 
-/** 商品图片 · 批量换装：左侧换装面板，右侧换装作品；顶部「商品图片 / 商品视频」切换与「当前图片功能」卡片由页面传入。 */
+/** 批量换装：左侧换装面板，右侧换装作品。 */
 export default function TryOnStudio({
     scope,
     fn,
     allowed,
-    kindSwitch,
-    featureSwitch,
+    heading,
     market,
-    defaultModel,
-    hidden = false,
     onPickFunction,
 }: {
     scope: string;
     fn: TryOnFunction;
     /** 当前账号可用的换装功能（后台关闭的功能对普通用户不显示）。 */
     allowed?: TryOnFunction[];
-    kindSwitch: ReactNode;
-    featureSwitch: ReactNode;
+    heading: ReactNode;
     market: TryOnMarket;
-    defaultModel?: string;
-    hidden?: boolean;
     onPickFunction: (fn: TryOnFunction) => void;
 }) {
     const { message } = App.useApp();
-    const state = useTryOn({ scope, fn, market, defaultModel });
+    const state = useTryOn({ scope, fn, market });
     const [mobileView, setMobileView] = useState<"create" | "works">("create");
     const config = tryOnFunction(fn);
     // 作品区「用这张继续换装」放进当前功能的人物位：模特位优先，姿势参考放进主体位。
@@ -63,7 +57,7 @@ export default function TryOnStudio({
         }
     };
     return (
-        <div className="ecs-shell ecv-shell ect-shell" data-mobile-view={mobileView} style={hidden ? { display: "none" } : undefined} aria-hidden={hidden || undefined}>
+        <div className="ecs-shell ecv-shell ect-shell" data-mobile-view={mobileView}>
             <div className="ecs-mobile-tabs">
                 <SegmentedControl<"create" | "works">
                     block
@@ -91,9 +85,8 @@ export default function TryOnStudio({
                 }}
             />
             <aside className="ecs-composer" aria-label="批量换装面板">
-                <header className="ecs-composer-head">{kindSwitch}</header>
+                <header className="ecs-composer-head">{heading}</header>
                 <div className="ecs-composer-scroll ect-scroll" data-canvas-wheel-scroll>
-                    {featureSwitch}
                     <TryOnEntryBlock active={fn} allowed={allowed} onPick={onPickFunction} />
                     <div key={fn} className="ect-sections">
                         <TryOnComposerSections state={state} />

@@ -8,7 +8,6 @@ import { appQueryClient } from "@/lib/query-client";
 import { PageResourceError } from "@/lib/module-preload";
 import { PageResourceErrorState } from "@/components/layout/page-resource-error-state";
 import { assertCurrentUserSession, captureUserSession, isUserSessionInvalidated, subscribeUserSessionInvalidation } from "@/lib/user-scope";
-import { preloadWorkspaceRoute } from "@/lib/workspace-route-modules";
 import { useUserStore } from "@/stores/use-user-store";
 import { recordDiagnosticEvent } from "@/services/diagnostics/client-diagnostics";
 
@@ -64,7 +63,6 @@ export function AuthSessionHydrator({ children }: { children: ReactNode }) {
                     message: payload.user ? "登录工作区已解除启动阻塞" : "匿名页面已解除启动阻塞",
                     durationMs: performance.now() - startedAt,
                 });
-                if (payload.user) preloadWorkspaceRoute(window.location.pathname);
             } catch (error) {
                 if (isCurrent() && !(error instanceof DOMException && error.name === "AbortError")) {
                     const failure = error instanceof PageResourceError ? error : phase;

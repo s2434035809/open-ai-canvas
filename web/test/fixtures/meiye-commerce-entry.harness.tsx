@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 
 const dom = new Window({ url: "http://localhost/" });
@@ -55,7 +55,7 @@ async function open(entry: string) {
     router = createMemoryRouter(
         [
             { path: "/", element: <div>Studio</div> },
-            { path: "/ecommerce", element: <MeiyeCommerceEntry /> },
+            { path: "/ecommerce", element: <MeiyeCommerceEntry home={<div>电商 Studio</div>} /> },
             { path: ROOT, element: <MeiyeCommerceEntry /> },
             { path: `${ROOT}/image`, element: <div>商品图片</div> },
             { path: `${ROOT}/agent`, element: <div>电商策划</div> },
@@ -66,13 +66,33 @@ async function open(entry: string) {
     return router;
 }
 
-test("Studio 电商直接打开统一创作入口，返回时回到 Studio，不经过旧首页", async () => {
-    const current = await open("/ecommerce");
-    expect(current.state.location.pathname).toBe(`${ROOT}/agent`);
-    expect(host.textContent).toBe("电商策划");
-    await act(async () => current.navigate(-1));
-    expect(current.state.location.pathname).toBe("/");
-    expect(host.textContent).toBe("Studio");
+test("电商主入口停留在首页，无关查询和锚点不触发重定向", async () => {
+    for (const entry of ["/ecommerce", "/ecommerce/?source=studio#composer"]) {
+        const current = await open(entry);
+        const { pathname, search, hash } = current.state.location;
+        expect(pathname + search + hash).toBe(entry);
+        expect(host.textContent).toBe("电商 Studio");
+        await act(async () => current.navigate(-1));
+        expect(current.state.location.pathname).toBe("/");
+        expect(host.textContent).toBe("Studio");
+    }
+});
+
+test("预取电商首页和工作台各自的页面包", async () => {
+    const { preloadWorkspaceRoute, workspaceRoutePages } = await import("@/lib/workspace-route-modules");
+    const home = spyOn(workspaceRoutePages.ecommerceHome, "preload").mockResolvedValue(undefined);
+    const studio = spyOn(workspaceRoutePages.ecommerce, "preload").mockResolvedValue(undefined);
+    try {
+        preloadWorkspaceRoute("/ecommerce");
+        expect(home).toHaveBeenCalledTimes(1);
+        expect(studio).not.toHaveBeenCalled();
+        preloadWorkspaceRoute(`${ROOT}/image?media=video`);
+        expect(studio).toHaveBeenCalledTimes(1);
+        expect(home).toHaveBeenCalledTimes(1);
+    } finally {
+        home.mockRestore();
+        studio.mockRestore();
+    }
 });
 
 test("旧项目与重复参考图在主入口和工作台根路径都进入策划并原样保留", async () => {
@@ -86,7 +106,15 @@ test("旧项目与重复参考图在主入口和工作台根路径都进入策�
 });
 
 test("来源场景、创作参数及旧快速模式进入策划", async () => {
-    for (const query of ["?new=draft-a&kind=detail&imageType=main&platform=amazon&language=zh&instruction=%E5%92%96%E5%95%A1&count=3&resolution=2K&ratio=3%3A4&next=directions", "?mode=quick"]) {
+    for (const query of [
+        "?new=draft-a&kind=detail&imageType=main&platform=amazon&language=zh&instruction=%E5%92%96%E5%95%A1&count=3&resolution=2K&ratio=3%3A4&next=directions",
+        "?mode=quick",
+        "?media=video&project=product-a",
+        "?reference=a&reference=b",
+        "?focus=item-a",
+        "?canvas=canvas-a",
+        "?agentNode=node-a",
+    ]) {
         const current = await open(`/ecommerce${query}`);
         expect(current.state.location.pathname).toBe(`${ROOT}/agent`);
         expect(current.state.location.search).toBe(query);
@@ -94,10 +122,14 @@ test("来源场景、创作参数及旧快速模式进入策划", async () => {
 });
 
 test("商品视频的专用入口保留查询及锚点", async () => {
-    const current = await open(`${ROOT}?media=video&ref=resource-a#composer`);
-    expect(current.state.location.pathname).toBe(`${ROOT}/image`);
-    expect(current.state.location.search).toBe("?media=video&ref=resource-a");
-    expect(current.state.location.hash).toBe("#composer");
+    for (const path of ["/ecommerce", ROOT]) {
+        const current = await open(`${path}?media=video&ref=resource-a#composer`);
+        expect(current.state.location.pathname).toBe(`${ROOT}/image`);
+        expect(current.state.location.search).toBe("?media=video&ref=resource-a");
+        expect(current.state.location.hash).toBe("#composer");
+        await act(async () => current.navigate(-1));
+        expect(current.state.location.pathname).toBe("/");
+    }
 });
 
 test("工作台根路径与无关查询仍进入统一创作入口", async () => {

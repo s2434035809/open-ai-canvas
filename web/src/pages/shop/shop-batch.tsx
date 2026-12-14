@@ -14,14 +14,13 @@ export default function ShopBatch() {
                 allowed={allowed}
                 market={SHOP_MARKET}
                 onPickFunction={pick}
-                kindSwitch={
+                heading={
                     <div className="sp-video-head">
                         <i />
                         <strong>批量作图</strong>
                         <span>一次上传多组素材，批量出图</span>
                     </div>
                 }
-                featureSwitch={null}
             />
         </div>
     );

@@ -1,4 +1,4 @@
-/* 电商创作页（/ecommerce）：左侧创作面板（商品图片 / 商品视频参数），右侧方案与作品。
+/* 电商高级策划与批量换装：左侧创作面板，右侧方案与作品。
    与 /toolbox/image 同一套面板规则：面板只有一层表面，区块之间用细分隔线，不套卡片；
    字号只用 --fs-label / --fs-caption / --fs-ui / --fs-body / --fs-heading 五档。
    旧 workspace/studio/agent-theme 仍服务历史弹窗、方向卡片与风格库；这里出现的同名类都在 .ecs-* 作用域内覆盖。 */
@@ -61,36 +61,6 @@
     justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-3) var(--space-3) 0 var(--space-4);
-}
-.ecs-kind-switch {
-    display: inline-flex;
-    gap: 2px;
-    padding: var(--space-1);
-    border-radius: var(--r-lg);
-    background: var(--user-surface-muted);
-}
-.ecs-kind-switch button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--r-md);
-    background: transparent;
-    color: var(--user-ink-muted);
-    font-size: var(--fs-ui);
-    font-weight: 500;
-    cursor: pointer;
-}
-.ecs-kind-switch button.is-active {
-    background: var(--user-surface);
-    color: var(--user-ink);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--user-ink) 10%, transparent);
-}
-.ecs-kind-switch button:disabled {
-    color: var(--user-ink-soft);
-    cursor: not-allowed;
 }
 .ecs-head-actions {
     display: flex;
@@ -170,7 +140,7 @@
     color: var(--user-ink-soft);
     font-size: var(--fs-caption);
 }
-/* 项目名在「当前图片功能」卡片下方、随面板滚动，左右边距由滚动区提供。 */
+/* 项目名随面板滚动，左右边距由滚动区提供。 */
 .ecs-composer-scroll > .ecs-project-line {
     padding-inline: 0;
 }

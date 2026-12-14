@@ -649,43 +649,6 @@ html.dark .canvas-home-page .canvas-home-composer.is-asset-mode {
     font-size: var(--fs-caption);
 }
 
-.canvas-home-page .canvas-home-send {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: var(--space-10);
-    min-width: var(--space-10);
-    height: var(--space-10);
-    margin-left: var(--space-1);
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-full);
-    background: var(--button-primary-bg);
-    color: var(--button-primary-fg);
-    cursor: pointer;
-    transition: background-color var(--motion-dur-fast) var(--motion-ease-out);
-}
-
-.canvas-home-page .canvas-home-send:hover:not(:disabled) {
-    background: var(--button-primary-hover-bg);
-    color: var(--button-primary-fg);
-}
-
-.canvas-home-page .canvas-home-send:active:not(:disabled) {
-    background: var(--button-primary-active-bg);
-}
-
-.canvas-home-page .canvas-home-send svg {
-    width: var(--space-5);
-    height: var(--space-5);
-}
-
-.canvas-home-page .canvas-home-send:disabled {
-    background: var(--user-surface-muted);
-    color: var(--user-ink-soft);
-}
-
 /* Configuration popovers are rendered in a portal; constrain their surface to
    the viewport while keeping their stacking order above the starter cards. */
 .ant-popover.canvas-home-config-popover {
@@ -862,61 +825,14 @@ html.dark .canvas-home-page .canvas-home-composer.is-asset-mode {
     max-width: 100%;
 }
 
-.canvas-home-page :is(.canvas-home-control, .canvas-home-mode-button, .canvas-home-reference-upload, .canvas-home-send):disabled {
+.canvas-home-page :is(.canvas-home-control, .canvas-home-mode-button, .canvas-home-reference-upload):disabled {
     cursor: not-allowed;
 }
 
-.canvas-home-page :is(.canvas-home-mode-button, .canvas-home-asset-tab, .canvas-home-reference-upload, .canvas-home-control, .canvas-home-send, .canvas-home-attachment-remove, .canvas-home-skill-option):focus-visible,
+.canvas-home-page :is(.canvas-home-mode-button, .canvas-home-asset-tab, .canvas-home-reference-upload, .canvas-home-control, .canvas-home-attachment-remove, .canvas-home-skill-option):focus-visible,
 .canvas-home-config-popover :is(button, [role="combobox"]):focus-visible {
     outline: 2px solid var(--control-focus-ring);
     outline-offset: var(--space-half);
-}
-
-.canvas-home-page .miora-studio-quick-row {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2);
-    width: var(--miora-studio-composer-width);
-    max-width: var(--miora-composer-max);
-    margin-top: var(--space-4);
-}
-
-.canvas-home-page .miora-studio-quick-card {
-    min-width: 0;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    border-radius: var(--r-lg);
-}
-
-.canvas-home-page .miora-studio-quick-card:hover {
-    background: var(--user-surface-hover);
-    box-shadow: none;
-    transform: none;
-}
-
-.canvas-home-page .miora-studio-quick-thumb {
-    flex-shrink: 0;
-    width: var(--space-8);
-    height: var(--space-8);
-    border-radius: var(--r-md);
-}
-
-.canvas-home-page .miora-studio-quick-copy {
-    min-width: 0;
-}
-
-.canvas-home-page .miora-studio-quick-copy > * {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.canvas-home-page .miora-studio-quick-copy strong {
-    font-size: var(--fs-ui);
-}
-
-.canvas-home-page .miora-studio-quick-copy span {
-    font-size: var(--fs-label);
 }
 
 .canvas-home-page .miora-studio-tab-bar {
@@ -941,12 +857,6 @@ html.dark .canvas-home-page .canvas-home-composer.is-asset-mode {
     border-radius: var(--r-md);
     font-size: var(--fs-ui);
     white-space: nowrap;
-}
-
-@media (max-width: 1100px) {
-    .canvas-home-page .miora-studio-quick-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 @media (max-width: 767px) {
@@ -1082,14 +992,6 @@ html.dark .canvas-home-page .canvas-home-composer.is-asset-mode {
         height: var(--space-8);
     }
 
-    .canvas-home-page .miora-studio-quick-row {
-        width: 100%;
-    }
-
-    .canvas-home-page .miora-studio-quick-card {
-        min-height: var(--space-16);
-    }
-
     .canvas-home-page .canvas-home-tool-label {
         display: none;
     }
@@ -1196,7 +1098,7 @@ html.dark .canvas-home-page .canvas-home-composer.is-asset-mode {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .canvas-home-page :is(.canvas-home-mode-button, .canvas-home-asset-tab, .canvas-home-reference-upload, .canvas-home-composer, .canvas-home-control, .canvas-home-send) {
+    .canvas-home-page :is(.canvas-home-mode-button, .canvas-home-asset-tab, .canvas-home-reference-upload, .canvas-home-composer, .canvas-home-control) {
         transition: none;
     }
 

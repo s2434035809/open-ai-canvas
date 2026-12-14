@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement, Suspense } from "react";
 import { renderToString } from "react-dom/server";
+import { WorkspaceRouteLoader } from "../src/components/ui/aceternity/full-screen-loader";
 import { preloadableLazy } from "../src/lib/preloadable-lazy";
 
 function source(path: string) {
@@ -18,6 +19,29 @@ describe("workspace route loading", () => {
         expect(deferred).not.toContain("FullScreenLoader");
         expect(router).toContain("fullScreenDeferred(<LoginPage />)");
         expect(router).toContain("fullScreenDeferred(<SharedCanvasPage />)");
+    });
+
+    test("preloads only the initial workspace path alongside the layout", () => {
+        const router = source("../src/router.tsx");
+        const layout = router.slice(router.indexOf("function AuthenticatedWorkspaceLayout"), router.indexOf("function RootLayout"));
+
+        expect(layout).toMatch(/if \(initialPath\.current === null\) \{\s*initialPath\.current = pathname;\s*preloadWorkspaceRoute\(pathname\);/);
+        expect(layout.indexOf("preloadWorkspaceRoute(pathname)")).toBeLessThan(layout.indexOf("<UserLayout>"));
+        expect(source("../src/components/auth/auth-session-hydrator.tsx")).not.toContain("preloadWorkspaceRoute");
+    });
+
+    test("preloads the art hub on its home route without downloading it for the editor", async () => {
+        const { preloadWorkspaceRoute, workspaceRoutePages } = await import("../src/lib/workspace-route-modules");
+        const art = spyOn(workspaceRoutePages.art, "preload").mockResolvedValue(undefined);
+        try {
+            preloadWorkspaceRoute("/art/canvas/document-id");
+            expect(art).not.toHaveBeenCalled();
+            preloadWorkspaceRoute("/art");
+            expect(art).toHaveBeenCalledTimes(1);
+            expect(source("../src/router.tsx")).toContain("const ArtHubScreen = workspaceRoutePages.art;");
+        } finally {
+            art.mockRestore();
+        }
     });
 
     test("preloads the reported workspace routes before navigation", () => {
@@ -141,15 +165,29 @@ describe("workspace route loading", () => {
 
     test("uses a quiet brand loader for initial hydration", () => {
         const loader = source("../src/components/ui/aceternity/full-screen-loader.tsx");
+        const fullScreen = loader.slice(loader.indexOf("function FullScreenLoader"), loader.indexOf("function WorkspaceRouteLoader"));
         const css = source("../src/styles/globals.css");
 
-        expect(loader).toContain("full-screen-loader-mark");
-        expect(loader).toContain("LoadingSignal");
+        expect(fullScreen).toContain("full-screen-loader-mark");
+        expect(fullScreen).toContain("<LoadingWordmark />");
+        expect(fullScreen).toContain("<LoadingSignal />");
         expect(loader).not.toContain("YINGCE STUDIO");
         expect(loader).not.toContain("loading-cue");
         expect(css).toContain("@keyframes loading-signal-sweep");
         expect(css).toContain("@media (prefers-reduced-motion: reduce)");
         expect(css).not.toContain("@keyframes loading-cue-pulse");
+    });
+
+    test("keeps the route fallback free of a second logo", () => {
+        const html = renderToString(createElement(WorkspaceRouteLoader, { label: "正在打开工作台" }));
+        const css = source("../src/styles/globals.css");
+
+        expect(html).toContain('role="status"');
+        expect(html).toContain("loading-signal");
+        expect(html).toContain("<span>正在打开工作台</span>");
+        expect(html).not.toContain("<img");
+        expect(html).not.toContain("brand-logo-frame");
+        expect(css).not.toMatch(/\.workspace-route-loader-(mark|logo)/);
     });
 });
 

@@ -3,10 +3,12 @@ import { preloadableLazy } from "@/lib/preloadable-lazy";
 // 用户端页面统一在这里声明：路由渲染和导航意图预取用同一个组件实例，
 // 预取完成后切换页面同步渲染，不再闪出加载提示。
 export const workspaceRoutePages = {
+    art: preloadableLazy(async () => ({ default: (await import("@/pages/art")).ArtHubScreen })),
     assets: preloadableLazy(() => import("@/pages/assets")),
     canvas: preloadableLazy(() => import("@/pages/canvas")),
     canvasProject: preloadableLazy(() => import("@/pages/canvas/project")),
     create: preloadableLazy(() => import("@/pages/create")),
+    ecommerceHome: preloadableLazy(() => import("@/pages/meiye-commerce/studio-home")),
     ecommerce: preloadableLazy(() => import("@/pages/meiye-commerce/studio")),
     imageWorkbench: preloadableLazy(() => import("@/pages/workbench/image-workbench-route")),
     videoWorkbench: preloadableLazy(() => import("@/pages/workbench/video-workbench-page")),
@@ -34,7 +36,7 @@ const workspaceRouteSlugs: Record<string, keyof typeof workspaceRoutePages> = {
     plugins: "plugins",
     settings: "settings",
     referral: "referral",
-    ecommerce: "ecommerce",
+    ecommerce: "ecommerceHome",
 };
 
 function warm(key: keyof typeof workspaceRoutePages) {
@@ -46,8 +48,16 @@ export function preloadWorkspaceRoute(pathnameOrSlug: string) {
     // 根路径就是创作页，预加载时仍映射到其内部模块名。
     const segments = pathnameOrSlug.split(/[?#]/, 1)[0].split("/").filter(Boolean);
     const slug = segments[0] || "create";
+    if (slug === "art" && segments.length === 1) {
+        warm("art");
+        return;
+    }
     // 具体画布项目由 /canvas/:id 自己加载；不要在认证恢复阶段额外预加载画布列表。
     if (slug === "canvas" && segments.length > 1) return;
+    if (slug === "ecommerce" && segments[1] === "workbench") {
+        warm("ecommerce");
+        return;
+    }
     if (slug === "projects" && segments.length > 1) {
         warm(segments[1] === "new" ? "projectCreate" : "projectDetail");
         return;

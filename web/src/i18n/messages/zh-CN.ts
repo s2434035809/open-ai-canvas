@@ -51,7 +51,7 @@ export const zhCN = {
             home: "创作",
             projects: "短剧制作",
             art: "创意画板",
-            ecommerce: "电商 Agent",
+            ecommerce: "电商创作",
             canvas: "自由画布",
             toolboxImage: "图片生成",
             toolboxVideo: "视频生成",

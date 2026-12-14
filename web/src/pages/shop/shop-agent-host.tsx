@@ -3,6 +3,7 @@ import { ArrowUpRight, Bot, Image, Layers3, ScanFace, ShoppingBag, X, Workflow }
 import { Tooltip } from "antd";
 import { useNavigate } from "react-router";
 import { MEIYE_COMMERCE_ROOT_PATH as ROOT } from "@/lib/meiye-commerce-routes";
+import { getActiveUserScope } from "@/lib/user-scope";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useUserStore } from "@/stores/use-user-store";
 import { setShopFunction } from "./shop-context";
@@ -23,6 +24,7 @@ const WORKFLOWS = [
 
 export function ShopAgentHost({ active }: { active: boolean }) {
     const userId = useUserStore((s) => s.user?.id);
+    const scope = getActiveUserScope();
     const config = useEffectiveConfig();
     const { open, setOpen, prepare } = useShopAgentStore();
     const navigate = useNavigate();
@@ -92,7 +94,7 @@ export function ShopAgentHost({ active }: { active: boolean }) {
                                     </div>
                                 ))}
                             </div>
-                            <ShopCanvasAssistant scope={userId} config={config} />
+                            <ShopCanvasAssistant key={scope} scope={scope} config={config} />
                             <details className="shop-agent-toolbox">
                                 <summary>
                                     <Bot size={16} />

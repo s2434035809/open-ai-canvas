@@ -87,6 +87,13 @@ import "@/styles/studio-subpages-miora.css";
 
 export type ArtHubSection = "home" | "projects" | "skills" | "assets" | "profile" | "schedules" | "xiaoying";
 
+const ART_QUICK_LINKS = [
+    { to: "/art/canvas", title: "新建空白画板", detail: "自由排版与绘制", image: "sys-creative-layers.jpg" },
+    { to: "/art/projects", title: "我的画板", detail: "继续编辑项目", image: "sys-web-ui.jpg" },
+    { to: "/art/skills", title: "技能库", detail: "选择设计技能", image: "sys-brand-craft.jpg" },
+    { to: "/art/assets", title: "素材库", detail: "管理品牌素材", image: "assets-bento-moodboard.webp" },
+];
+
 const SKILL_CATEGORY_OPTIONS = [
     { id: "For you", label: "推荐" },
     { id: "drama", label: "影视短剧" },
@@ -1181,7 +1188,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
             {/* Right Main Content */}
             <main
                 ref={mainScrollRef}
-                className={`lovart-hub-main ${initialSection === "assets" ? "is-flush" : ""}`}
+                className={`lovart-hub-main ${initialSection === "home" ? "miora-studio-page creation-scrollbar" : initialSection === "assets" ? "is-flush" : ""}`}
                 onScroll={(e) => {
                     if (initialSection === "home") {
                         setShowStickyComposer(e.currentTarget.scrollTop > 320);
@@ -1198,7 +1205,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                             </div>
                         </div>
                         <div className="lovart-hub-container">
-                            <section className="lovart-home-hero miora-art-hero">
+                            <section className="lovart-home-hero miora-art-hero miora-studio-hero">
                                 <div className="miora-studio-hero-copy">
                                     <h1 className="miora-studio-title">
                                         把灵感落成画板
@@ -1207,7 +1214,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                     </h1>
                                     <p className="miora-studio-subtitle">从海报排版、品牌视觉套件到情绪板与多图精修，一句话启动创意画板工作流。</p>
                                 </div>
-                                <div className="lovart-hero-composer">
+                                <div className="lovart-hero-composer miora-studio-composer">
                                     {selectedHeroSkill || heroAttachments.length > 0 ? (
                                         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                             {selectedHeroSkill ? (
@@ -1284,6 +1291,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                                 }
                                             }}
                                             onKeyDown={(e) => {
+                                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                                 if (e.key === "Tab" && !heroPrompt && !selectedHeroSkill) {
                                                     e.preventDefault();
                                                     setHeroPrompt(TAB_PROMPTS[promptIdx] || "");
@@ -1760,7 +1768,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                                     </div>
                                                 </div>
                                             </WorkspaceResponsivePanel>
-                                            <button type="button" className="lovart-send-btn" aria-label="开始创作" onClick={submitHeroComposer}>
+                                            <button type="button" className="miora-studio-send" aria-label="开始创作" title="开始创作 · Enter 发送，Shift+Enter 换行" onClick={submitHeroComposer}>
                                                 <ArrowUp size={16} strokeWidth={2.4} />
                                             </button>
                                         </div>
@@ -1928,10 +1936,51 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                         </div>
                                     </div>
                                 ) : null}
+                                <nav className="miora-studio-quick-row" aria-label="创意画板快捷入口">
+                                    {ART_QUICK_LINKS.map(({ to, title, detail, image }) => (
+                                        <Link key={to} to={to} className="miora-studio-quick-card">
+                                            <span className="miora-studio-quick-thumb">
+                                                <img src={`/lovart-assets/${image}`} alt="" />
+                                            </span>
+                                            <span className="miora-studio-quick-copy">
+                                                <strong>{title}</strong>
+                                                <span>{detail}</span>
+                                            </span>
+                                        </Link>
+                                    ))}
+                                </nav>
+                            </section>
+
+                            <section className="miora-studio-section" aria-label="画板内容">
+                                <div className="miora-studio-tab-bar" role="tablist" aria-label="画板内容">
+                                    {(
+                                        [
+                                            ["explore", "探索"],
+                                            ["assets", "我的素材"],
+                                            ["clipper", "灵感采集"],
+                                            ["pinterest", "Pinterest"],
+                                        ] as const
+                                    ).map(([id, label]) => (
+                                        <button key={id} type="button" role="tab" aria-selected={homeFeedTab === id} className={`miora-studio-tab${homeFeedTab === id ? " is-active" : ""}`} onClick={() => setHomeFeedTab(id)}>
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {homeFeedTab === "explore" && (
+                                    <div className="miora-studio-controls">
+                                        <div className="miora-studio-pills" role="group" aria-label="按设计类型筛选">
+                                            {SKILL_CATEGORY_OPTIONS.map(({ id, label }) => (
+                                                <button key={id} type="button" aria-pressed={exploreFilter === id} onClick={() => setExploreFilter(id)} className={`miora-studio-filter-pill${exploreFilter === id ? " is-active" : ""}`}>
+                                                    {label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </section>
 
                             {/* Practical Tools: 5 Photographic Before/After Cards + 12 More Tools */}
-                            <section>
+                            <section hidden={homeFeedTab !== "explore"}>
                                 <div className="lovart-section-head">
                                     <h2>实用工具</h2>
                                     <button type="button" className="lovart-more-tools-btn" onClick={() => setMoreToolsOpen((v) => !v)}>
@@ -1975,48 +2024,8 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                 ) : null}
                             </section>
 
-                            {/* Bottom Feed Tabs */}
-                            <div className="lovart-underline-tabs">
-                                {(
-                                    [
-                                        ["explore", "探索"],
-                                        ["assets", "我的素材"],
-                                        ["clipper", "灵感采集"],
-                                        ["pinterest", "Pinterest"],
-                                    ] as const
-                                ).map(([id, label]) => (
-                                    <button key={id} type="button" className={`lovart-underline-tab ${homeFeedTab === id ? "is-active" : ""}`} onClick={() => setHomeFeedTab(id)}>
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-
                             {homeFeedTab === "explore" && (
                                 <>
-                                    {/* Category Filter Pills */}
-                                    <div style={{ display: "flex", gap: 6, marginBottom: 18, flexWrap: "wrap" }}>
-                                        {SKILL_CATEGORY_OPTIONS.map(({ id, label }) => (
-                                            <button
-                                                key={id}
-                                                type="button"
-                                                onClick={() => setExploreFilter(id)}
-                                                style={{
-                                                    height: 30,
-                                                    padding: "0 14px",
-                                                    borderRadius: 999,
-                                                    border: 0,
-                                                    background: exploreFilter === id ? "var(--miora-brand, #fa7014)" : "var(--user-surface-muted)",
-                                                    color: exploreFilter === id ? "#ffffff" : "var(--user-ink-muted)",
-                                                    fontWeight: exploreFilter === id ? 600 : 500,
-                                                    fontSize: 12.5,
-                                                    cursor: "pointer",
-                                                }}
-                                            >
-                                                {label}
-                                            </button>
-                                        ))}
-                                    </div>
-
                                     {/* 1:1 `用 Skill 快速开始 >` 6-Card Horizontal Strip (`03_home_explore_feed_1.png`) */}
                                     <div className="lovart-section-head" style={{ marginBottom: 12 }}>
                                         <button
@@ -2578,6 +2587,7 @@ export function ArtHubScreen({ initialSection = "home" }: { initialSection?: Art
                                         onChange={(e) => setHeroPrompt(e.target.value)}
                                         placeholder={selectedHeroSkill ? `已调用「${selectedHeroSkill.title}」，输入补充想法…` : "告诉 小影 你的设计想法"}
                                         onKeyDown={(e) => {
+                                            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                             if (e.key === "Enter" && !e.shiftKey) {
                                                 e.preventDefault();
                                                 submitHeroComposer();

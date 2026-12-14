@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useRef, useState, type DragEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Dropdown } from "antd";
-import { ArrowUpRight, BookOpenText, ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ArrowUp, ArrowUpRight, BookOpenText, ClipboardPaste, Clapperboard, ExternalLink, FileUp, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { agentCommandRef } from "@/lib/agent-page-controls";
 import { Link, useNavigate } from "react-router";
@@ -10,6 +10,7 @@ import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
 import { WorkspaceErrorState, WorkspaceLoadingState, WorkspaceNoResultsState } from "@/components/layout/workspace-state";
 import { deleteDrama, listDramas, type DramaListItem, type DramaStatus } from "@/services/api/drama";
+import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 
 import { formatCredits, MediaThumb, STATUS_LABEL } from "./drama-shared";
 import { dramaSummaryQuery } from "@/lib/drama/drama-summary-query";
@@ -105,14 +106,15 @@ export default function DramaListPage() {
             </WorkspacePage>
         );
 
-    const openPasteFlow = () => {
+    const sendStory = () => {
         const text = quickStory.trim();
-        if (text) {
-            const file = new File([text], "故事灵感.txt", { type: "text/plain" });
-            openFile(file);
-            return;
-        }
-        navigate("/projects/new?paste=1");
+        if (!text) return;
+        useGlobalAgentStore.getState().requestPrefill({
+            text,
+            autoSubmit: true,
+            target: { canvasId: "", pageContext: { kind: "workspace", pageId: "projects" } },
+        });
+        setQuickStory("");
     };
 
     return (
@@ -139,32 +141,35 @@ export default function DramaListPage() {
                     <div className="miora-studio-composer">
                         <textarea
                             className="miora-studio-composer-input"
+                            aria-label="短剧故事灵感"
                             rows={2}
                             value={quickStory}
                             onChange={(event) => setQuickStory(event.target.value)}
                             onKeyDown={(event) => {
-                                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                                    event.preventDefault();
-                                    openPasteFlow();
-                                }
+                                if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                                event.preventDefault();
+                                sendStory();
                             }}
-                            placeholder="描述你的短剧故事灵感，或上传小说开始改编…"
+                            placeholder="告诉短剧 Agent 你的故事灵感，一起拆梗、写大纲…"
                         />
                         <div className="miora-studio-composer-bar">
                             <div className="miora-studio-composer-left">
                                 <button type="button" className="miora-studio-pill-btn" onClick={() => fileRef.current?.click()}>
-                                    <FileUp className="size-3.5" />
+                                    <FileUp className="size-3.5 max-sm:hidden" />
                                     <span>上传小说</span>
                                 </button>
                                 <button ref={agentCommandRef("pasteScript")} type="button" className="miora-studio-pill-btn" onClick={() => navigate("/projects/new?paste=1")}>
-                                    <ClipboardPaste className="size-3.5" />
+                                    <ClipboardPaste className="size-3.5 max-sm:hidden" />
                                     <span>粘贴正文</span>
+                                </button>
+                                <button type="button" className="miora-studio-pill-btn" onClick={() => navigate("/projects/new")}>
+                                    <Plus className="size-3.5 max-sm:hidden" />
+                                    <span>新建短剧</span>
                                 </button>
                             </div>
                             <div className="miora-studio-composer-right">
-                                <button type="button" className="miora-studio-pill-btn is-primary" onClick={openPasteFlow}>
-                                    <Plus className="size-3.5" />
-                                    <span>{quickStory.trim() ? "以此灵感开拍" : "新建短剧"}</span>
+                                <button type="button" className="miora-studio-send" aria-label="发送给短剧 Agent" title="发送给短剧 Agent · Enter 发送，Shift+Enter 换行" disabled={!quickStory.trim()} onClick={sendStory}>
+                                    <ArrowUp className="size-5" aria-hidden="true" />
                                 </button>
                             </div>
                         </div>

@@ -46,7 +46,7 @@ function TryOnKindButton({ id, label, title, description, pressed, onPick }: { i
     );
 }
 
-/** 「批量换装」区块：换装面板里「当前图片功能」卡片下方的八个功能，选中的功能决定下面的指令卡与上传位。 */
+/** 批量换装选中的功能决定下面的指令卡与上传位。 */
 export function TryOnEntryBlock({ active, allowed, onPick }: { active: TryOnFunction; allowed?: TryOnFunction[]; onPick: (id: TryOnFunction) => void }) {
     // 后台关闭的功能不显示按钮（管理员的 allowed 包含全部功能）。
     const functions = allowed ? TRYON_FUNCTIONS.filter((item) => allowed.includes(item.id)) : TRYON_FUNCTIONS;

@@ -1,7 +1,7 @@
 import { createClientUUID } from "@/lib/client-id";
 import { MEIYE_COMMERCE_ROOT_PATH as ROOT } from "@/lib/meiye-commerce-routes";
 import { App, Button, Input, Select } from "antd";
-import { AlertCircle, ArrowUp, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowUp, ChevronDown, Clapperboard, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "lucide-react";
 import { HistoryIcon, LightbulbIcon } from "@/components/ui/ecommerce-icons";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
@@ -12,7 +12,7 @@ import { takeShopDetailHandoff, type ShopDetailHandoff } from "@/pages/shop/deta
 import { COMMERCE_THINKING_STEPS, ShopThinking } from "@/pages/shop/shop-thinking";
 import { CreditStar } from "@/components/ui/credit-star";
 import { RollingCreditAmount } from "@/components/rolling-credit-text";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import { currentLocale, translate } from "@/i18n";
@@ -117,13 +117,6 @@ import { activeCommerceReferences, commercePlanningReferenceCount } from "./mode
 import { EcommerceOutputGallery } from "./output-gallery";
 import { CommerceLandingHero, CommerceLandingOptions, CommerceLandingSection, commerceLandingPanelForField, type CommerceLandingDisclosure, type CommerceLandingPanel } from "./landing";
 import { EcommerceLandingExamples, type CommerceLandingTemplate } from "./landing-examples";
-
-const EcommerceVideoStudio = lazy(() => import("./dance-entry"));
-const TryOnStudio = lazy(() => import("./tryon/tryon-studio"));
-const CREATION_KIND_STORAGE = "ecs-creation-kind";
-const TRYON_STORAGE = "ecs-tryon-function";
-import { ImageFeatureSwitcher, type ImageFeature } from "./image-feature-switcher";
-import { isTryOnFunction, TRYON_FUNCTIONS, type TryOnFunction } from "./tryon/tryon-kinds";
 import { inspectCommerceImageAsset } from "./quality";
 import { assertCommerceBatchHealthy, CommerceBatchPausedError, submitCommerceTaskWhenSlotAvailable } from "./generation-slot";
 import { ecommerceTypeConfig, typeValidation } from "./type-config";
@@ -187,78 +180,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const productVideoAvailable = ecommerceEnabled && ecommerceVideoEnabled;
     const nickname = useUserStore((state) => state.user?.displayName?.trim() || state.user?.username?.trim() || t("shell.account.creator"));
     const navigate = useNavigate();
-    const [searchParams, setSearchParams] = useSearchParams();
-    // 商品图片 / 商品视频：记在地址栏 ?kind= 与本标签页的 sessionStorage，刷新后停在原来的页面。
-    const [creationKind, setCreationKindState] = useState<"image" | "video">(() => {
-        const fromUrl = searchParams.get("kind");
-        if (fromUrl === "video" || fromUrl === "image") return fromUrl;
-        try {
-            return window.sessionStorage.getItem(CREATION_KIND_STORAGE) === "video" ? "video" : "image";
-        } catch {
-            return "image";
-        }
-    });
-    const setCreationKind = useCallback(
-        (kind: "image" | "video") => {
-            setCreationKindState(kind);
-            try {
-                window.sessionStorage.setItem(CREATION_KIND_STORAGE, kind);
-            } catch {
-                // 存储不可用时只靠地址栏参数。
-            }
-            setSearchParams(
-                (current) => {
-                    const next = new URLSearchParams(current);
-                    if (kind === "video") next.set("kind", "video");
-                    else next.delete("kind");
-                    return next;
-                },
-                { replace: true },
-            );
-        },
-        [setSearchParams],
-    );
-    const [videoMounted, setVideoMounted] = useState(false);
-    useEffect(() => {
-        if (creationKind === "video" && productVideoAvailable) setVideoMounted(true);
-    }, [creationKind, productVideoAvailable]);
-    // 商品图片 · 批量换装：顶部「当前图片功能」在商品出图与批量换装之间切换；选中的换装功能记在本标签页，刷新后回到换装面板。
-    const allowedTryOn = useMemo(() => (ecommerceEnabled ? TRYON_FUNCTIONS.map((item) => item.id) : []), [ecommerceEnabled]);
-    const tryOnVisible = allowedTryOn.length > 0;
-    const tryOnAvailable = tryOnVisible && ecommerceEnabled;
-    const [tryOn, setTryOnState] = useState<TryOnFunction | null>(() => {
-        try {
-            const saved = window.sessionStorage.getItem(TRYON_STORAGE);
-            return isTryOnFunction(saved) ? saved : null;
-        } catch {
-            return null;
-        }
-    });
-    const [lastTryOn, setLastTryOn] = useState<TryOnFunction>(() => tryOn || "outfit");
-    const [tryOnMounted, setTryOnMounted] = useState(false);
-    const setTryOn = useCallback((value: TryOnFunction | null) => {
-        setTryOnState(value);
-        if (value) setLastTryOn(value);
-        try {
-            if (value) window.sessionStorage.setItem(TRYON_STORAGE, value);
-            else window.sessionStorage.removeItem(TRYON_STORAGE);
-        } catch {
-            // 存储不可用时只在本次页面内记住。
-        }
-    }, []);
-    // 记住的功能被后台关闭后不再停在它上面：回到商品出图，或切到第一个仍开放的功能。
-    const currentTryOn = tryOn && allowedTryOn.includes(tryOn) ? tryOn : null;
-    const fallbackTryOn = allowedTryOn.includes(lastTryOn) ? lastTryOn : allowedTryOn[0] || lastTryOn;
-    const pickTryOn = useCallback(
-        (value: TryOnFunction) => {
-            if (allowedTryOn.includes(value)) setTryOn(value);
-        },
-        [allowedTryOn, setTryOn],
-    );
-    const tryOnActive = creationKind === "image" && tryOnAvailable && Boolean(currentTryOn);
-    useEffect(() => {
-        if (tryOnActive) setTryOnMounted(true);
-    }, [tryOnActive]);
+    const [searchParams] = useSearchParams();
     const requestedProjectId = searchParams.get("project");
     const requestedFocusId = searchParams.get("focus");
     const sourceCanvasId = searchParams.get("canvas");
@@ -2769,45 +2691,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
         </>
     );
 
-    const kindSwitch = (
-        <nav className="ecs-kind-switch" aria-label="创作类型">
-            <button type="button" className={creationKind === "image" ? "is-active" : undefined} aria-pressed={creationKind === "image"} onClick={() => setCreationKind("image")}>
-                <ImageIcon size={15} />
-                商品图片
-            </button>
-            {productVideoAvailable ? (
-                <button type="button" className={creationKind === "video" ? "is-active" : undefined} aria-pressed={creationKind === "video"} onClick={() => setCreationKind("video")}>
-                    <Clapperboard size={15} />
-                    商品视频
-                </button>
-            ) : (
-                <AntTooltip title="电商视频暂未开放">
-                    <button type="button" disabled aria-disabled="true">
-                        <Clapperboard size={15} />
-                        商品视频
-                    </button>
-                </AntTooltip>
-            )}
-        </nav>
-    );
-
-    // 商品视频面板进入过一次后保持挂载：切到商品图片时只隐藏，正在上传的素材和填好的内容都不中断。
-    const videoActive = creationKind === "video" && productVideoAvailable;
-    // 商品出图面板与批量换装面板顶部的同一张「当前图片功能」卡片；切到批量换装时回到上次选的换装功能。
-    const imageFeatureSwitch = (value: ImageFeature) => (
-        <ImageFeatureSwitcher
-            value={value}
-            tryOnAvailable={tryOnAvailable}
-            tryOnVisible={tryOnVisible}
-            onChange={(next) => {
-                setFlyPanel(null);
-                setTryOn(next === "tryon" ? fallbackTryOn : null);
-            }}
-        />
-    );
-    const tryOnMarket = { platform: draft.platform, platformLabel: labelOf(platforms, draft.platform), region: draft.region || "", language: draft.language, languageLabel: labelOf(languages, draft.language) };
-
-    const landing = !workspaceActive && !videoActive && !tryOnActive;
+    const landing = !workspaceActive;
     const landingDisclosure = (panel: CommerceLandingPanel): CommerceLandingDisclosure | undefined =>
         landing ? { id: `${landingConfigId}-${panel}`, labelledBy: `${landingConfigId}-${panel}-toggle`, open: landingPanel === panel } : undefined;
     const focusLandingInput = () => {
@@ -2939,27 +2823,7 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
 
     return (
         <WorkspacePage fluid scroll={false} className={`ecs-page ecommerce-page${landing ? " meiye-commerce-landing" : ""}`}>
-            {videoMounted ? (
-                <Suspense fallback={null}>
-                    <EcommerceVideoStudio kindSwitch={kindSwitch} hidden={!videoActive} />
-                </Suspense>
-            ) : null}
-            {tryOnMounted ? (
-                <Suspense fallback={null}>
-                    <TryOnStudio
-                        scope={scope}
-                        fn={currentTryOn || fallbackTryOn}
-                        allowed={allowedTryOn}
-                        kindSwitch={kindSwitch}
-                        featureSwitch={imageFeatureSwitch("tryon")}
-                        market={tryOnMarket}
-                        defaultModel={draft.imageModel}
-                        hidden={!tryOnActive}
-                        onPickFunction={pickTryOn}
-                    />
-                </Suspense>
-            ) : null}
-            <div className="ecs-shell" data-mobile-view={mobileView} style={videoActive || tryOnActive ? { display: "none" } : undefined}>
+            <div className="ecs-shell" data-mobile-view={mobileView}>
                 {landing ? <CommerceLandingHero /> : null}
                 {!landing ? (
                 <>
@@ -3021,7 +2885,6 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                 <aside className="ecs-composer" aria-label="电商创作面板" ref={composerPanel}>
                     {!landing ? (
                     <header className="ecs-composer-head">
-                        {kindSwitch}
                         <div className="ecs-head-actions">
                             <button type="button" className="ecs-text-button" aria-haspopup="dialog" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
                                 <HistoryIcon size={14} aria-hidden />
@@ -3047,15 +2910,12 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                 <CommerceLandingOptions idPrefix={landingConfigId} active={landingPanel} onChange={setLandingPanel} hasPhrases={Boolean(activePhraseGroup)} disabled={busy || restoring} />
                             </>
                         ) : (
-                        <>
-                        {imageFeatureSwitch("create")}
-                        <div className="ecs-project-line">
-                            <strong>{project?.name || draft.productName || "新的商品创作"}</strong>
-                            <span>
-                                {selectedQuickType || "选择创作类型"} · {draft.platform ? labelOf(platforms, draft.platform) : "选择投放平台"}
-                            </span>
-                        </div>
-                        </>
+                            <div className="ecs-project-line">
+                                <strong>{project?.name || draft.productName || "新的商品创作"}</strong>
+                                <span>
+                                    {selectedQuickType || "选择创作类型"} · {draft.platform ? labelOf(platforms, draft.platform) : "选择投放平台"}
+                                </span>
+                            </div>
                         )}
                         <ComposerBlock title="创作场景" hint="必选一项" field="scene" error={fieldError("scene")} disclosure={landingDisclosure("scene")}>
                             <div className="ecs-scene-grid" role="group" aria-label="创作场景">
@@ -3265,13 +3125,14 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     <>
                         <div className="meiye-commerce-landing-actions" aria-label="电商项目操作">
                             {productVideoAvailable ? (
-                                <Button type="text" icon={<Clapperboard size={15} />} onClick={() => setCreationKind("video")}>商品视频</Button>
+                                <Button type="text" icon={<Clapperboard size={15} />} onClick={() => makeProductVideo()}>
+                                    商品视频
+                                </Button>
                             ) : null}
                             <Button type="text" icon={<Save size={15} />} disabled={busy || uploading || restoring || !hydrated.current} onClick={() => void saveWelcomeDraft()}>保存草稿</Button>
                             <Button type="text" icon={<HistoryIcon size={15} />} aria-haspopup="dialog" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>历史项目</Button>
                             <Button icon={<Plus size={15} />} disabled={!ecommerceEnabled || busy || uploading} onClick={newProject}>新商品</Button>
                         </div>
-                        {tryOnVisible ? <div className="meiye-commerce-landing-feature">{imageFeatureSwitch("create")}</div> : null}
                         <EcommerceLandingExamples disabled={!ecommerceEnabled || busy || uploading || restoring || planningPending} onScene={applyLandingScene} onTemplate={applyLandingTemplate} />
                     </>
                 ) : null}

@@ -53,8 +53,6 @@ import { trackSiteTrafficAction } from "@/services/site-traffic";
 import { WorkspaceSidebarHistory } from "./workspace-sidebar-history";
 import { TeamSpaceSwitcher } from "./team-space-switcher";
 import { teamIdFromPath } from "@/lib/team-query-keys";
-import { WorkspaceModeSwitcher } from "@/components/mode/workspace-mode-switcher";
-import "@/components/mode/mode-shell.css";
 import "./workspace-sidebar-history.css";
 
 export type WorkspaceNavItem = {
@@ -194,33 +192,30 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     if (collapsed) {
         return (
-            <div className="app-workspace-sidebar-brand-row is-collapsed relative shrink-0 flex flex-col items-center justify-center gap-1 px-2 pt-2">
-                <div className="flex w-full items-center justify-center gap-1">
-                    {user && teamsEnabled ? (
-                        <>
-                            <TeamSpaceSwitcher collapsed onNavigate={onNavigate} />
-                            <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
-                                <PanelLeftOpen aria-hidden />
-                            </button>
-                        </>
-                    ) : (
-                        <button type="button" onClick={onExpand} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.expandSidebarMenu")} title="展开侧边栏">
-                            {appearance.logoConfigured ? (
-                                <BrandLogoFrame
-                                    className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
-                                    logoClassName="size-5 object-contain"
-                                    alt=""
-                                    fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
-                                />
-                            ) : (
-                                <span className="miora-aklio-collapsed-mark" aria-hidden="true">
-                                    <img src="/logo-aklio-owl.png?v=3" alt="Aklio" className="miora-aklio-owl-icon" draggable={false} />
-                                </span>
-                            )}
+            <div className="app-workspace-sidebar-brand-row is-collapsed relative flex shrink-0 items-center justify-center gap-1 px-2 pt-2">
+                {user && teamsEnabled ? (
+                    <>
+                        <TeamSpaceSwitcher collapsed onNavigate={onNavigate} />
+                        <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.expandSidebarMenu")} title={t("shell.expandSidebarMenu")} onClick={onExpand}>
+                            <PanelLeftOpen aria-hidden />
                         </button>
-                    )}
-                </div>
-                <WorkspaceModeSwitcher collapsed onNavigate={onNavigate} />
+                    </>
+                ) : (
+                    <button type="button" onClick={onExpand} className="app-workspace-sidebar-brand-button group" aria-label={t("shell.expandSidebarMenu")} title="展开侧边栏">
+                        {appearance.logoConfigured ? (
+                            <BrandLogoFrame
+                                className="app-workspace-brand-mark grid size-8 shrink-0 place-items-center rounded-[var(--r-sm)] shadow-sm"
+                                logoClassName="size-5 object-contain"
+                                alt=""
+                                fallback={<InfinityIcon className="size-4" strokeWidth={2.2} />}
+                            />
+                        ) : (
+                            <span className="miora-aklio-collapsed-mark" aria-hidden="true">
+                                <img src="/logo-aklio-owl.png?v=3" alt="Aklio" className="miora-aklio-owl-icon" draggable={false} />
+                            </span>
+                        )}
+                    </button>
+                )}
             </div>
         );
     }
@@ -257,7 +252,6 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                     )}
                 </Link>
             )}
-            <WorkspaceModeSwitcher collapsed={false} onNavigate={onNavigate} />
             <button type="button" className="product-icon-button app-workspace-brand-toggle" aria-label={t("shell.collapseSidebar")} title={t("shell.collapseSidebar")} onClick={onCollapse}>
                 <PanelLeftClose className="size-4" strokeWidth={1.65} aria-hidden />
             </button>

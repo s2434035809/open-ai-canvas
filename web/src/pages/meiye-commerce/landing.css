@@ -177,7 +177,6 @@
 }
 
 .meiye-commerce-landing-actions,
-.meiye-commerce-landing-feature,
 .ecs-landing-examples {
     width: min(100%, 1160px);
 }
@@ -194,10 +193,6 @@
 .meiye-commerce-landing-actions .ant-btn {
     min-height: 36px;
     border-radius: var(--r-md);
-}
-
-.meiye-commerce-landing-feature {
-    flex: none;
 }
 
 .ecs-landing-examples {
@@ -465,10 +460,6 @@
 
     .meiye-commerce-landing-actions {
         justify-content: flex-start;
-    }
-
-    .meiye-commerce-landing-feature {
-        overflow-x: auto;
     }
 
     .ecs-landing-examples {

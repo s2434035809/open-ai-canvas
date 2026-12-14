@@ -17,9 +17,14 @@
     border-top: 1px solid var(--user-border);
 }
 
-.app-workspace-sidebar-brand-row.is-collapsed {
-    flex-direction: column;
-    gap: var(--space-1);
+.app-user-workspace .app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-brand-row:has(.app-workspace-brand-toggle) {
+    justify-content: space-evenly;
+    gap: 0;
+    padding-inline: 0 !important;
+}
+
+.app-workspace-sidebar-nav.is-collapsed .app-workspace-sidebar-brand-row > .app-workspace-sidebar-brand-button:not(:only-child) {
+    width: auto;
 }
 
 .app-workspace-brand-toggle {

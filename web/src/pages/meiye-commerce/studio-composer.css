@@ -1,0 +1,149 @@
+.commerce-studio-home .miora-studio-quick-row {
+    container-type: inline-size;
+}
+
+.commerce-studio-home .miora-studio-quick-copy > * {
+    white-space: normal;
+}
+
+@media (min-width: 1101px) {
+    .commerce-studio-home .miora-studio-quick-row:has(> :nth-child(5)) .miora-studio-quick-card {
+        padding-inline: var(--space-2);
+        gap: var(--space-1);
+    }
+
+    .commerce-studio-home .miora-studio-quick-row:has(> :nth-child(5)) .miora-studio-quick-thumb {
+        width: var(--space-7);
+        height: var(--space-7);
+    }
+
+    @container (width < 760px) {
+        .commerce-studio-home .miora-studio-quick-card {
+            flex-direction: column;
+            text-align: center;
+        }
+    }
+}
+
+.commerce-studio-settings {
+    display: grid;
+    width: min(292px, calc(100vw - 56px));
+    gap: var(--space-3);
+}
+
+.commerce-studio-settings label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+}
+
+.commerce-studio-settings label select {
+    min-width: 0;
+    padding: var(--space-2);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    text-overflow: ellipsis;
+}
+
+.commerce-studio-settings select:disabled {
+    color: var(--user-ink-soft);
+}
+
+.commerce-studio-messages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    max-height: min(38dvh, 360px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 var(--space-1) var(--space-4);
+    margin-bottom: var(--space-3);
+    border-bottom: 1px solid var(--user-border);
+    scrollbar-width: thin;
+}
+
+.commerce-studio-message {
+    flex: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+    font-size: var(--fs-body);
+}
+
+.commerce-studio-message[data-role="user"] {
+    align-self: flex-end;
+    max-width: 90%;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg);
+    background: var(--user-surface-muted);
+}
+
+.commerce-studio-home .miora-studio-composer [role="status"],
+.commerce-studio-error {
+    font-size: var(--fs-ui);
+    color: var(--user-ink-muted);
+    overflow-wrap: anywhere;
+}
+
+.commerce-studio-error {
+    white-space: pre-wrap;
+    color: var(--destructive);
+}
+
+.commerce-studio-actions,
+.commerce-studio-thumbs {
+    display: flex;
+    flex: none;
+    gap: var(--space-2);
+}
+
+.commerce-studio-actions {
+    flex-wrap: wrap;
+}
+
+.commerce-studio-thumbs {
+    padding: var(--space-1) var(--space-1) var(--space-3) 0;
+    overflow-x: auto;
+}
+
+.commerce-studio-thumbs span {
+    position: relative;
+    flex: none;
+}
+
+.commerce-studio-thumbs img {
+    display: block;
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: var(--r-md);
+    border: 1px solid var(--user-border);
+}
+
+.commerce-studio-thumbs button {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink);
+    cursor: pointer;
+}
+
+@media (max-width: 760px) {
+    .commerce-studio-home .miora-studio-pill-btn {
+        padding-inline: var(--space-2);
+        white-space: nowrap;
+    }
+}

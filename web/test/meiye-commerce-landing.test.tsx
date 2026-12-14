@@ -62,14 +62,14 @@ function LandingControls() {
     );
 }
 
-test("入口校验将缺失字段导向对应配置面板", () => {
+test("高级策划台将生成所需的缺失字段导向对应配置面板", () => {
     expect(commerceLandingPanelForField("scene")).toBe("scene");
     expect(commerceLandingPanelForField("material")).toBe("scene");
     for (const field of ["photos", "name", "layout"]) expect(commerceLandingPanelForField(field)).toBe("product");
     for (const field of ["platform", "model", "ratio", "resolution"]) expect(commerceLandingPanelForField(field)).toBe("settings");
 });
 
-test("欢迎页配置栏实际展开与收起对应面板，并同步可访问状态", async () => {
+test("高级策划台配置栏实际展开与收起对应面板，并同步可访问状态", async () => {
     await act(async () => root.render(<LandingControls />));
     const scene = host.querySelector<HTMLButtonElement>("#commerce-scene-toggle")!;
     const settings = host.querySelector<HTMLButtonElement>("#commerce-settings-toggle")!;
@@ -93,7 +93,7 @@ test("欢迎页配置栏实际展开与收起对应面板，并同步可访问�
     expect(settingsSection.hasAttribute("hidden")).toBe(true);
 });
 
-test("欢迎页保留原有明暗猫头鹰视频，完整比例显示且不添加顶部渐隐", async () => {
+test("高级策划台保留原有明暗猫头鹰视频，完整比例显示且不添加顶部渐隐", async () => {
     await act(async () => root.render(<CommerceLandingHero />));
     const light = host.querySelector<HTMLVideoElement>("video.is-light")!;
     const dark = host.querySelector<HTMLVideoElement>("video.is-dark")!;

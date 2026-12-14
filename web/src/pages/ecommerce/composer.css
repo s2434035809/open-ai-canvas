@@ -1531,13 +1531,13 @@
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
 }
-:root:not([data-skin="longying-ink"]) :is(.ecs-kind-switch button.is-active, .ecs-scene[aria-pressed="true"], .ecs-chip[aria-pressed="true"], .ecs-choice[aria-pressed="true"], .ecs-segment button[aria-pressed="true"]) {
+:root:not([data-skin="longying-ink"]) :is(.ecs-scene[aria-pressed="true"], .ecs-chip[aria-pressed="true"], .ecs-choice[aria-pressed="true"], .ecs-segment button[aria-pressed="true"]) {
     border-color: color-mix(in srgb, var(--workspace-accent) 30%, var(--user-border));
     background: color-mix(in srgb, var(--workspace-accent) 12%, var(--user-surface));
     color: var(--workspace-accent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--workspace-accent) 18%, transparent);
 }
-html.dark:not([data-skin="longying-ink"]) :is(.ecs-kind-switch button.is-active, .ecs-scene[aria-pressed="true"], .ecs-chip[aria-pressed="true"], .ecs-choice[aria-pressed="true"], .ecs-segment button[aria-pressed="true"]) {
+html.dark:not([data-skin="longying-ink"]) :is(.ecs-scene[aria-pressed="true"], .ecs-chip[aria-pressed="true"], .ecs-choice[aria-pressed="true"], .ecs-segment button[aria-pressed="true"]) {
     border-color: color-mix(in srgb, var(--workspace-accent) 36%, var(--user-border));
     background: color-mix(in srgb, var(--workspace-accent) 18%, var(--user-surface));
     color: var(--user-ink);

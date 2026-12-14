@@ -162,7 +162,9 @@
     gap: 12px;
 }
 .shop-agent-panel .sp-canvas-chat-messages {
-    max-height: none;
+    max-height: min(30dvh, 300px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: grid;
     gap: 12px;
     font-size: 13px;
@@ -205,8 +207,8 @@
     width: 34px;
     height: 34px;
     border-radius: 11px;
-    background: var(--ms-accent);
-    color: var(--ms-ink);
+    background: var(--ms-ink);
+    color: var(--ms-ink-text);
 }
 .shop-agent-panel button:disabled {
     opacity: 0.45;
