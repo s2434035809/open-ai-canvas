@@ -11,6 +11,7 @@ import (
 
 var (
 	ecommerceListSeparators = regexp.MustCompile(`[、，,；;\n]+`)
+	errEcommerceInvalidJSON = errors.New("模型返回不是合法 JSON")
 )
 
 // ecommerceParseJSON decodes model output into out without failing on the type
@@ -42,7 +43,7 @@ func ecommerceParseJSON(raw string, out any) error {
 			return nil
 		}
 	}
-	return errors.New("模型返回不是合法 JSON")
+	return errEcommerceInvalidJSON
 }
 
 // Repair only unambiguous syntax errors without changing text inside strings.

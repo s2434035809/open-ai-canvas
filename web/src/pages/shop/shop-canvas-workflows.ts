@@ -1,40 +1,23 @@
 import { localForageStorageForScope } from "@/lib/localforage-storage";
-import type { CanvasLayer } from "@/pages/meiye-commerce/result-canvas";
+import type { CanvasLayer } from "@/pages/shop/shop-workflow-layer";
 import { readShopCanvasProjects, saveShopCanvasProjects } from "./shop-canvas-projects";
-import { COMMERCE_WORKFLOW_LIBRARY } from "./shop-canvas-workflow-library";
+import { IMAGE_WORKFLOW_LIBRARY } from "./shop-image-workflow-library";
 import { reconcileShopCanvasVideoInput } from "./shop-canvas-normal-video-state";
 
-export type ShopWorkflow = { id: string; name: string; nodes: CanvasLayer[]; description?: string; cover?: string; category?: "商品" | "服饰" | "视频"; requirements?: string[]; limitation?: string };
-export const SYSTEM_WORKFLOWS: ShopWorkflow[] = [
-    ...COMMERCE_WORKFLOW_LIBRARY,
-    {
-        id: "main",
-        name: "商品主图 · 从文案到视觉",
-        description: "整理商品卖点，搭建主图创作链路",
-        nodes: [
-            { id: "copy", type: "text", text: "商品：\n核心卖点：\n目标受众：\n平台：", x: 100, y: 100 },
-            { id: "image", type: "draft", draftKind: "chat", text: "商品主图", x: 500, y: 100, inputs: ["copy"] },
-        ],
-    },
-    {
-        id: "fashion",
-        name: "服饰展示 · 换装与三视图",
-        description: "替换商品和模特素材，保持同款细节",
-        nodes: [
-            { id: "outfit", type: "draft", draftKind: "outfit", text: "AI 换装", x: 100, y: 100 },
-            { id: "views", type: "draft", draftKind: "model-views", text: "模特三视图", x: 500, y: 100, inputs: ["outfit"] },
-        ],
-    },
-    {
-        id: "polish",
-        name: "商品精修 · 背景与高清",
-        description: "搭建场景、提升清晰度，完成商品精修",
-        nodes: [
-            { id: "bg", type: "draft", draftKind: "background", text: "换背景", x: 100, y: 100 },
-            { id: "hd", type: "draft", draftKind: "upscale", text: "高清放大", x: 500, y: 100, inputs: ["bg"] },
-        ],
-    },
-];
+export const SHOP_WORKFLOW_CATEGORIES = ["商品", "服饰", "视频"] as const;
+export type ShopWorkflowCategory = (typeof SHOP_WORKFLOW_CATEGORIES)[number];
+export type ShopWorkflow = {
+    id: string;
+    name: string;
+    nodes: CanvasLayer[];
+    description?: string;
+    cover?: string;
+    coverThumbnail?: string;
+    category?: ShopWorkflowCategory;
+    requirements?: string[];
+    limitation?: string;
+};
+export const SYSTEM_WORKFLOWS: ShopWorkflow[] = IMAGE_WORKFLOW_LIBRARY;
 
 export async function readShopWorkflows(scope: string): Promise<ShopWorkflow[]> {
     const raw = await localForageStorageForScope(scope).getItem("shop-canvas-workflows");

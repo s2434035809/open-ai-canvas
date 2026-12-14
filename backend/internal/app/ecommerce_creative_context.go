@@ -32,6 +32,11 @@ type ecommerceKnowledgeRetrieval struct {
 // from enabled sources, adds shipped KB entries only for never-bootstrapped
 // domains, ranks them and keeps one entry per KB domain before filling up.
 func (s *Service) retrieveEcommerceKnowledge(req EcommerceCreativeDirectionsRequest) (*ecommerceKnowledgeRetrieval, error) {
+	return s.retrieveEcommerceKnowledgeFor(req, false)
+}
+
+func (s *Service) retrieveEcommerceKnowledgeFor(req EcommerceCreativeDirectionsRequest, videoScript bool) (*ecommerceKnowledgeRetrieval, error) {
+	_ = videoScript
 	skillPolicy, err := s.ecommerceManagedSkillPolicy()
 	if err != nil {
 		return nil, err

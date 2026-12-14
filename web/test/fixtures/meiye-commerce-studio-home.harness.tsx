@@ -156,13 +156,14 @@ async function addProduct(kind: "drop" | "paste") {
     expect(host.querySelectorAll(".commerce-studio-thumbs img")).toHaveLength(1);
 }
 
-test("首页保留两套视频与四个独立工具，仅双权限时显示商品视频", async () => {
+test("首页保留两套视频与五个独立工具，仅双权限时显示商品视频", async () => {
     await open();
     expect(element("h1").textContent).toBe("让灵感变成流量赋能电商增长");
     expect(Array.from(host.querySelectorAll(".miora-studio-page-backdrop video"), (video) => video.getAttribute("src"))).toEqual(["/studio/aklio-hero-ecommerce.mp4", "/studio/aklio-hero-ecommerce-dark.mp4"]);
     const links = () => Array.from(host.querySelectorAll(".miora-studio-quick-card"), (link) => link.getAttribute("href"));
-    const manual = ["image", "detail", "batch", "canvas"].map((slug) => `/ecommerce/workbench/${slug}`);
-    expect(links()).toEqual([...manual, "/ecommerce/workbench/image?media=video"]);
+    const manual = ["image", "detail", "batch", "canvas", "hot"].map((slug) => `/ecommerce/workbench/${slug}`);
+    const videoOnly = ["video", "clip", "script", "image?media=video"].map((slug) => `/ecommerce/workbench/${slug}`);
+    expect(links()).toEqual([...manual, ...videoOnly]);
     expect(host.querySelector(".mcy-header, a[href*='templates']")).toBeNull();
     for (const flag of ["ecommerceVideoEnabled", "ecommerceEnabled"]) {
         await act(async () => useUserStore.setState({ features: { ...features, [flag]: false } }));

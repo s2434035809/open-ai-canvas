@@ -16,6 +16,10 @@ import "./studio.css";
 
 const CanvasProjects = lazy(() => import("@/pages/shop/shop-canvas-home"));
 const Canvas = lazy(() => import("@/pages/shop/shop-canvas"));
+const HotStudio = lazy(() => import("@/pages/shop/shop-hot"));
+const VideoStudio = lazy(() => import("@/pages/shop/shop-video"));
+const ClipStudio = lazy(() => import("@/pages/shop/shop-clip"));
+const ScriptStudio = lazy(() => import("@/pages/shop/shop-script"));
 const ImageStudio = lazy(() => import("@/pages/shop/shop-image"));
 const DetailStudio = lazy(() => import("@/pages/shop/shop-detail"));
 const BatchStudio = lazy(() => import("@/pages/shop/shop-batch"));
@@ -72,6 +76,19 @@ export default function MeiyeCommerceStudio() {
                             <Route index element={<MeiyeCommerceEntry />} />
                             <Route path="canvas" element={<CanvasProjects />} />
                             <Route path="canvas/:projectId" element={<Canvas />} />
+                            <Route path="hot" element={<HotStudio />} />
+                            <Route
+                                path="video"
+                                element={videoAvailable ? <VideoStudio /> : <EmptyState icon={Clapperboard} title="视频复刻暂未开放" description="请联系管理员开启电商视频。" action={<Link to={`${ROOT}/image`}>返回商品图片</Link>} />}
+                            />
+                            <Route
+                                path="clip"
+                                element={videoAvailable ? <ClipStudio /> : <EmptyState icon={Clapperboard} title="视频剪辑暂未开放" description="请联系管理员开启电商视频。" action={<Link to={`${ROOT}/image`}>返回商品图片</Link>} />}
+                            />
+                            <Route
+                                path="script"
+                                element={videoAvailable ? <ScriptStudio /> : <EmptyState icon={Clapperboard} title="带货剧本暂未开放" description="请联系管理员开启电商视频。" action={<Link to={`${ROOT}/image`}>返回商品图片</Link>} />}
+                            />
                             <Route
                                 path="image"
                                 element={videoSelected && !videoAvailable ? <EmptyState icon={Clapperboard} title="商品视频暂未开放" description="请联系管理员开启电商视频。" action={<Link to={`${ROOT}/image`}>返回商品图片</Link>} /> : <ImageStudio />}

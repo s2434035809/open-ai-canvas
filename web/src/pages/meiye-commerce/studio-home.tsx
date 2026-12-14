@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { MEIYE_COMMERCE_ROOT_PATH as ROOT } from "@/lib/meiye-commerce-routes";
 import { getActiveUserScope } from "@/lib/user-scope";
@@ -48,12 +49,13 @@ function CommerceHome({ scope, videoAvailable }: { scope: string; videoAvailable
                         {commerceTools(videoAvailable).map(({ path, label, description, icon: Icon }) => (
                             <Link key={path} to={`${ROOT}/${path}`} className="miora-studio-quick-card">
                                 <span className="miora-studio-quick-thumb">
-                                    <Icon size={21} aria-hidden />
+                                    <Icon size={18} aria-hidden />
                                 </span>
                                 <span className="miora-studio-quick-copy">
                                     <strong>{path === "detail" ? "主图与详情套餐" : label}</strong>
                                     <span>{description}</span>
                                 </span>
+                                <ChevronRight className="commerce-studio-quick-arrow" size={14} aria-hidden />
                             </Link>
                         ))}
                     </nav>

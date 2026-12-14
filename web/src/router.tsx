@@ -25,6 +25,10 @@ import { workspacePagePath, workspaceTeamId } from "@/lib/workspace-routes";
 const AdminPage = preloadableLazy(() => import("@/pages/admin"));
 const EcommerceManagementPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-management-page"));
 const EcommerceAgentConfigPage = lazyAdminPage(() => import("@/pages/admin/ecommerce-agent-config-page"));
+const AdminShopWorkflowsPage = lazyAdminPage(() => import("@/pages/admin/shop-workflows-page"));
+const AdminDouyinPage = lazyAdminPage(() => import("@/pages/admin/douyin-page"));
+const AdminVideoReplicationPage = lazyAdminPage(() => import("@/pages/admin/video-replication-page"));
+const AdminShopClipKnowledgePage = lazyAdminPage(() => import("@/pages/admin/shop-clip-knowledge-page"));
 const AnalyticsPage = lazyAdminPage(() => import("@/pages/admin/admin-route-pages").then((module) => ({ default: module.AnalyticsPage })));
 const TrafficPage = lazyAdminPage(() => import("@/pages/admin/traffic/traffic-page"));
 const AnnouncementsPage = lazyAdminPage(() => import("@/pages/admin/admin-route-pages").then((module) => ({ default: module.AnnouncementsPage })));
@@ -368,6 +372,11 @@ const routes: RouteObject[] = [
                     { path: "ecommerce/library", element: <EcommerceManagementPage /> },
                     { path: "ecommerce/library/skills", element: <EcommerceManagementPage /> },
                     { path: "ecommerce/library/categories", element: <EcommerceManagementPage /> },
+                    { path: "ecommerce/workflows", element: <AdminShopWorkflowsPage /> },
+                    { path: "ecommerce/douyin", element: <AdminDouyinPage /> },
+                    { path: "ecommerce/video-replication", element: <AdminVideoReplicationPage /> },
+                    { path: "ecommerce/video-replication/:section", element: <AdminVideoReplicationPage /> },
+                    { path: "ecommerce/clip-knowledge", element: <AdminShopClipKnowledgePage /> },
                     // 旧地址：知识库、Skills、品类并入「知识与技能」，小夜设置并入「电商 Agent 配置」
                     { path: "ecommerce/skills", element: <Navigate to="/admin/ecommerce/library/skills" replace /> },
                     { path: "ecommerce/categories", element: <Navigate to="/admin/ecommerce/library/categories" replace /> },

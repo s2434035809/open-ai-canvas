@@ -127,6 +127,9 @@ export type VideoCapabilityConfig = {
         maxAudios: number;
         maxAudioBytes: number;
         maxTotalAudioDurationSeconds?: number;
+        maxVideoDurationSeconds?: number;
+        maxAudioDurationSeconds?: number;
+        maxVideoOutputTotalSeconds?: number;
     };
     duration: VideoDurationConfig;
     durationByResolution?: Record<string, VideoDurationConfig>;

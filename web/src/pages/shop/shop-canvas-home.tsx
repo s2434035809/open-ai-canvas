@@ -9,6 +9,7 @@ import { readShopCanvasProjects, saveShopCanvasProjects } from "./shop-canvas-pr
 import { useShopScope } from "./shop-context";
 import { copyWorkflowProject, readShopWorkflows, SYSTEM_WORKFLOWS, type ShopWorkflow } from "./shop-canvas-workflows";
 import { ShopWorkflowGraph, ShopWorkflowPreview } from "./shop-workflow-preview";
+import { ShopWorkflowSubmit } from "./shop-workflow-submit";
 import { ShopCanvasProjectCard } from "./shop-canvas-project-card";
 import "./shop-canvas-home.css";
 
@@ -105,15 +106,15 @@ export default function ShopCanvasHome() {
                 </div>
                 <section className="sp-canvas-workflows">
                     <div>
-                        <h2>画布工作流推荐</h2>
-                        <p>查看制作链路，复制后替换素材即可开始创作。</p>
+                        <h2>图片工作流 · {SYSTEM_WORKFLOWS.length} 种</h2>
+                        <p>查看示例，复制工作流并替换商品图，再打开生成节点创作。</p>
                     </div>
                     <label>
                         <ShopCanvasGlyph name="search" size={18} />
                         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索工作流" aria-label="搜索工作流" />
                     </label>
                     <div className="sp-workflow-filters" role="group" aria-label="工作流分类">
-                        {["全部", "商品", "服饰", "视频"].map((value) => (
+                        {["全部", "商品", "服饰"].map((value) => (
                             <button key={value} aria-pressed={category === value} onClick={() => setCategory(value)}>
                                 {value}
                             </button>
@@ -123,7 +124,7 @@ export default function ShopCanvasHome() {
                         {visibleWorkflows.map((workflow) => (
                             <button key={workflow.id} className="sp-workflow-card" onClick={() => setPreview(workflow)}>
                                 <div>
-                                    {workflow.cover ? <img src={workflow.cover} alt={workflow.name} loading="lazy" /> : <ShopWorkflowGraph workflow={workflow} />}
+                                    {workflow.cover ? <img className={workflow.coverThumbnail ? "sp-workflow-sample-cover" : undefined} src={workflow.coverThumbnail || workflow.cover} alt={workflow.name} loading="lazy" /> : <ShopWorkflowGraph workflow={workflow} />}
                                     <span>
                                         查看制作链路 <ShopCanvasGlyph name="arrow-up-right" size={17} />
                                     </span>
@@ -177,7 +178,13 @@ export default function ShopCanvasHome() {
                     </div>
                 </form>
             </AppModal>
-            <ShopWorkflowPreview workflow={preview} onClose={() => setPreview(null)} onCopy={() => void copy()} busy={copying} />
+            <ShopWorkflowPreview
+                workflow={preview}
+                onClose={() => setPreview(null)}
+                onCopy={() => void copy()}
+                busy={copying}
+                actions={preview && userId !== "guest" && templates.some((item) => item.id === preview.id) ? <ShopWorkflowSubmit key={`${userId}:${preview.id}`} workflow={preview} userId={userId} /> : null}
+            />
         </main>
     );
 }

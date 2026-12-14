@@ -80,6 +80,7 @@
 .sdwb-rail img {
     display: block;
     width: 100%;
+    height: auto;
     max-height: 128px;
     object-fit: contain;
     border-radius: var(--r-xs);
@@ -144,9 +145,11 @@
     height: auto;
     transform: translateY(-50%);
     pointer-events: none;
+    z-index: 2;
 }
 .sdwb-text-box {
     position: absolute;
+    z-index: 3;
     border: 1px solid var(--ms-accent);
     padding: 0;
     margin: 0;

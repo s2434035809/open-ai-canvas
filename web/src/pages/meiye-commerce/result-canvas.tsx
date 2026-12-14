@@ -40,6 +40,7 @@ export type CanvasLayer = {
     height?: number;
     text?: string;
     resourceId?: string;
+    sampleUrl?: string;
     generationKey?: string;
     draftKind?: string;
     fontFamily?: string;

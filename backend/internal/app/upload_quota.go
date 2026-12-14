@@ -28,12 +28,29 @@ func (s *Service) reserveChunkedUploadQuota(userID string, size int64) (string, 
 	return s.reserveUserUploadQuota(userID, size)
 }
 
+const UploadPurposeReplicationVideo = "replication-video"
+
 func (s *Service) ReserveChunkUploadSession(userID, id string, size int64, expires time.Time, maxSessions int) error {
+	return s.ReserveChunkUploadSessionForPurpose(userID, id, size, expires, maxSessions, "")
+}
+
+func (s *Service) ReserveChunkUploadSessionForPurpose(userID, id string, size int64, expires time.Time, maxSessions int, purpose string) error {
 	policy, err := s.RuntimePolicy()
 	if err != nil {
 		return err
 	}
-	if size <= 0 || size >= megabytes(policy.Resource.ResourceUploadMB) {
+	if purpose == UploadPurposeReplicationVideo {
+		if err := s.requireVideoReplication(); err != nil {
+			return err
+		}
+		setting, err := s.videoReplicationSetting()
+		if err != nil {
+			return err
+		}
+		if size <= 0 || size > int64(setting.maxVideoMB())<<20 {
+			return BadAuthRequest(fmt.Sprintf("参考视频不能超过 %d MB", setting.maxVideoMB()))
+		}
+	} else if size <= 0 || size >= megabytes(policy.Resource.ResourceUploadMB) {
 		return BadAuthRequest(fmt.Sprintf("单个上传文件必须小于 %dMB", policy.Resource.ResourceUploadMB))
 	}
 	if !expires.After(time.Now()) || maxSessions <= 0 {

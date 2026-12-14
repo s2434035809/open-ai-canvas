@@ -39,6 +39,9 @@ func (w *taskLifecycleCoordinator) retryTask(userID string, id string) (*model.T
 	if err != nil {
 		return nil, err
 	}
+	if task.Type == model.TaskTypeShopClipAnalysis || task.Type == model.TaskTypeShopClipRender {
+		return nil, BadAuthRequest("请回到视频剪辑确认积分后重试")
+	}
 	if task.MediaRecoveryJSON != "" {
 		return nil, BadAuthRequest("作品已生成，请使用重试保存，不要重复生成")
 	}
@@ -164,6 +167,29 @@ func (w *taskLifecycleCoordinator) cancelTaskWithCommit(userID, id string, inten
 	}
 	if onQueuedCancel != nil && task.Status != model.TaskStatusQueued {
 		return nil, repository.ErrTaskStateConflict
+	}
+	if onQueuedCancel == nil && (task.Type == model.TaskTypeShopClipAnalysis || task.Type == model.TaskTypeShopClipRender) {
+		var input struct {
+			ClipID string `json:"clipId"`
+		}
+		if err := json.Unmarshal([]byte(task.InputJSON), &input); err != nil || input.ClipID == "" {
+			return nil, BadAuthRequest("剪辑项目引用无效")
+		}
+		project, err := s.repo.ShopClip(userID, input.ClipID)
+		if err != nil {
+			return nil, err
+		}
+		if project.TaskID != task.ID {
+			return nil, BadAuthRequest("剪辑任务已被替换，请刷新后重试")
+		}
+		if _, err := s.CancelShopClip(context.Background(), userID, project.ID); err != nil {
+			return nil, err
+		}
+		latest, err := s.repo.TaskForUser(userID, id)
+		if err != nil {
+			return nil, err
+		}
+		return taskForOutput(*latest), nil
 	}
 	if task.Status != model.TaskStatusQueued && task.Status != model.TaskStatusRunning {
 		if task.Status == model.TaskStatusCancelled {

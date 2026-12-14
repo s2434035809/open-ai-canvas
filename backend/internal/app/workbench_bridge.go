@@ -146,12 +146,15 @@ func (s *Service) createWorkbenchTaskWithContext(userID string, req WorkbenchTas
 	if projectID != "" {
 		resolved.Input["metadata"].(map[string]any)["ecommerceProjectId"] = projectID
 	}
+	if prepare != nil && prepare.ReferenceTextLayer != nil {
+		resolved.Input["metadata"].(map[string]any)["referenceTextLayer"] = prepare.ReferenceTextLayer
+	}
 	modelName, ok := providerConfig["model"].(string)
 	if !ok || strings.TrimSpace(modelName) == "" {
 		return nil, BadAuthRequest("所选系统模型不可用")
 	}
 	resolved.Model = modelName
-	return s.CreateTask(userID, CreateTaskRequest{ProjectID: projectID, Type: resolved.TaskType, Operation: resolved.Operation, Prompt: resolved.Prompt, Model: resolved.Model, LogicalModelID: resolved.LogicalModelID, Input: resolved.Input, TraceID: traceID, RequestID: requestID, workbenchKind: req.Kind, creationPrepare: prepare, ecommerceSurface: ecommerceSurface})
+	return s.CreateTask(userID, CreateTaskRequest{ProjectID: projectID, ClientSubmissionID: req.ClientSubmissionID, Type: resolved.TaskType, Operation: resolved.Operation, Prompt: resolved.Prompt, Model: resolved.Model, LogicalModelID: resolved.LogicalModelID, Input: resolved.Input, TraceID: traceID, RequestID: requestID, workbenchKind: req.Kind, creationPrepare: prepare, ecommerceSurface: ecommerceSurface})
 }
 
 func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int) ([]TaskSummary, error) {
@@ -159,6 +162,29 @@ func (s *Service) WorkbenchTasks(userID, kind string, activeOnly bool, limit int
 		return nil, BadAuthRequest("工作台类型无效")
 	}
 	return s.TasksWithOptions(userID, TaskListOptions{Limit: limit, ActiveOnly: activeOnly, WorkbenchKind: kind, WorkbenchScope: "generic"})
+}
+
+func workbenchProviderOptions(kind string, parameters map[string]any) (map[string]any, error) {
+	config := map[string]any{"mode": kind}
+	if kind == WorkbenchKindImage {
+		for _, key := range []string{"size", "quality", "imageResolution", "count"} {
+			if value, exists := parameters[key]; exists {
+				config[key] = providerConfigOptionValue(value)
+			}
+		}
+	} else if kind == WorkbenchKindVideo {
+		for inputKey, configKey := range map[string]string{
+			"seconds": "videoSeconds", "ratio": "size", "resolution": "vquality",
+			"generateAudio": "videoGenerateAudio", "watermark": "videoWatermark",
+		} {
+			if value, exists := parameters[inputKey]; exists {
+				config[configKey] = providerConfigOptionValue(value)
+			}
+		}
+	} else {
+		return nil, BadAuthRequest("工作台类型无效")
+	}
+	return config, nil
 }
 
 func (s *Service) resolveWorkbenchProviderConfig(userID, kind, operation, modelName, logicalModelID, channelID string, parameters map[string]any, input map[string]any) (map[string]any, error) {

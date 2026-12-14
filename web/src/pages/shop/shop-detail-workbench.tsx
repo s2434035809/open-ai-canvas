@@ -9,17 +9,19 @@ import { createClientUUID } from "@/lib/client-id";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { useCommerceDisplayConfig } from "@/pages/meiye-commerce/admin-models";
 import { formatCommerceCredits } from "@/pages/meiye-commerce/catalog";
-import { exportEcommerceLongImage, startEcommerceDownload, type EcommerceExportItem } from "@/pages/meiye-commerce/export";
+import { downloadEcommercePackage, exportEcommerceLongImage, startEcommerceDownload, type EcommerceExportItem, type EcommerceExportProgress } from "@/pages/meiye-commerce/export";
 import { outputResourceId } from "@/pages/meiye-commerce/tryon/tryon-runtime";
 import { detectEcommerceImageText, type EcommerceImageTextDetection } from "@/services/api/ecommerce-text";
-import { type EcommerceProject, type EcommercePlanImage } from "@/services/api/meiye-ecommerce";
-import { resourceFileUrl, resourceStorageKey, resourceVariantUrl } from "@/services/api/meiye-resources";
+import { projectDraft, type EcommerceProject, type EcommercePlanImage } from "@/services/api/meiye-ecommerce";
+import { modelCapabilityConfigFor } from "@/lib/model-capabilities";
+import { resourceStorageKey, resourceVariantUrl } from "@/services/api/meiye-resources";
 import { subscribeGenerationTasks, type GenerationTask } from "@/services/api/task-center";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { modelDisplayName } from "@/stores/config-model-options";
-import { completeDetailEditAttempt, editDetailImage, findDetailPlanImage } from "./detail-regenerate";
+import { completeDetailEditAttempt, editDetailImage, editDetailReferences, findDetailPlanImage } from "./detail-regenerate";
 import { detailTextBoxStyle, detailTextEditInstruction } from "./detail-text-layout";
 import { DetailJoinPreview } from "./detail-join-preview";
+import { DetailPreviewImage } from "./detail-preview-image";
 import { useImageQuote } from "./shop-edits";
 import "./shop-detail-workbench.css";
 
@@ -40,6 +42,9 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
     const [zoom, setZoom] = useState(1);
     const [preview, setPreview] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const [exportProgress, setExportProgress] = useState<EcommerceExportProgress | null>(null);
+    const [packaging, setPackaging] = useState(false);
+    const [packageProgress, setPackageProgress] = useState<EcommerceExportProgress | null>(null);
     const [detecting, setDetecting] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,7 +61,10 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
     const draft = drafts[selected.key] || emptyEdit();
     const detection = draft.detection;
     const model = selected.plan?.imageModel || "";
-    const quote = useImageQuote(config, model, selected.plan?.ratio || "", selected.plan?.resolution || "", 1);
+    const selectedProfile = modelCapabilityConfigFor(config, model).image;
+    const selectedDraft = selected.plan?.sourceDraft || projectDraft(selected.project);
+    const editRefCount = selected.resourceId ? editDetailReferences(selectedDraft, selected.plan, selected.resourceId, selectedProfile?.references.maxImages || 1).length : 1;
+    const quote = useImageQuote(config, model, selected.plan?.ratio || "", selected.plan?.resolution || "", editRefCount);
     const busy = Boolean(pending[selected.key] && !["succeeded", "failed", "cancelled"].includes(pending[selected.key].status));
     const changed = Boolean(detection?.regions.some((region) => draft.values[region.id] !== undefined && draft.values[region.id] !== region.text));
     const prompt = draft.prompt ?? selected.plan?.prompt ?? selected.prompt ?? "";
@@ -93,7 +101,7 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
                     fail(key, "图片已生成，正在保存资源，请稍后重新打开");
                     return;
                 }
-                setImages((current) => current.map((image) => (image.key === key ? { ...image, resourceId, taskId: task.id, prompt: task.prompt, plan: image.plan ? { ...image.plan, prompt: task.prompt || image.plan.prompt } : undefined } : image)));
+                setImages((current) => current.map((image) => (image.key === key ? { ...image, resourceId, taskId: task.id } : image)));
                 setDrafts((current) => ({ ...current, [key]: emptyEdit() }));
                 onSubmitted();
             } else if (task.status === "failed" || task.status === "cancelled") {
@@ -149,13 +157,15 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
             const source = await findDetailPlanImage(selected.project.id, selected.taskId);
             if (!source) throw new Error("这张图的方案尚未保存，请稍后再试");
             if (source.image.imageModel !== model || source.image.ratio !== selected.plan?.ratio || source.image.resolution !== selected.plan?.resolution) throw new Error("这张图的模型或规格已更新，请重新打开工作台获取报价");
+            const basePrompt = selected.plan?.prompt ?? selected.prompt ?? "";
+            const promptModified = mode === "image" && prompt !== basePrompt;
             const instruction =
                 mode === "text" && detection
                     ? detailTextEditInstruction(detection, draft.values)
-                    : [draft.instruction.trim() || "在保留整体构图的前提下优化本图细节。", prompt !== (selected.plan?.prompt ?? selected.prompt ?? "") ? `本张更新后的画面提示词：\n${prompt}` : ""].filter(Boolean).join("\n\n");
+                    : [draft.instruction.trim() || "在保留整体构图的前提下优化本图细节。", promptModified ? `本张更新后的画面提示词：\n${prompt}` : ""].filter(Boolean).join("\n\n");
             const signature = JSON.stringify([selected.resourceId, instruction, source.image.imageModel]);
             if (submission.current?.signature !== signature) submission.current = { signature, id: createClientUUID() };
-            const result = await editDetailImage(config, source, selected.resourceId, instruction, submission.current.id);
+            const result = await editDetailImage(config, source, selected.resourceId, instruction, submission.current.id, promptModified ? { editedPrompt: prompt } : undefined);
             if (result.task.status === "failed" || result.task.status === "cancelled") {
                 await completeDetailEditAttempt(source.project.id, source.image.id, result.task.id);
                 submission.current = null;
@@ -164,7 +174,7 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
             if (result.task.status === "succeeded") {
                 const resourceId = outputResourceId(result.task);
                 if (!resourceId) throw new Error("修改已完成，正在保存图片，请稍后重新打开");
-                setImages((current) => current.map((image) => (image.key === key ? { ...image, resourceId, taskId: result.task.id, plan: image.plan ? { ...image.plan, prompt: result.task.prompt || image.plan.prompt } : undefined } : image)));
+                setImages((current) => current.map((image) => (image.key === key ? { ...image, resourceId, taskId: result.task.id, plan: image.plan && promptModified ? { ...image.plan, prompt } : image.plan } : image)));
                 setDrafts((current) => ({ ...current, [key]: emptyEdit() }));
                 await completeDetailEditAttempt(source.project.id, source.image.id, result.task.id);
             }
@@ -183,16 +193,46 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
         }
     };
     const exportItems = (): EcommerceExportItem[] => images.map((image, index) => ({ image: image.plan || ({ imageType: "detail" } as EcommercePlanImage), assetId: "", resourceId: image.resourceId, index }));
-    const longDownload = async () => {
-        setExporting(true);
+    const packageDownload = async () => {
+        if (packaging) return;
+        setPackaging(true);
+        setPackageProgress(null);
         try {
-            await exportEcommerceLongImage(selected.project.name || "详情图", exportItems());
+            await downloadEcommercePackage(selected.project.name || "详情图", exportItems(), setPackageProgress);
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "打包下载失败");
+        } finally {
+            setPackaging(false);
+            setPackageProgress(null);
+        }
+    };
+    const longDownload = async () => {
+        if (exporting) return;
+        setExporting(true);
+        setExportProgress(null);
+        try {
+            await exportEcommerceLongImage(selected.project.name || "详情图", exportItems(), setExportProgress);
         } catch (cause) {
             message.error(cause instanceof Error ? cause.message : "长图下载失败");
         } finally {
             setExporting(false);
+            setExportProgress(null);
         }
     };
+    const packageLabel = packaging
+        ? packageProgress?.phase === "pack"
+            ? "打包中…"
+            : packageProgress?.total
+              ? `打包 ${packageProgress.completed}/${packageProgress.total}`
+              : "准备中…"
+        : "打包下载";
+    const longLabel = exporting
+        ? exportProgress?.phase === "compose"
+            ? "拼图中…"
+            : exportProgress?.total
+              ? `拉取 ${exportProgress.completed}/${exportProgress.total}`
+              : "准备中…"
+        : "长图下载";
     const price = quote.loading ? "报价中…" : quote.value === null ? "报价暂不可用" : `${formatCommerceCredits(quote.value)} 积分`;
 
     return (
@@ -206,11 +246,11 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
                         </span>
                     </div>
                     <div className="sdwb-header-actions">
-                        <Button icon={<Download size={15} />} onClick={() => startEcommerceDownload(exportItems())}>
-                            打包下载
+                        <Button icon={<Download size={15} />} loading={packaging} onClick={() => void packageDownload()}>
+                            {packageLabel}
                         </Button>
                         <Button loading={exporting} onClick={() => void longDownload()}>
-                            长图下载
+                            {longLabel}
                         </Button>
                         <Button type="text" aria-label="关闭工作台" icon={<X size={18} />} disabled={submitting} onClick={onClose} />
                     </div>
@@ -230,7 +270,7 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
                     <nav className="sdwb-rail" aria-label="本套生成图片" data-canvas-wheel-scroll>
                         {images.map((image, index) => (
                             <button key={image.key} type="button" aria-label={`选择第 ${index + 1} 张`} aria-pressed={selected.key === image.key} onClick={() => select(image.key)}>
-                                <img src={resourceVariantUrl(image.resourceId, "thumbnail")} alt={image.plan?.theme || `详情 ${index + 1}`} />
+                                <DetailPreviewImage key={image.resourceId} resourceId={image.resourceId} width={3} height={4} alt={image.plan?.theme || `详情 ${index + 1}`} />
                                 <span>{String(index + 1).padStart(2, "0")}</span>
                                 {pending[image.key] && !["succeeded", "failed", "cancelled"].includes(pending[image.key].status) ? <i aria-label="正在生成" /> : null}
                             </button>
@@ -250,7 +290,15 @@ export function ShopDetailWorkbench({ initialImages, initialKey, onClose, onSubm
                                         data-selected={selected.key === image.key || undefined}
                                         onClick={() => select(image.key, false)}
                                     >
-                                        <img src={resourceFileUrl(image.resourceId)} alt={image.plan?.theme || `详情 ${index + 1}`} draggable={false} />
+                                        <DetailPreviewImage
+                                            key={image.resourceId}
+                                            resourceId={image.resourceId}
+                                            variant="thumbnail"
+                                            width={Number(image.plan?.ratio?.split(/[:x]/i)[0]) || 3}
+                                            height={Number(image.plan?.ratio?.split(/[:x]/i)[1]) || 4}
+                                            alt={image.plan?.theme || `详情 ${index + 1}`}
+                                            draggable={false}
+                                        />
                                         {index > 0 && (image.plan?.imageType ?? "detail") === "detail" && (images[index - 1].plan?.imageType ?? "detail") === "detail" && <DetailJoinPreview above={images[index - 1].resourceId} below={image.resourceId} />}
                                         {mode === "text" &&
                                             showBoxes &&

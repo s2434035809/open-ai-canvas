@@ -35,6 +35,8 @@ type EcommerceSku struct {
 }
 
 type EcommerceDraft struct {
+	// Used only while preparing free-detail prompts; never persisted as a user edit.
+	recognitionSuggestions   map[string]string
 	ProductName              string                    `json:"productName"`
 	Category                 string                    `json:"category"`
 	Brand                    string                    `json:"brand"`
@@ -49,11 +51,16 @@ type EcommerceDraft struct {
 	Scene                    string                    `json:"scene"`
 	PricePosition            string                    `json:"pricePosition"`
 	LockedDetails            string                    `json:"lockedDetails"`
+	GeometryLock             string                    `json:"geometryLock,omitempty"`
+	PrintedTexts             string                    `json:"printedTexts,omitempty"`
+	WebSearch                bool                      `json:"webSearch,omitempty"`
+	WebSearchPlatforms       []string                  `json:"webSearchPlatforms,omitempty"`
 	Platform                 string                    `json:"platform"`
 	Region                   string                    `json:"region"`
 	ImageType                string                    `json:"imageType"`
 	Count                    int                       `json:"count"`
 	DetailScreenCount        *int                      `json:"detailScreenCount,omitempty"`
+	DetailCreationMode       string                    `json:"detailCreationMode,omitempty"`
 	Language                 string                    `json:"language"`
 	NoText                   bool                      `json:"noText"`
 	AgentModel               string                    `json:"agentModel"`
@@ -353,7 +360,7 @@ func (s *Service) SaveEcommerceProject(userID, id string, req SaveEcommerceProje
 	if req.Draft.Count < 1 || req.Draft.Count > 30 {
 		return nil, BadAuthRequest("生成数量须为1到30张")
 	}
-	if len(req.Draft.References)+len(req.Draft.LayoutReferences) > 24 || len(req.Draft.Skus) > 30 {
+	if len(req.Draft.References)+len(req.Draft.LayoutReferences) > 28 || len(req.Draft.Skus) > 30 {
 		return nil, BadAuthRequest("参考图片或SKU数量超出限制")
 	}
 	if len(req.Draft.SkillIDs) > 8 {

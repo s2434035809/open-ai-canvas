@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronLeft, Coins } from "lucide-react";
 import { Popover } from "antd";
 import { usePopoverAnchorAlign } from "@/hooks/use-popover-anchor-align";
@@ -50,6 +50,12 @@ type ModelPickerProps = {
     /** 仅视频节点使用：插件声明支持 videoDrafts 时的样片→成片模式。 */
     videoDraftMode?: boolean;
     onVideoDraftModeChange?: (enabled: boolean) => void;
+    triggerLabel?: string;
+    selectedPrice?: ReactNode;
+    closeOnSelect?: boolean;
+    placement?: string;
+    mobileBack?: boolean;
+    workspaceSurface?: boolean;
 };
 
 function videoDraftOptionLabel(modelLabel: string) {
@@ -80,6 +86,8 @@ export function ModelPicker({
     mobileSheet = false,
     videoDraftMode = false,
     onVideoDraftModeChange,
+    triggerLabel,
+    selectedPrice,
 }: ModelPickerProps) {
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const userId = useUserStore((state) => state.user?.id);
@@ -483,7 +491,9 @@ export function ModelPicker({
                             <ModelIcon config={config} model={current} />
                         </span>
                         <span className={cn("canvas-model-picker-trigger-text min-w-0 flex-1 truncate", compactTriggerLabel && !mobileSheetContainer && "is-compact")}>
-                            {current && (mobileSheetContainer || compactTriggerLabel) ? (
+                            {triggerLabel ? (
+                                triggerLabel
+                            ) : current && (mobileSheetContainer || compactTriggerLabel) ? (
                                 <span className="canvas-model-picker-trigger-primary">
                                     {selectedVideoDraft ? videoDraftOptionLabel(compactCreationModelLabel(config, current, showConfiguredModelName)) : compactCreationModelLabel(config, current, showConfiguredModelName)}
                                 </span>
@@ -511,7 +521,7 @@ export function ModelPicker({
                         {isCurrentCustomChannel && !mobileSheetContainer ? (
                             <span className="shrink-0 rounded px-2 py-0.5 text-[var(--fs-label)] font-medium leading-none bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/25">个人</span>
                         ) : null}
-                        {showSelectedPrice && creditsEnabled ? <ModelPrice price={currentPrice} quote={routeQuote} compact /> : null}
+                        {selectedPrice !== undefined ? selectedPrice : showSelectedPrice && creditsEnabled ? <ModelPrice price={currentPrice} quote={routeQuote} compact /> : null}
                     </span>
                     <ChevronDown className={cn("canvas-model-picker-chevron", open && "is-open")} aria-hidden="true" />
                 </button>

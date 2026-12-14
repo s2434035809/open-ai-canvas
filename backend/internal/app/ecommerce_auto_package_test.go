@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -14,6 +15,42 @@ import (
 	"gorm.io/gorm"
 	"yingce/backend/internal/model"
 )
+
+func TestEcommercePackageFourteenUploadsPreserveAllReferences(t *testing.T) {
+	svc, db, _ := executionFixture(t)
+	for _, mode := range []string{"free", "reference"} {
+		draft := EcommerceDraft{ImageType: "detail", DetailCreationMode: mode}
+		for i := 0; i < 14; i++ {
+			id := fmt.Sprintf("%s-product-%d", mode, i)
+			saveEcommercePackageFixtureImage(t, svc, db, id, "user")
+			role := "detail"
+			if i == 0 {
+				role = "primary"
+			}
+			draft.References = append(draft.References, EcommerceReference{ResourceID: id, Role: role})
+			id = fmt.Sprintf("%s-layout-%d", mode, i)
+			saveEcommercePackageFixtureImage(t, svc, db, id, "user")
+			draft.LayoutReferences = append(draft.LayoutReferences, EcommerceReference{ResourceID: id, Role: "style"})
+		}
+		refs, err := svc.ecommercePackageReferences("user", draft)
+		if err != nil || len(refs) != 28 || refs[13].ID != draft.References[13].ResourceID || refs[27].ID != draft.LayoutReferences[13].ResourceID {
+			t.Fatalf("%s lost uploaded variants: %d %v", mode, len(refs), err)
+		}
+		draft.References = append(draft.References, EcommerceReference{ResourceID: "too-many", Role: "detail"})
+		if _, err := svc.ecommercePackageReferences("user", draft); err == nil {
+			t.Fatal("15th product admitted")
+		}
+		draft.References = draft.References[:14]
+		draft.LayoutReferences = append(draft.LayoutReferences, EcommerceReference{ResourceID: "too-many", Role: "style"})
+		if _, err := svc.ecommercePackageReferences("user", draft); err == nil {
+			t.Fatal("15th layout admitted")
+		}
+		draft.LayoutReferences = draft.LayoutReferences[:14]
+		if _, err := svc.ecommercePackageReferences("other", draft); err == nil {
+			t.Fatal("foreign uploads admitted")
+		}
+	}
+}
 
 func saveEcommercePackageFixtureImage(t *testing.T, svc *Service, db *gorm.DB, id, owner string) {
 	t.Helper()
@@ -53,8 +90,8 @@ func TestEcommercePackageRecognitionChargesOnceAndUsesLabeledAssets(t *testing.T
 	draft.AutoPackage = &EcommerceAutoPackage{Slots: []ecommercePackageSlot{{Kind: "main", Ratio: "1:1"}, {Kind: "detail", Ratio: "3:4"}}}
 
 	req := creationTextRequest()
-	req.IdempotencyKey = "package-recognition-001"
-	req.Input["metadata"] = map[string]any{"source": "ecommerce-agent", "stage": ecommercePackageRecognitionStage, "ecommerceDraft": draft}
+	req.ClientSubmissionID = "package-recognition-001"
+	req.Input["metadata"] = map[string]any{"source": "ecommerce-agent", "stage": ecommercePackageRecognitionStage, "ecommerceDraft": draft, "ecommerceRecognitionPricingVersion": 1}
 	task, err := svc.CreateTask("user", req)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +118,7 @@ func TestEcommercePackageRecognitionChargesOnceAndUsesLabeledAssets(t *testing.T
 	if err := os.Remove(filepath.Join(svc.dataDir, "resources", "package-layout.png")); err != nil {
 		t.Fatal(err)
 	}
-	req.IdempotencyKey = "package-recognition-002"
+	req.ClientSubmissionID = "package-recognition-002"
 	if _, err := svc.CreateTask("user", req); err == nil || !strings.Contains(err.Error(), "无法读取") {
 		t.Fatalf("a missing reference was accepted: %v", err)
 	}
@@ -221,7 +258,8 @@ func TestEcommercePackageDetailCountIndependentOfLayoutReferences(t *testing.T) 
 	for _, ref := range input.ReferenceImages {
 		generationRefs = append(generationRefs, ref.ID)
 	}
-	if !slices.Equal(generationRefs, wantReferences) || input.Config.Size != "1024x1024" || input.Config.Count != "1" || !strings.Contains(input.Prompt, "本张主要借鉴 @参考图1") {
-		t.Fatalf("third output did not keep all references, size and one-output billing: %+v", input)
+	wantSlotRefs := []string{"detail-product", "detail-layout-a"}
+	if !slices.Equal(generationRefs, wantSlotRefs) || input.Config.Size != "1024x1024" || input.Config.Count != "1" || !strings.Contains(input.Prompt, "本张主要借鉴 @参考图1") {
+		t.Fatalf("third output did not isolate its assigned layout reference, size and one-output billing: refs=%v input=%+v", generationRefs, input)
 	}
 }

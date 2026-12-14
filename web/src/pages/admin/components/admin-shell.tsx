@@ -14,6 +14,8 @@ import {
     Crown,
     Database,
     FileClock,
+    Film,
+    Flame,
     Gift,
     HardDrive,
     Home,
@@ -40,6 +42,7 @@ import {
     RadioTower,
     RefreshCw,
     Rows3,
+    Scissors,
     Settings2,
     Shapes,
     ShieldAlert,
@@ -50,6 +53,7 @@ import {
     ToggleLeft,
     UsersRound,
     Wand2,
+    Workflow,
 } from "lucide-react";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
@@ -149,6 +153,10 @@ const adminNavigation: AdminNavigationGroup[] = [
         items: [
             { path: "/admin/ecommerce/agent", keywords: "电商 Agent 模型 配置", label: "电商 Agent 配置", shortLabel: "配置", icon: <Bot className="size-4" /> },
             { path: "/admin/ecommerce/library", keywords: "电商 知识 技能 品类", label: "知识与技能", shortLabel: "知识", icon: <Database className="size-4" /> },
+            { path: "/admin/ecommerce/workflows", keywords: "电商 工作流 模板 审核 投稿", label: "电商工作流", shortLabel: "工作流", icon: <Workflow className="size-4" /> },
+            { path: "/admin/ecommerce/douyin", keywords: "抖音 爆款 榜单 采集 SandBase", label: "抖音爆款采集", shortLabel: "爆款", icon: <Flame className="size-4" /> },
+            { path: "/admin/ecommerce/video-replication", keywords: "视频 复刻 爆款 剪辑 计费 模型 配置", label: "视频复刻配置", shortLabel: "复刻", icon: <Film className="size-4" /> },
+            { path: "/admin/ecommerce/clip-knowledge", keywords: "视频 剪辑 知识库 规则 风格", label: "剪辑知识库", shortLabel: "剪辑", icon: <Scissors className="size-4" /> },
         ],
     },
     {

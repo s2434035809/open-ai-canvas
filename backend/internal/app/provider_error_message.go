@@ -61,11 +61,66 @@ func providerErrorStatusPhrase(value any) bool {
 	return false
 }
 
+const (
+	providerRejectedRequestMessage = "模型服务拒绝了请求，请检查模型和参数"
+	providerModerationMessage      = "模型内容安全检查未通过，请调整描述或参考素材后重试"
+	providerChatReplyMessage       = "模型返回了聊天回复而非图片，请重试或更换图像模型"
+)
+
 func providerErrorWithDetail(fallback, raw string) string {
-	if message, ok := providerPayloadErrorCategory(raw); ok {
+	message, ok := providerPayloadErrorCategory(raw)
+	if !ok || (message == providerRejectedRequestMessage && providerOnlyGenericRequestType(raw)) {
+		detail := providerErrorDetail(raw)
+		switch {
+		case providerChineseModerationRefusal(detail):
+			message, ok = providerModerationMessage, true
+		case providerChatReplyInsteadOfImage(providerErrorCode(raw), detail):
+			message, ok = providerChatReplyMessage, true
+		}
+	}
+	if ok {
 		fallback = message
 	}
 	return appendProviderErrorDetail(fallback, raw)
+}
+
+func providerOnlyGenericRequestType(raw string) bool {
+	normalized := strings.ToLower(raw)
+	if !strings.Contains(normalized, "invalid_request_error") {
+		return false
+	}
+	_, ok := providerPayloadErrorCategory(strings.ReplaceAll(normalized, "invalid_request_error", ""))
+	return !ok
+}
+
+func providerErrorCode(raw string) string {
+	var payload map[string]any
+	if json.Unmarshal([]byte(strings.TrimSpace(raw)), &payload) != nil {
+		return ""
+	}
+	if nested, ok := payload["error"].(map[string]any); ok {
+		if code, ok := nested["code"].(string); ok {
+			return strings.TrimSpace(code)
+		}
+	}
+	code, _ := payload["code"].(string)
+	return strings.TrimSpace(code)
+}
+
+func providerChineseModerationRefusal(message string) bool {
+	return strings.Contains(message, "内容安全检查未通过") ||
+		(strings.Contains(message, "安全策略") && strings.Contains(message, "拦截")) ||
+		(strings.Contains(message, "违反") && (strings.Contains(message, "防护限制") || strings.Contains(message, "内容政策")))
+}
+
+func providerChatReplyInsteadOfImage(code, message string) bool {
+	if strings.EqualFold(code, "upstream_text_reply") {
+		return true
+	}
+	image := strings.Contains(message, "图片") || strings.Contains(message, "照片") || strings.Contains(message, "图像")
+	asksUpload := strings.Contains(message, "请上传") && (strings.Contains(message, "我会") || strings.Contains(message, "我将") || strings.Contains(message, "我可以"))
+	chatOnly := strings.Contains(message, "无法") && (strings.Contains(message, "对话") || strings.Contains(message, "聊天"))
+	return image && (asksUpload || chatOnly)
 }
 
 func appendProviderErrorDetail(fallback, raw string) string {

@@ -115,6 +115,7 @@ type providerAnalyticsContext struct {
 	ProtocolReceipt       *protocolHTTPReceipt
 	ConcurrencyLimit      int
 	GenerationContentJSON string
+	CostRecorder          func(model.ApiCallLog)
 }
 
 func withProviderProtocol(ctx context.Context, metadata protocol.Metadata) context.Context {

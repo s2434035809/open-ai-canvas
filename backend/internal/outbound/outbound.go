@@ -587,6 +587,11 @@ func configuredProxyHost(host string) bool {
 	return false
 }
 
+// ResolveOutboundHost 按默认出站策略解析主机，只返回允许访问的地址。
+func ResolveOutboundHost(ctx context.Context, host string) ([]net.IP, error) {
+	return resolveOutboundHost(ctx, host)
+}
+
 func ValidateOutboundHost(host string) error {
 	_, err := resolveOutboundHost(context.Background(), host)
 	return err

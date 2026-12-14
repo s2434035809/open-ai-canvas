@@ -12,6 +12,12 @@ export type EcommerceReferenceScreen = {
     screenIndex: number;
     top: number;
     bottom: number;
+    topPixel?: number;
+    bottomPixel?: number;
+    width?: number;
+    height?: number;
+    textLayerVersion?: number;
+    textRegions?: Array<{ id: string; sourceText: string; confidence: number; polygon: Array<[number, number]> }>;
     content: string;
     layout: string;
     visual: string;
@@ -37,9 +43,13 @@ export const defaultEcommerceCreativeOptions: EcommerceCreativeOptions = {
     informationDensity: "balanced",
     layoutStyle: "auto",
 };
-export type EcommercePackageProduct = Pick<EcommerceDraft, "productName" | "category" | "brand" | "materials" | "specifications" | "packaging" | "audience" | "scene" | "claims"> & { style: string };
-export type EcommercePackageSlot = { kind: "main" | "detail"; ratio: string; title?: string; description?: string };
-export type EcommercePackageRecognition = { product: EcommercePackageProduct; outline: { title: string; description: string }[] };
+export type EcommercePackageProduct = Pick<EcommerceDraft, "productName" | "category" | "brand" | "materials" | "specifications" | "packaging" | "audience" | "scene" | "claims"> & {
+    style: string;
+    geometryLock?: string;
+    printedTexts?: string;
+};
+export type EcommercePackageSlot = { kind: "main" | "detail"; ratio: string; title?: string; description?: string; referenceScreen?: EcommerceReferenceScreen };
+export type EcommercePackageRecognition = { product: EcommercePackageProduct; outline: { title: string; description: string; ratio?: string; referenceScreen?: EcommerceReferenceScreen }[]; referenceSummary?: string };
 
 export type EcommerceDraft = {
     productName: string;
@@ -57,12 +67,17 @@ export type EcommerceDraft = {
     scene: string;
     pricePosition: string;
     lockedDetails: string;
+    geometryLock?: string;
+    printedTexts?: string;
+    webSearch?: boolean;
+    webSearchPlatforms?: string[];
     platform: string;
     region: string;
     imageType: string;
     count: number;
     /** 详情长图按实际屏数生成时为 0，自定义时为所选张数。 */
     detailScreenCount?: number;
+    detailCreationMode?: "free" | "reference";
     language: string;
     noText: boolean;
     agentModel: string;
@@ -81,7 +96,7 @@ export type EcommerceDraft = {
     layoutReferences?: EcommerceReference[];
     skus: EcommerceSku[];
     typeOptions?: Record<string, string>;
-    autoPackage?: { slots: EcommercePackageSlot[] };
+    autoPackage?: { slots: EcommercePackageSlot[]; referenceAnalysisVersion?: number; referenceTaskId?: string; referenceSummary?: string };
     creativeOptions?: EcommerceCreativeOptions;
     cloneOptions?: { copyMode: string; ratioMode: string };
     referenceMode?: EcommerceReferenceMode;
@@ -129,6 +144,21 @@ export type EcommercePlanImage = {
     resourceId?: string;
     deliveryStatus?: "pending" | "delivered";
     referenceScreen?: EcommerceReferenceScreen;
+    referenceCopy?: Array<{ id: string; text: string; role: string }>;
+    sceneAdaptation?: string;
+    productView?: EcommerceReferenceScreen["productView"];
+    bottomJoin?: string;
+    freeDetailShot?: {
+        role?: string;
+        camera?: string;
+        layout?: string;
+        subject?: string;
+        interaction?: string;
+        evidence?: string;
+        buyerQuestion?: string;
+        humanFraming?: string;
+        copySlots?: Array<{ id: string; role: string; text: string; position: string }>;
+    };
     layoutReferenceId?: string;
     sourceDraft?: EcommerceDraft;
     /** Set only on images read from an archived round; edits must patch that round. */
@@ -317,6 +347,24 @@ export function confirmEcommerceExecution(projectId: string, decision: "exclude"
 
 export function retryEcommerceExecution(projectId: string, taskId?: string) {
     return http.post<EcommerceProject>(`/ecommerce/projects/${encodeURIComponent(projectId)}/execution/retry`, {}, { params: { taskId } });
+}
+
+export type EcommerceRegenerateImageInput = {
+    imageId: string;
+    taskId?: string;
+    clientSubmissionId?: string;
+    prompt: string;
+    copy: string;
+    imageModel?: string;
+    model?: string;
+    logicalModelId?: string;
+    channelId?: string;
+    ratio?: string;
+    resolution?: string;
+};
+
+export function regenerateEcommerceExecutionImage(projectId: string, input: EcommerceRegenerateImageInput) {
+    return http.post<{ project: EcommerceProject; task: import("./task-center").GenerationTask }>(`/ecommerce/projects/${encodeURIComponent(projectId)}/execution/regenerate`, input);
 }
 
 export function listEcommerceProjects() {

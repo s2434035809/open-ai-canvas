@@ -4,30 +4,97 @@
 
 [data-admin-root] .admin-page-actions .admin-global-search {
     display: flex;
-    min-width: 12rem;
     align-items: center;
-    flex: 1 1 auto;
-    width: auto;
-    max-width: 44rem;
+    flex: 0 1 260px;
+    width: 260px;
+    min-width: 12rem;
+    max-width: 280px;
 }
 
 [data-admin-root] .admin-page-actions .admin-global-search .ant-select {
     width: 100%;
-}
-
-[data-admin-root] .admin-page-actions .admin-global-search .ant-select-selector,
-[data-admin-root] .admin-page-actions .admin-global-search .ant-input-affix-wrapper {
-    min-height: var(--admin-control-h);
     height: var(--admin-control-h);
 }
 
+/* AntD v6 AutoComplete 外层只作容器，边框与底色统一交给内部 .ant-input-affix-wrapper，避免双重框与基线错位 */
+[data-admin-root] .admin-page-actions .admin-global-search .ant-select-selector {
+    min-height: var(--admin-control-h);
+    height: var(--admin-control-h);
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-select-selection-search {
+    inset-inline-start: 0 !important;
+    inset-inline-end: 0 !important;
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-input-affix-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: var(--admin-control-h);
+    height: var(--admin-control-h);
+    padding: 0 10px !important;
+    border: 1px solid var(--admin-border-subtle) !important;
+    border-radius: var(--admin-radius-lg) !important;
+    background: var(--admin-layer-2) !important;
+    box-shadow: none !important;
+    transition:
+        border-color var(--admin-motion),
+        background-color var(--admin-motion);
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-input-affix-wrapper:hover {
+    border-color: var(--admin-border-strong) !important;
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-input-affix-wrapper-focused {
+    border-color: var(--admin-accent) !important;
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-input-prefix {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-end: 0 !important;
+    color: var(--admin-text-muted);
+    flex-shrink: 0;
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-input-suffix {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: 4px !important;
+}
+
 [data-admin-root] .admin-page-actions .admin-global-search .ant-input {
-    height: calc(var(--admin-control-h) - 2px);
+    height: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 13px;
+    line-height: 1.4 !important;
+    color: var(--admin-text);
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-input::placeholder {
+    color: var(--admin-text-muted);
+}
+
+[data-admin-root] .admin-page-actions .admin-global-search .ant-select-clear {
+    inset-inline-end: 10px;
+    background: transparent;
 }
 
 @media (min-width: 1024px) {
     [data-admin-root] .admin-page-actions {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         flex-wrap: nowrap;
         justify-content: flex-end;
     }

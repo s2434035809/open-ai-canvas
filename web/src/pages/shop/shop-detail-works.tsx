@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { getActiveUserScope } from "@/lib/user-scope";
-import { exportEcommerceLongImage, startEcommerceDownload, type EcommerceExportItem } from "@/pages/meiye-commerce/export";
+import { downloadEcommercePackage, exportEcommerceLongImage, type EcommerceExportItem } from "@/pages/meiye-commerce/export";
 import { readStreamedScreens } from "@/pages/meiye-commerce/stream-plan";
 import { outputResourceId } from "@/pages/meiye-commerce/tryon/tryon-runtime";
 import {
@@ -39,6 +39,7 @@ import { useEffectiveConfig } from "@/stores/use-config-store";
 import { useCommerceDisplayConfig } from "@/pages/meiye-commerce/admin-models";
 import { generationErrorMessage } from "@/lib/generation-error";
 import { findDetailPlanImage, regenerateDetailImage } from "./detail-regenerate";
+import { DetailPreviewImage, DetailResultContent } from "./detail-preview-image";
 
 const TERMINAL = new Set(["succeeded", "failed", "cancelled"]);
 const DETAIL_THINKING_STEPS = COMMERCE_THINKING_STEPS.map((step, index) => (index === 2 ? { label: "整理版式", detail: "根据参考素材安排商品、文案和留白" } : step));
@@ -130,6 +131,7 @@ export function ShopDetailWorks({
         };
     }, [cacheScope]);
     const [exporting, setExporting] = useState(false);
+    const [packaging, setPackaging] = useState(false);
     const executionActions = useRef(new Set<string>());
     const [actionPending, setActionPending] = useState<Record<string, boolean>>({});
     const deletingBatches = useRef(new Set<string>());
@@ -268,13 +270,33 @@ export function ShopDetailWorks({
     const idsKey = taskIds.join("|");
     useEffect(() => {
         if (!taskIds.length) return;
-        return subscribeGenerationTasks(taskIds, (task) => {
+        const updates = new Map<string, GenerationTask>();
+        let frame = 0;
+        const unsubscribe = subscribeGenerationTasks(taskIds, (task) => {
             if (getActiveUserScope() !== cacheScope) return;
-            setTasks((current) => {
-                const previous = current[task.id];
-                return previous && (previous.updatedAt > task.updatedAt || (previous.status === task.status && previous.updatedAt === task.updatedAt)) ? current : { ...current, [task.id]: task };
+            const pending = updates.get(task.id);
+            if (!pending || pending.updatedAt <= task.updatedAt) updates.set(task.id, task);
+            if (frame) return;
+            // History restoration can return hundreds of task receipts together.
+            // Commit once per frame instead of rebuilding every card per receipt.
+            frame = window.requestAnimationFrame(() => {
+                frame = 0;
+                const batch = [...updates.values()];
+                updates.clear();
+                if (getActiveUserScope() !== cacheScope) return;
+                setTasks((current) => {
+                    const changed = batch.filter((next) => {
+                        const previous = current[next.id];
+                        return !previous || (previous.updatedAt <= next.updatedAt && (previous.status !== next.status || previous.updatedAt !== next.updatedAt));
+                    });
+                    return changed.length ? { ...current, ...Object.fromEntries(changed.map((next) => [next.id, next])) } : current;
+                });
             });
         });
+        return () => {
+            unsubscribe();
+            window.cancelAnimationFrame(frame);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [idsKey, cacheScope]);
 
@@ -331,10 +353,17 @@ export function ShopDetailWorks({
         link.click();
         link.remove();
     };
-    const exportAll = () => {
-        if (!done.length) return;
-        startEcommerceDownload(exportItems(done));
-        message.success(`开始导出 ${done.length} 张`);
+    const exportAll = async () => {
+        if (!done.length || packaging) return;
+        setPackaging(true);
+        try {
+            await downloadEcommercePackage(latest?.project.name || "详情图", exportItems(done));
+            message.success(`开始导出 ${done.length} 张`);
+        } catch (cause) {
+            message.error(cause instanceof Error ? cause.message : "打包导出失败");
+        } finally {
+            setPackaging(false);
+        }
     };
     const longImage = async () => {
         const items = latest?.images.filter((image) => image.status === "done") || [];
@@ -512,8 +541,8 @@ export function ShopDetailWorks({
                     我的详情图 <small>{done.length}</small>
                 </h3>
                 <span className="sdw-tools">
-                    <IconButton title="导出全部（ZIP）" onClick={exportAll} disabled={!done.length}>
-                        <Download className="size-4" />
+                    <IconButton title="导出全部（ZIP）" onClick={() => void exportAll()} disabled={packaging || !done.length}>
+                        {packaging ? <LoaderCircle className="sp-spin size-4" /> : <Download className="size-4" />}
                     </IconButton>
                     <IconButton title="把最近一套拼成长图" onClick={() => void longImage()} disabled={exporting || !latest}>
                         {exporting ? <LoaderCircle className="sp-spin size-4" /> : <Rows3 className="size-4" />}
@@ -648,8 +677,8 @@ export function ShopDetailWorks({
                                                 transition={{ delay: Math.min(index, 12) * 0.025, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                                             >
                                                 {image.status === "done" ? (
-                                                    <>
-                                                        <img className="sdw-thumb" src={resourceVariantUrl(image.resourceId, "thumbnail")} alt={image.plan?.theme || ""} loading="lazy" draggable={false} />
+                                                    <DetailResultContent>
+                                                        <DetailPreviewImage key={image.resourceId} className="sdw-thumb" resourceId={image.resourceId} alt={image.plan?.theme || ""} draggable={false} />
                                                         <button type="button" className="sdw-zoom-hit" aria-label="放大查看" onClick={() => openViewer(image)} />
                                                         <span className="sdw-actions">
                                                             <IconButton title="放大查看" onClick={() => openViewer(image)}>
@@ -674,7 +703,7 @@ export function ShopDetailWorks({
                                                             </IconButton>
                                                         </span>
                                                         {image.plan?.theme ? <span className="sdw-caption">{image.plan.theme}</span> : null}
-                                                    </>
+                                                    </DetailResultContent>
                                                 ) : image.status === "failed" ? (
                                                     <div className="sdw-error" role="alert">
                                                         <CircleAlert aria-hidden />

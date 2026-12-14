@@ -6,6 +6,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -126,6 +127,9 @@ func (s *Service) uploadResourceFile(userID, reservationID, fileName string, siz
 		resource, _, err := s.storeResource(userID, kind, fileName, mimeType, size, width, height, durationMs, file, uploadKey, false, reservationID)
 		return resource, err
 	}
+	if normalizedReader, normalizedSize, normW, normH, changed := peekAndNormalizeJPEGUpload(file, size, mimeType); changed {
+		file, size, width, height = normalizedReader, normalizedSize, normW, normH
+	}
 	day, err := s.reserveChunkedUploadQuota(userID, size)
 	if err != nil {
 		return nil, err
@@ -245,6 +249,13 @@ func (s *Service) OpenResource(userID string, id string) (*model.Resource, io.Re
 		return nil, nil, err
 	}
 	return stream.Resource, stream.Body, nil
+}
+
+func (s *Service) openResourceContext(ctx context.Context, userID, id string) (*model.Resource, io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	return s.OpenResource(userID, id)
 }
 
 func (s *Service) OpenResourceRange(userID string, id string, rangeHeader string) (*ResourceStream, error) {

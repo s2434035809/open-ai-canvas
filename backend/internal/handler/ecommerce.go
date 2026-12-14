@@ -13,6 +13,9 @@ import (
 )
 
 func RegisterEcommerceRoutes(r *gin.RouterGroup, svc *service.Service) {
+	RegisterShopClipRoutes(r, svc)
+	RegisterShopClipKnowledgeRoutes(r, svc)
+	RegisterShopClipPricingRoutes(r, svc)
 	registerEcommerceExecutionRoutes(r, svc)
 	registerEcommerceTextRoutes(r, svc)
 	skillAdmin := r.Group("", requireSkillAdministration(svc))

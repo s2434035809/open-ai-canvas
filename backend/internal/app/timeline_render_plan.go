@@ -55,7 +55,10 @@ type renderProject struct {
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// Fit 是画面适配输出画幅的方式：auto（默认，见 renderSegmentFit）、pad（留边）、crop（裁切铺满）。
-	Fit string `json:"fit,omitempty"`
+	Fit               string            `json:"fit,omitempty"`
+	BurnSubtitleStyle string            `json:"burnSubtitleStyle,omitempty"`
+	BurnSubtitleFont  string            `json:"burnSubtitleFont,omitempty"`
+	BurnText          *ViralCaptionPlan `json:"burnText,omitempty"`
 }
 
 type renderSource struct {

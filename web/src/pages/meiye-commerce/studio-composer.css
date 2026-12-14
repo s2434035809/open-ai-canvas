@@ -1,27 +1,117 @@
 .commerce-studio-home .miora-studio-quick-row {
-    container-type: inline-size;
+    display: grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.commerce-studio-home .miora-studio-quick-card {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 11px;
+    min-height: 60px;
+    padding: 11px 13px;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--user-border) 92%, transparent);
+    background: color-mix(in srgb, var(--user-surface) 84%, transparent);
+    backdrop-filter: blur(12px);
+    text-align: left;
+    transition:
+        transform 160ms ease,
+        border-color 160ms ease,
+        background-color 160ms ease,
+        box-shadow 160ms ease;
+}
+
+.commerce-studio-home .miora-studio-quick-card:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--miora-brand, #fa7014) 48%, var(--user-border-strong));
+    background: color-mix(in srgb, var(--user-surface-hover) 94%, transparent);
+    box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.45);
+}
+
+.commerce-studio-home .miora-studio-quick-thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--miora-brand, #fa7014) 12%, var(--user-surface-muted));
+    border: 1px solid color-mix(in srgb, var(--miora-brand, #fa7014) 20%, transparent);
+    color: var(--miora-brand, #fa7014);
+    transition:
+        background-color 160ms ease,
+        border-color 160ms ease;
+}
+
+.commerce-studio-home .miora-studio-quick-card:hover .miora-studio-quick-thumb {
+    background: color-mix(in srgb, var(--miora-brand, #fa7014) 18%, var(--user-surface-muted));
+    border-color: color-mix(in srgb, var(--miora-brand, #fa7014) 36%, transparent);
+}
+
+.commerce-studio-home .miora-studio-quick-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 2px;
 }
 
 .commerce-studio-home .miora-studio-quick-copy > * {
-    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-@media (min-width: 1101px) {
-    .commerce-studio-home .miora-studio-quick-row:has(> :nth-child(5)) .miora-studio-quick-card {
-        padding-inline: var(--space-2);
-        gap: var(--space-1);
+.commerce-studio-home .miora-studio-quick-copy strong {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+}
+
+.commerce-studio-home .miora-studio-quick-copy span {
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--user-ink-muted);
+}
+
+.commerce-studio-home .commerce-studio-quick-arrow {
+    flex-shrink: 0;
+    color: var(--user-ink-soft);
+    opacity: 0.45;
+    transition:
+        transform 160ms ease,
+        opacity 160ms ease,
+        color 160ms ease;
+}
+
+.commerce-studio-home .miora-studio-quick-card:hover .commerce-studio-quick-arrow {
+    opacity: 0.95;
+    color: var(--miora-brand, #fa7014);
+    transform: translateX(2px);
+}
+
+@media (max-width: 860px) {
+    .commerce-studio-home .miora-studio-quick-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .commerce-studio-home .miora-studio-quick-row:has(> :nth-child(5)) .miora-studio-quick-thumb {
-        width: var(--space-7);
-        height: var(--space-7);
+    .commerce-studio-home .miora-studio-quick-card:last-child:nth-child(odd) {
+        grid-column: auto;
     }
+}
 
-    @container (width < 760px) {
-        .commerce-studio-home .miora-studio-quick-card {
-            flex-direction: column;
-            text-align: center;
-        }
+@media (max-width: 520px) {
+    .commerce-studio-home .miora-studio-quick-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .commerce-studio-home .miora-studio-quick-card,
+    .commerce-studio-home .miora-studio-quick-thumb,
+    .commerce-studio-home .commerce-studio-quick-arrow {
+        transition: none;
+        transform: none;
     }
 }
 

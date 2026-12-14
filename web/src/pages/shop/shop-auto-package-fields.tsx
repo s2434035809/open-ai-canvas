@@ -7,18 +7,40 @@ import { Select } from "@/components/ui/base/select";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { displayImageSizeChoices, formatCommerceCredits, imageSizeLabel, languages, options, platforms } from "@/pages/meiye-commerce/catalog";
 import type { EcommercePackageProduct, EcommercePackageSlot } from "@/services/api/meiye-ecommerce";
+import { resourceVariantUrl } from "@/services/api/meiye-resources";
 
 import "./shop-auto-package-fields.css";
 
 const packagePlatforms = [
     ["taobao", "淘宝"],
     ["douyin", "抖音"],
+    ["doudian", "抖店"],
+    ["xiaohongshu", "小红书"],
+    ["pdd", "拼多多"],
+    ["jd", "京东"],
     ["tiktok", "TikTok Shop"],
     ["amazon", "Amazon"],
     ["temu", "Temu"],
     ["shopee", "Shopee"],
     ["lazada", "Lazada"],
 ] as const;
+
+export const ECOMMERCE_WEB_SEARCH_PLATFORMS = [
+    ["douyin", "抖音"],
+    ["doudian", "抖店"],
+    ["xiaohongshu", "小红书"],
+    ["pdd", "拼多多"],
+    ["taobao", "淘宝/天猫"],
+    ["jd", "京东"],
+] as const;
+
+export function defaultWebSearchPlatforms(platform: string): string[] {
+    const normalized = platform === "tmall" ? "taobao" : platform;
+    const known = new Set<string>(ECOMMERCE_WEB_SEARCH_PLATFORMS.map(([id]) => id));
+    const defaults = ["douyin", "doudian", "xiaohongshu", "pdd"];
+    if (known.has(normalized) && !defaults.includes(normalized)) return [normalized, ...defaults.slice(0, 3)];
+    return defaults;
+}
 
 export const packageLanguages = [
     ...languages,
@@ -61,6 +83,7 @@ type OutputControlsProps = {
     detailMinimum?: number;
     detailCountMode?: { automatic: boolean; onToggle: () => void };
     detailHint?: string;
+    referenceScreens?: EcommercePackageSlot[];
 };
 
 export function PackageOutputControls({
@@ -80,6 +103,7 @@ export function PackageOutputControls({
     detailMinimum,
     detailCountMode,
     detailHint,
+    referenceScreens,
 }: OutputControlsProps) {
     const mainCount = showMain ? mainRatios.length : 0;
     const detailCount = showDetail ? detailRatios.length : 0;
@@ -102,7 +126,32 @@ export function PackageOutputControls({
                 </div>
             </div>
             {showMain ? <PackageOutputRow label="主图" preferredRatio="1:1" ratios={mainRatios} available={availableRatios} maximum={maxCount - detailCount} minimum={detailCount ? 0 : 1} locked={mainCountLocked} onChange={onMainRatiosChange} /> : null}
-            {showDetail ? (
+            {showDetail && referenceScreens ? (
+                <div className="sap-output-row sap-ratio-row">
+                    <strong className="sap-output-label">参考分屏</strong>
+                    <div className="sap-reference-analysis" aria-live="polite">
+                        <output>{referenceScreens.length ? `已识别 ${referenceScreens.length} 屏` : "待分析"}</output>
+                        <ol className="sap-reference-screens">
+                            {referenceScreens.map((slot, index) => {
+                                const screen = slot.referenceScreen;
+                                if (!screen?.width || !screen.height) return null;
+                                return (
+                                    <li key={`${screen.sourceResourceId}-${screen.screenIndex}`}>
+                                        <div className="sap-reference-crop" style={{ aspectRatio: `${screen.width}/${screen.height}` }}>
+                                            <img src={resourceVariantUrl(screen.sourceResourceId, "thumbnail")} alt={`参考第 ${index + 1} 屏`} style={{ transform: `translateY(-${screen.top * 100}%)` }} />
+                                        </div>
+                                        <span>
+                                            第 {index + 1} 屏 · {screen.width}:{screen.height}
+                                        </span>
+                                        <small>{slot.title}</small>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                        {detailHint ? <p className="sap-ratio-hint">{detailHint}</p> : null}
+                    </div>
+                </div>
+            ) : showDetail ? (
                 <PackageOutputRow
                     label="详情图"
                     preferredRatio="3:4"
@@ -293,7 +342,7 @@ const productGroups: { label: string; fields: ProductField[] }[] = [
     {
         label: "如何呈现",
         fields: [
-            { key: "style", label: "视觉风格", placeholder: "例如：留白、低饱和配色", limit: 200 },
+            { key: "style", label: "视觉与字体风格", placeholder: "例如：高对比现代衬线/几何细黑字体、低饱和奶油灰蓝配色", limit: 200 },
             { key: "audience", label: "目标人群", placeholder: "例如：通勤人群、户外爱好者", limit: 200 },
             { key: "scene", label: "适用场景", placeholder: "例如：通勤、露营、办公室", limit: 200 },
         ],
@@ -301,7 +350,7 @@ const productGroups: { label: string; fields: ProductField[] }[] = [
 ];
 
 export function packageProductFieldCount(product: EcommercePackageProduct) {
-    return productGroups.reduce((count, group) => count + group.fields.filter((field) => product[field.key].trim()).length, product.claims.trim() ? 1 : 0);
+    return productGroups.reduce((count, group) => count + group.fields.filter((field) => (product[field.key] || "").trim()).length, product.claims.trim() ? 1 : 0);
 }
 
 type ProductModalProps = {

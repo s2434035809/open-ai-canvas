@@ -174,6 +174,9 @@ type VideoReferenceConfig struct {
 	MaxAudios             int   `json:"maxAudios"`
 	MaxAudioBytes         int64 `json:"maxAudioBytes"`
 	MaxTotalAudioDuration *int  `json:"maxTotalAudioDurationSeconds,omitempty"`
+	MaxVideoDuration      int   `json:"maxVideoDurationSeconds"`
+	MaxAudioDuration      int   `json:"maxAudioDurationSeconds"`
+	MaxVideoOutputTotal   int   `json:"maxVideoOutputTotalSeconds,omitempty"`
 }
 
 // DefaultVideoPromptMaxChars 是普通视频模型提示词字符数的默认上限。

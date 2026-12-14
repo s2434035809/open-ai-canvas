@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ShopCanvasGlyph } from "./shop-canvas-glyph";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { resourceStorageKey, resolveResourceVariantUrl } from "@/services/api/meiye-resources";
-import { commerceConnectionPath } from "./shop-canvas-graph";
-import type { ShopWorkflow } from "./shop-canvas-workflows";
-import type { CanvasLayer } from "@/pages/meiye-commerce/result-canvas";
+import { resourceStorageKey, resolveResourceVariantUrl, type ResourceAccessVariant } from "@/services/api/resources";
 
-export function ShopWorkflowGraph({ workflow, onSelect }: { workflow: ShopWorkflow; onSelect?: (node: CanvasLayer) => void }) {
+import type { ShopWorkflow } from "./shop-canvas-workflows";
+import type { CanvasLayer } from "@/pages/shop/shop-workflow-layer";
+import "@/components/mode/mode-shell.css";
+import "./shop-workflow-preview.css";
+
+type WorkflowMediaUrl = (id: string, variant: ResourceAccessVariant) => string;
+const ownMediaUrl: WorkflowMediaUrl = (id, variant) => resolveResourceVariantUrl(resourceStorageKey(id), variant);
+
+export function ShopWorkflowGraph({ workflow, onSelect, mediaUrl = ownMediaUrl }: { workflow: ShopWorkflow; onSelect?: (node: CanvasLayer) => void; mediaUrl?: WorkflowMediaUrl }) {
     const bounds = useMemo(() => {
         const nodes = workflow.nodes;
         const left = Math.min(0, ...nodes.map((n) => n.x)) - 30,
@@ -45,8 +50,8 @@ export function ShopWorkflowGraph({ workflow, onSelect }: { workflow: ShopWorkfl
                         {node.prompt ? `：${node.prompt}` : ""}
                     </title>
                     <rect width={240} height={180} rx={14} fill="var(--ms-surface)" stroke="var(--ms-border)" />
-                    {node.resourceId && node.type !== "video" ? (
-                        <image href={resolveResourceVariantUrl(resourceStorageKey(node.resourceId), "thumbnail")} x={8} y={8} width={224} height={130} preserveAspectRatio="xMidYMid meet" />
+                    {(node.resourceId && node.type !== "video") || node.sampleUrl ? (
+                        <image href={node.resourceId ? mediaUrl(node.resourceId, onSelect ? "original" : "thumbnail") : node.sampleUrl} x={8} y={8} width={224} height={130} preserveAspectRatio="xMidYMid meet" />
                     ) : (
                         <>
                             <circle cx={120} cy={65} r={22} fill="var(--ms-accent-soft)" />
@@ -76,7 +81,9 @@ function zoomPreviewAt(viewport: typeof INITIAL_VIEWPORT, zoom: number, point: P
     return { x: point.x - (point.x - viewport.x) * ratio, y: point.y - (point.y - viewport.y) * ratio, zoom: nextZoom };
 }
 
-function ShopWorkflowPreviewContent({ workflow, onCopy, busy }: { workflow: ShopWorkflow; onCopy: () => void; busy: boolean }) {
+type PreviewOptions = { onCopy?: () => void; busy?: boolean; actions?: ReactNode; notice?: ReactNode; mediaUrl?: WorkflowMediaUrl };
+
+function ShopWorkflowPreviewContent({ workflow, onCopy, busy, actions, notice, mediaUrl = ownMediaUrl }: PreviewOptions & { workflow: ShopWorkflow }) {
     const [viewport, setViewport] = useState(INITIAL_VIEWPORT);
     const viewportRef = useRef(viewport);
     const stageRef = useRef<HTMLDivElement>(null);
@@ -134,15 +141,15 @@ function ShopWorkflowPreviewContent({ workflow, onCopy, busy }: { workflow: Shop
             <header>
                 <span>
                     <ShopCanvasGlyph name="lock" size={15} />
-                    只读模式，如需创建请点击复制项目
+                    {onCopy ? "只读模式，如需创建请点击复制项目" : "审核预览"}
                 </span>
-                <button onClick={onCopy} disabled={busy}>
+                <div className="sp-workflow-preview-actions">{actions}{onCopy && <button className="sp-workflow-preview-copy" onClick={onCopy} disabled={busy}>
                     <ShopCanvasGlyph name="duplicate" size={16} />
                     {busy ? "正在复制…" : "复制项目"}
-                </button>
+                </button>}</div>
             </header>
             <div className="sp-workflow-brief">
-                <p>{workflow.description}</p>
+                {notice}<p>{workflow.description}</p>
                 {workflow.requirements?.length ? <p>准备素材：{workflow.requirements.join(" · ")}</p> : null}
                 {workflow.limitation ? <p className="sp-workflow-limit">{workflow.limitation}</p> : null}
                 <small>拖动画布移动，滚轮或双指缩放，点击节点查看用途与提示词。</small>
@@ -218,15 +225,15 @@ function ShopWorkflowPreviewContent({ workflow, onCopy, busy }: { workflow: Shop
                     event.stopPropagation();
                 }}
             >
-                <div className="sp-workflow-preview-content" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
-                    <ShopWorkflowGraph workflow={workflow} onSelect={setSelected} />
+                <div className="sp-workflow-preview-content" style={{ left: viewport.x, top: viewport.y, width: `${viewport.zoom * 100}%`, height: `${viewport.zoom * 100}%` }}>
+                    <ShopWorkflowGraph workflow={workflow} onSelect={setSelected} mediaUrl={mediaUrl} />
                 </div>
             </div>
             {selected ? (
                 <aside className="sp-workflow-node-detail" aria-label="工作流节点详情">
                     <strong>{selected.text}</strong>
-                    <p>{selected.draftKind === "upload-card" ? "复制项目后，在此节点上传自己的图片或视频。已连接的生成节点会使用这份素材。" : selected.prompt || (selected.type === "text" ? selected.text : "复制后可选择模型、补充提示词与参考素材。")}</p>
-                    <small>{selected.inputs?.length || 0} 个上游输入 · 预览不可修改</small>
+                    <p>{selected.draftKind === "upload-card" ? (selected.sampleUrl ? "复制项目后，在此节点替换自己的商品图片。已连接的生成节点会使用这张图片。" : "复制项目后，在此节点上传自己的图片或视频。已连接的生成节点会使用这份素材。") : selected.prompt || (selected.type === "text" ? selected.text : "复制后可选择模型、补充提示词与参考素材。")}</p>
+                    {selected.resourceId && (selected.type === "video" ? <video controls preload="metadata" src={mediaUrl(selected.resourceId, "playback")} /> : <img alt={selected.text || "工作流素材"} src={mediaUrl(selected.resourceId, "original")} />)}
                 </aside>
             ) : null}
             <footer>
@@ -246,10 +253,15 @@ function ShopWorkflowPreviewContent({ workflow, onCopy, busy }: { workflow: Shop
     );
 }
 
-export function ShopWorkflowPreview({ workflow, onClose, onCopy, busy }: { workflow: ShopWorkflow | null; onClose: () => void; onCopy: () => void; busy: boolean }) {
+export function ShopWorkflowPreview({ workflow, onClose, title, placeholder, ...options }: PreviewOptions & { workflow: ShopWorkflow | null; onClose: () => void; title?: string; placeholder?: ReactNode }) {
     return (
-        <AppModal open={Boolean(workflow)} onCancel={onClose} footer={null} width="min(1440px, 96vw)" style={{ top: 24 }} title={workflow?.name} destroyOnHidden>
-            {workflow ? <ShopWorkflowPreviewContent key={workflow.id} workflow={workflow} onCopy={onCopy} busy={busy} /> : null}
+        <AppModal open={Boolean(workflow || title)} onCancel={onClose} footer={null} width="min(1440px, 96vw)" style={{ top: 24 }} title={title || workflow?.name} destroyOnHidden>
+            {workflow ? <ShopWorkflowPreviewContent key={workflow.id} workflow={workflow} {...options} /> : placeholder}
         </AppModal>
     );
+}
+
+function commerceConnectionPath(from: { x: number; y: number }, to: { x: number; y: number }) {
+    const bend = Math.max(56, Math.abs(to.x - from.x) * 0.48);
+    return `M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`;
 }

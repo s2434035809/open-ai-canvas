@@ -58,7 +58,10 @@ type CreationDetail struct {
 	Submissions []CreationSubmissionOutput `json:"submissions"`
 }
 type creationTaskPreparation struct {
-	Order *model.BillingOrder
+	Order              *model.BillingOrder
+	ReferenceTextLayer *referenceTextContract
+	// Server-only preflight before the new ecommerce project exists.
+	Ecommerce bool
 	// Quoting a frozen batch reserves no active slots; actual admission still
 	// enforces the per-user limit atomically before any charge.
 	DeferActiveTaskLimit bool

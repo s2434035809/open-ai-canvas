@@ -25,12 +25,16 @@ import (
 	"yingce/backend/internal/skills"
 	"yingce/backend/internal/sms"
 	"yingce/backend/internal/tools"
+	"yingce/backend/internal/videoparser"
 	"yingce/backend/internal/workbench"
 )
 
 type Service struct {
 	repo                     *repository.Repository
 	dataDir                  string
+	douyin                   douyinState
+	videoLinkParserOnce      sync.Once
+	videoLinkParserSvc       *videoparser.Service
 	cancelMu                 sync.Mutex
 	registrationMu           sync.Mutex
 	emailCodeMu              sync.Mutex
@@ -139,6 +143,7 @@ type CreateTaskRequest struct {
 	// callerHoldsStorageMu 只给已经持有 Service.storageMu 的内部调用设置。
 	// 文件容量检查不能再锁一次，否则审批改参数会自锁。
 	callerHoldsStorageMu  bool
+	studioAssetApproval   bool
 	ProjectID             string         `json:"projectId"`
 	Type                  string         `json:"type"`
 	Operation             string         `json:"operation"`
@@ -148,6 +153,7 @@ type CreateTaskRequest struct {
 	LogicalModelID        string         `json:"logicalModelId"`
 	MaxChargeMicrocredits *int64         `json:"maxChargeMicrocredits,omitempty"`
 	IdempotencyKey        string         `json:"idempotencyKey,omitempty"`
+	ClientSubmissionID    string         `json:"clientSubmissionId,omitempty"`
 	Input                 map[string]any `json:"input"`
 	TraceID               string         `json:"-"`
 	RequestID             string         `json:"-"`
@@ -220,6 +226,8 @@ func (s *Service) StartWorker() {
 	s.startSkillSyncWorker(ctx)
 	s.startEcommerceSkillSyncWorker(ctx)
 	s.startEcommerceExecutionWorker()
+	s.startVideoReplicationCostRecovery(ctx)
+	s.startVideoReplicationSyncWorker()
 	s.startPaymentWorker(ctx)
 	s.startBillingAutoRefundWorker()
 	s.startArkPortraitWorker()

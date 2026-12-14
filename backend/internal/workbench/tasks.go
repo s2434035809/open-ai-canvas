@@ -14,6 +14,7 @@ import (
 type TaskInput struct {
 	EcommerceProjectID string          `json:"ecommerceProjectId,omitempty"`
 	EcommerceWorkspace bool            `json:"ecommerceWorkspace,omitempty"`
+	ClientSubmissionID string          `json:"clientSubmissionId,omitempty"`
 	Kind               string          `json:"kind"`
 	ToolID             string          `json:"toolId"`
 	PresetID           string          `json:"presetId,omitempty"`
@@ -24,8 +25,9 @@ type TaskInput struct {
 	ChannelID          string          `json:"channelId,omitempty"`
 	ModelChoice        *ModelChoice    `json:"modelChoice,omitempty"`
 	Parameters         map[string]any  `json:"parameters,omitempty"`
-	References         []TaskReference `json:"references,omitempty"`
-	Batch              *TaskBatch      `json:"batch,omitempty"`
+	References         []TaskReference             `json:"references,omitempty"`
+	Batch              *TaskBatch                  `json:"batch,omitempty"`
+	ProviderOptions    map[string]map[string]any   `json:"-"`
 }
 
 // TaskBatch 关联同一次提交拆出的多个任务（例如一次生成 3 条视频），

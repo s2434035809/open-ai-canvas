@@ -72,6 +72,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 	if req.creationPrepare == nil {
 		delete(metadata, "ecommerceResumeAfter")
 	}
+	if req.creationPrepare != nil && req.creationPrepare.ReferenceTextLayer != nil && metadata != nil {
+		metadata["referenceTextLayer"] = req.creationPrepare.ReferenceTextLayer
+	}
 	if stringValue(metadata["source"]) == "ecommerce-agent" && stringValue(metadata["stage"]) == ecommercePackageRecognitionStage {
 		if taskType != "canvas_text" || stringValue(normalizedInput["mode"]) != "text" || taskInputUsesCustomChannel(normalizedInput) || taskInputUsesWorkflowProvider(normalizedInput) {
 			return nil, BadAuthRequest("商品识别须使用后台配置的电商识图模型")
@@ -136,6 +139,9 @@ func (s *Service) CreateTask(userID string, req CreateTaskRequest) (*model.Task,
 		return nil, Forbidden("公共对话只能通过开发者 API 创建")
 	}
 	// 幂等键必须在 prompt 最终确定之后计算，保证指纹与真正落库的任务一致。
+	if strings.TrimSpace(req.IdempotencyKey) == "" && strings.TrimSpace(req.ClientSubmissionID) != "" {
+		req.IdempotencyKey = strings.TrimSpace(req.ClientSubmissionID)
+	}
 	idempotencyKey, err := normalizeTaskIdempotencyKey(req.IdempotencyKey)
 	if err != nil {
 		return nil, err

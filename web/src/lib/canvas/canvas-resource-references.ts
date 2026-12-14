@@ -27,6 +27,7 @@ export type CanvasResourceReference = {
     drawingId?: string;
     drawingRevision?: number;
     text?: string;
+    materialCategory?: string;
     active: boolean;
     sourceType?: CanvasNodeTypeId;
     skill?: Skill;

@@ -145,6 +145,7 @@ export type TaskLog = {
 
 export type CreateTaskInput = {
     idempotencyKey?: string;
+    clientSubmissionId?: string;
     maxChargeMicrocredits?: number;
     projectId?: string;
     type?: string;

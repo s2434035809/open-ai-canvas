@@ -90,6 +90,7 @@ export type ResourceUploadMeta = {
     idempotencyKey?: string;
     expectedUserId?: string;
     signal?: AbortSignal;
+    purpose?: string;
 };
 
 export type BrowserResourceUploadResult = {
@@ -776,11 +777,17 @@ export function playbackVariantUrl(id: string) {
     return `${base}/resources/${encodeURIComponent(id)}/file?variant=playback`;
 }
 
-export async function getResourceBlob(storageKey: string, options: ResourceAccessPurpose | { signal?: AbortSignal; variant?: ResourceAccessVariant; purpose?: ResourceAccessPurpose } = {}) {
+export async function getResourceBlob(
+    storageKey: string,
+    options: ResourceAccessPurpose | { signal?: AbortSignal; variant?: ResourceAccessVariant; purpose?: ResourceAccessPurpose; timeoutMs?: number } = {},
+    legacyVariant?: ResourceAccessVariant,
+    legacyExtra?: { timeoutMs?: number },
+) {
     const id = resourceIdFromStorageKey(storageKey);
     if (!id) return null;
-    const normalized = typeof options === "string" ? { purpose: options } : options;
-    const { signal: abortSignal, variant = "original", purpose = "browser-process" } = normalized;
+    const normalized = typeof options === "string" ? { purpose: options, variant: legacyVariant, timeoutMs: legacyExtra?.timeoutMs } : options;
+    const { signal: abortSignal, variant = "original", purpose = "browser-process", timeoutMs = 60_000 } = normalized;
+    const effectiveTimeout = Math.max(5_000, timeoutMs);
     const access = await getResourceAccess(storageKey, purpose, variant);
     const resolvedUrl = resolveResourceAccessURL(access.url);
     const isPublicSigned = access.url.includes("/public/resources/");
@@ -790,7 +797,7 @@ export async function getResourceBlob(storageKey: string, options: ResourceAcces
     // so both browsers and edge caches can reuse them safely.
     const credentials = !isPublicSigned && (access.delivery === "platform-local" || access.delivery === "platform-proxy") ? "include" : "omit";
     const cacheMode: RequestCache = isPublicSigned || credentials === "omit" ? "default" : "no-store";
-    const signal = abortSignal ? AbortSignal.any([abortSignal, AbortSignal.timeout(60_000)]) : AbortSignal.timeout(60_000);
+    const signal = abortSignal ? AbortSignal.any([abortSignal, AbortSignal.timeout(effectiveTimeout)]) : AbortSignal.timeout(effectiveTimeout);
     let response: Response;
     try {
         response = await fetch(resolvedUrl, { credentials, mode: "cors", cache: cacheMode, signal });

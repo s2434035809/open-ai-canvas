@@ -31,6 +31,8 @@ type ecommerceProviderConfig struct {
 	TextProvider                       *providerConfig
 	ImageProvider                      *providerConfig
 	TextThinkingLevel                  string
+	TextOutputTokens                   int
+	TextMetadata                       map[string]any
 }
 
 func ecommerceDuration(name string, fallback int) time.Duration {
@@ -240,19 +242,55 @@ func ecommerceRequest(ctx context.Context, endpoint, key string, timeout time.Du
 	return nil, 0, last
 }
 
+type ecommerceOutputDeltaKey struct{}
+
+func withEcommerceOutputDelta(ctx context.Context, emit func(string)) context.Context {
+	return context.WithValue(ctx, ecommerceOutputDeltaKey{}, emit)
+}
+
 func (s *Service) ecommerceChatJSON(ctx context.Context, cfg ecommerceProviderConfig, taskID, system, prompt string, images []string, out any) error {
+	return s.ecommerceMultimodalJSON(ctx, cfg, taskID, system, prompt, images, nil, out)
+}
+
+func (s *Service) ecommerceMultimodalJSON(ctx context.Context, cfg ecommerceProviderConfig, taskID, system, prompt string, images, videos []string, out any) error {
+	if len(videos) > 0 && cfg.TextProvider == nil {
+		return errors.New("完整视频理解需要在后台配置支持视频输入的文本模型协议")
+	}
+	if len(videos) > 0 {
+		if err := validateVideoReplicationVisionProtocol(cfg, s.protocolRegistry()); err != nil {
+			return err
+		}
+	}
 	images = ecommerceVisionImages(cfg, images)
 	if cfg.TextProvider != nil {
 		callCtx, cancel := context.WithTimeout(ctx, cfg.TextTimeout)
 		defer cancel()
 		provider := *cfg.TextProvider
 		provider.SystemPrompt = system
-		input := canvasGenerationInput{Mode: "text", Prompt: prompt, Config: provider, TextOptions: canvasTextOptions{ThinkingLevel: cfg.TextThinkingLevel}}
+		limit := cfg.TextOutputTokens
+		if provider.CapabilityConfig != nil && provider.CapabilityConfig.Text != nil && provider.CapabilityConfig.Text.MaxOutputTokens > 0 && limit > provider.CapabilityConfig.Text.MaxOutputTokens {
+			limit = provider.CapabilityConfig.Text.MaxOutputTokens
+		}
+		input := canvasGenerationInput{Mode: "text", Prompt: prompt, Config: provider, MaxOutputTokens: limit, TextOptions: canvasTextOptions{ThinkingLevel: cfg.TextThinkingLevel, MaxOutputTokens: limit}, Metadata: cfg.TextMetadata}
+		if emit, ok := ctx.Value(ecommerceOutputDeltaKey{}).(func(string)); ok {
+			input.StreamText, input.OnTextDelta = true, emit
+		}
 		for _, imageURL := range images {
 			input.ReferenceImages = append(input.ReferenceImages, providerMedia{DataURL: imageURL})
 		}
+		for _, videoURL := range videos {
+			media := providerMedia{URL: videoURL, MimeType: "video/mp4"}
+			if strings.HasPrefix(videoURL, "data:") {
+				media.URL, media.DataURL = "", videoURL
+			}
+			input.ReferenceVideos = append(input.ReferenceVideos, media)
+		}
 		started := time.Now()
-		result, err := runTextTask(withProtocolRegistry(callCtx, input.Config.registry), input)
+		registry := input.Config.registry
+		if registry == nil {
+			registry = s.protocolRegistry()
+		}
+		result, err := runTextTask(withProtocolRegistry(callCtx, registry), input)
 		if err != nil {
 			slog.Warn("ecommerce agent text failed", "taskId", taskID, "model", provider.Model, "latencyMs", time.Since(started).Milliseconds(), "error", err)
 			return err
@@ -355,7 +393,19 @@ func (s *Service) ecommerceChatJSON(ctx context.Context, cfg ecommerceProviderCo
 	return ecommerceParseJSON(response.Choices[0].Message.Content, out)
 }
 
+type ecommerceImageRef struct {
+	Data []byte
+	MIME string
+}
+
 func ecommerceImage(ctx context.Context, cfg ecommerceProviderConfig, taskID, prompt, ratio, mime string, reference []byte, estimatedCostMicrocredits int64) ([]byte, string, error) {
+	return ecommerceImageWithRefs(ctx, cfg, taskID, prompt, ratio, []ecommerceImageRef{{Data: reference, MIME: mime}}, estimatedCostMicrocredits)
+}
+
+func ecommerceImageWithRefs(ctx context.Context, cfg ecommerceProviderConfig, taskID, prompt, ratio string, references []ecommerceImageRef, estimatedCostMicrocredits int64) ([]byte, string, error) {
+	if len(references) == 0 {
+		return nil, "", errors.New("缺少商品参考图片")
+	}
 	size, err := ecommerceImageSize(cfg, ratio)
 	if err != nil {
 		return nil, "", err
@@ -368,19 +418,29 @@ func ecommerceImage(ctx context.Context, cfg ecommerceProviderConfig, taskID, pr
 	_ = writer.WriteField("prompt", prompt)
 	_ = writer.WriteField("size", size)
 	_ = writer.WriteField("n", "1")
-	ext := "png"
-	if mime == "image/jpeg" {
-		ext = "jpg"
+	fieldName := "image"
+	if len(references) > 1 {
+		fieldName = "image[]"
 	}
-	if mime == "image/webp" {
-		ext = "webp"
-	}
-	part, err := writer.CreateFormFile("image", "product."+ext)
-	if err != nil {
-		return nil, "", err
-	}
-	if _, err = part.Write(reference); err != nil {
-		return nil, "", err
+	for i, ref := range references {
+		ext := "png"
+		if ref.MIME == "image/jpeg" {
+			ext = "jpg"
+		}
+		if ref.MIME == "image/webp" {
+			ext = "webp"
+		}
+		fileName := "product." + ext
+		if len(references) > 1 {
+			fileName = fmt.Sprintf("product-%d.%s", i+1, ext)
+		}
+		part, err := writer.CreateFormFile(fieldName, fileName)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err = part.Write(ref.Data); err != nil {
+			return nil, "", err
+		}
 	}
 	if err = writer.Close(); err != nil {
 		return nil, "", err
