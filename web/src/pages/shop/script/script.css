@@ -1226,7 +1226,7 @@ html.dark .ss-primary {
     position: absolute;
     inset: 0 auto 0 0;
     border-radius: 999px;
-    background: linear-gradient(90deg, #84cc16, #22c55e);
+    background: linear-gradient(90deg, #fa7014, #ff8a3d);
     transition: width 0.25s var(--ms-ease);
 }
 .ss-track-rail i {
@@ -1987,7 +1987,7 @@ html.dark .ss-chips button[data-active] {
     background: var(--ms-ink);
 }
 html.dark .ss-switch[data-on] {
-    background: #a3e635;
+    background: #fa7014;
 }
 .ss-switch[data-on] i {
     transform: translateX(18px);

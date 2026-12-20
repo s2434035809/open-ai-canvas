@@ -246,8 +246,8 @@ function WorkspaceSwitcher({ collapsed, onNavigate, onExpand, onCollapse }: { co
                         </span>
                     ) : (
                         <span className="miora-aklio-wordmark-wrap">
-                            <img src="/logo-aklio-dark.svg" alt="Aklio AI Studio" className="miora-aklio-wordmark is-dark" draggable={false} />
-                            <img src="/logo-aklio-light.svg" alt="Aklio AI Studio" className="miora-aklio-wordmark is-light" draggable={false} />
+                            <img src="/logo-aklio-dark.svg?v=3" alt="Aklio AI Studio" className="miora-aklio-wordmark is-dark" draggable={false} />
+                            <img src="/logo-aklio-light.svg?v=3" alt="Aklio AI Studio" className="miora-aklio-wordmark is-light" draggable={false} />
                         </span>
                     )}
                 </Link>

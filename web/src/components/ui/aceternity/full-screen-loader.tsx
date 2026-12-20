@@ -76,7 +76,7 @@ export function WorkspaceRouteLoader({ label = translate("account.ui.loader.rout
 
 function LoadingWordmark() {
     const theme = useActiveTheme();
-    return <img src={theme === "dark" ? "/logo-aklio-dark.svg" : "/logo-aklio-light.svg"} className="loader-brand-wordmark" alt="" aria-hidden="true" draggable={false} />;
+    return <img src={theme === "dark" ? "/logo-aklio-dark.svg?v=3" : "/logo-aklio-light.svg?v=3"} className="loader-brand-wordmark" alt="" aria-hidden="true" draggable={false} />;
 }
 
 function LoadingSignal() {

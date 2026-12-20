@@ -284,19 +284,19 @@
     --sk-accent-3: #ffffff;
     margin-bottom: 4px;
 }
-/* 电商模式：青柠绿系。 */
+/* 电商模式：Aklio 橙色基底。 */
 .ms-scope .ecv-gen {
-    --ecv-gen-accent: #a3e635;
-    --ecv-gen-accent-2: #22d3a6;
-    background: #0c120a;
+    --ecv-gen-accent: #fa7014;
+    --ecv-gen-accent-2: #ff9c57;
+    background: #120d0a;
 }
 .ms-scope .ecv-gen[data-step="1"] {
-    --ecv-gen-accent: #84cc16;
-    --ecv-gen-accent-2: #2dd4bf;
+    --ecv-gen-accent: #f55a1c;
+    --ecv-gen-accent-2: #ff8a3d;
 }
 .ms-scope .ecv-gen[data-step="2"] {
-    --ecv-gen-accent: #bef264;
-    --ecv-gen-accent-2: #34d399;
+    --ecv-gen-accent: #ff8a3d;
+    --ecv-gen-accent-2: #ffb074;
 }
 .ms-scope .ecv-gen::after {
     content: "";

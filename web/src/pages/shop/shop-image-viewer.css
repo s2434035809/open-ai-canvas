@@ -37,7 +37,7 @@
     touch-action: none;
     user-select: none;
     background:
-        radial-gradient(circle at 50% 40%, rgba(163, 230, 53, 0.06), transparent 60%),
+        radial-gradient(circle at 50% 40%, rgba(250, 112, 20, 0.08), transparent 60%),
         repeating-conic-gradient(#15161a 0% 25%, #111215 0% 50%) 0 0 / 22px 22px;
 }
 .siv-stage[data-dragging] {
@@ -104,8 +104,8 @@
         color 0.2s;
 }
 .siv-zoombar button:hover {
-    background: rgba(163, 230, 53, 0.16);
-    color: #d9f99d;
+    background: rgba(250, 112, 20, 0.18);
+    color: #ffb074;
 }
 .siv-zoombar i {
     width: 1px;
@@ -135,9 +135,9 @@
         border-color 0.2s;
 }
 .siv-nav:hover {
-    border-color: #a3e635;
-    background: #a3e635;
-    color: #111;
+    border-color: #fa7014;
+    background: #fa7014;
+    color: #fff;
 }
 .siv-nav.is-prev {
     left: 14px;
@@ -189,7 +189,7 @@
     transform: translateY(-2px);
 }
 .siv-strip button[data-active] {
-    border-color: #a3e635;
+    border-color: #fa7014;
     opacity: 1;
 }
 .siv-strip img {
@@ -337,9 +337,9 @@
         box-shadow 0.25s;
 }
 .siv-primary:hover:not(:disabled) {
-    background: #a3e635;
-    color: #111;
-    box-shadow: 0 6px 20px rgba(163, 230, 53, 0.35);
+    background: #fa7014;
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(250, 112, 20, 0.35);
 }
 .siv-primary:disabled {
     cursor: not-allowed;
@@ -479,7 +479,7 @@
 .siv-field textarea:focus {
     border-color: var(--ms-accent);
     background: var(--ms-surface);
-    box-shadow: 0 0 0 3px rgba(163, 230, 53, 0.18);
+    box-shadow: 0 0 0 3px rgba(250, 112, 20, 0.18);
 }
 .siv-chips {
     display: flex;

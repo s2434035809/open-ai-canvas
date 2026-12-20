@@ -12,24 +12,30 @@ body.app-product-overlays:has(.meiye-studio) {
     --ms-text-2: var(--user-ink-muted);
     --ms-muted: var(--user-ink-muted);
     --ms-faint: var(--user-ink-soft);
-    --ms-accent: #7cc322;
-    --ms-accent-strong: #4d8a0c;
-    --ms-accent-soft: #eaf7d6;
-    --ms-accent-text: #2f5d06;
+    --ms-accent: #fa7014;
+    --ms-accent-strong: #d95606;
+    --ms-accent-soft: rgba(250, 112, 20, 0.12);
+    --ms-accent-text: #c2410c;
     --ms-ink: var(--button-primary-bg);
     --ms-ink-text: var(--button-primary-fg);
     --ms-danger: var(--destructive);
     --ms-shadow: var(--elevation-card);
     --ms-shadow-pop: var(--elevation-overlay);
     --ms-icon-fill: var(--ms-accent);
+    --ms-rail-gradient-start: #ff8a3d;
+    --ms-rail-gradient-end: #fa7014;
+    --ms-rail-on-gradient: #ffffff;
 }
 html.dark .app-product-workspace .meiye-studio.ms-scope,
 html.dark body.app-product-overlays:has(.meiye-studio) {
-    --ms-accent: #a3e635;
-    --ms-accent-strong: #bef264;
-    --ms-accent-soft: rgba(163, 230, 53, 0.14);
-    --ms-accent-text: #d9f99d;
+    --ms-accent: #fa7014;
+    --ms-accent-strong: #ff8a3d;
+    --ms-accent-soft: rgba(250, 112, 20, 0.16);
+    --ms-accent-text: #ffb074;
     --ms-icon-fill: var(--ms-accent);
+    --ms-rail-gradient-start: #ff9c57;
+    --ms-rail-gradient-end: #fa7014;
+    --ms-rail-on-gradient: #ffffff;
 }
 
 /* 子模块会将 user 令牌反向映射到 ms；继承已解析的根值，避免形成循环。 */
@@ -57,6 +63,9 @@ body.app-product-overlays:has(.meiye-studio) .ms-scope {
     --ms-shadow: inherit;
     --ms-shadow-pop: inherit;
     --ms-icon-fill: inherit;
+    --ms-rail-gradient-start: inherit;
+    --ms-rail-gradient-end: inherit;
+    --ms-rail-on-gradient: inherit;
 }
 
 .meiye-studio {
@@ -467,7 +476,10 @@ body:has(.meiye-studio .shop-agent-panel) :is(.canvas-agent-launcher, .canvas-ag
     gap: 5px;
 }
 .meiye-studio .sh-mode button[data-active] .sh-mode-icon {
-    color: #4d8a0c;
+    color: currentColor;
+}
+html.dark .meiye-studio .sh-mode button[data-active] .sh-mode-icon {
+    color: #fa7014;
 }
 .meiye-studio .sh-feature-tag {
     position: absolute;

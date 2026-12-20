@@ -263,7 +263,7 @@ html.dark .svc {
     background: var(--ms-accent);
 }
 .svc-tile[data-filled] .svc-voice-wave i {
-    background: #bef264;
+    background: #ff8a3d;
 }
 .svc-voice-wave[data-playing] i,
 .sml-audio-wave[data-playing] i {

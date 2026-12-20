@@ -1,9 +1,9 @@
 /* 电商模式「创作中 / 高级思考」动画。颜色走 --ms-* 令牌，页面外（电商 Agent）有回退值。 */
 .sk-creating,
 .sk-think {
-    --sk-accent: var(--ms-accent, #7cc322);
-    --sk-accent-2: #22d3a6;
-    --sk-accent-3: #d9f99d;
+    --sk-accent: var(--ms-accent, #fa7014);
+    --sk-accent-2: #ff8a3d;
+    --sk-accent-3: #ffb074;
     --sk-surface: var(--ms-surface-2, #f7f7f8);
     --sk-text: var(--ms-text, #171717);
     --sk-muted: var(--ms-muted, #71717a);
@@ -14,7 +14,7 @@
 }
 html.dark .sk-creating,
 html.dark .sk-think {
-    --sk-accent: var(--ms-accent, #a3e635);
+    --sk-accent: var(--ms-accent, #fa7014);
     --sk-surface: var(--ms-surface-2, #1b1c21);
     --sk-text: var(--ms-text, #f3f4f6);
     --sk-muted: var(--ms-muted, #9a9ca5);
@@ -487,9 +487,9 @@ html.dark .sk-think {
     width: min(100%, 560px);
 }
 .sk-orb {
-    --sk-accent: var(--ms-accent, #7cc322);
-    --sk-accent-2: #22d3a6;
-    --sk-accent-3: #d9f99d;
+    --sk-accent: var(--ms-accent, #fa7014);
+    --sk-accent-2: #ff8a3d;
+    --sk-accent-3: #ffb074;
 }
 .sk-creating .sk-orb,
 .sk-think .sk-orb {

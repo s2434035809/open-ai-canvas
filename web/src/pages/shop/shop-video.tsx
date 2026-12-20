@@ -1,52 +1,32 @@
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { takeHotLaunch } from "./hot-launch";
-import { useEffect, useState, useRef } from "react";
+import { PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { useEcommerceVideo } from "@/pages/meiye-commerce/video/use-ecommerce-video";
-import { VIDEO_GUIDES } from "./shop-video-guide";
-import { FeatureGlyph, KindGlyph } from "@/pages/meiye-commerce/video/video-glyphs";
 import { REPLACE_KINDS, type ReplaceKind } from "@/pages/meiye-commerce/video/video-kinds";
 import { EcommerceVideoResults } from "@/pages/meiye-commerce/video/video-results";
 import type { EcommerceWorkRemix } from "@/services/api/canvas-templates";
-import "@/pages/meiye-commerce/composer.css";
-import "@/pages/meiye-commerce/output-gallery.css";
-import "@/pages/meiye-commerce/video/ecommerce-video.css";
-import { ResizablePanes } from "./resizable-panes";
-import { VIDEO_KIND_COVERS } from "./shop-covers";
+import { takeHotLaunch } from "./hot-launch";
 import { ShopVideoComposer } from "./shop-video-composer";
+import { VIDEO_GUIDES } from "./shop-video-guide";
 import { ShopVideoPending } from "./shop-video-pending";
-import "./shop-video.css";
-import "./script/script.css";
+import "./shop-workbench-v2.css";
 
 type Item = { id: ReplaceKind | "dance"; comingSoon?: boolean };
 
-function VideoKindCover({ id, hero = false }: { id: Item["id"]; hero?: boolean }) {
-    const [failed, setFailed] = useState(false);
-    if (VIDEO_KIND_COVERS[id] && !failed) {
-        return (
-            <span className={hero ? "svx-hero-cover" : "sv-cover"}>
-                <img src={VIDEO_KIND_COVERS[id]} alt="" loading={hero ? "eager" : "lazy"} decoding="async" onError={() => setFailed(true)} />
-            </span>
-        );
-    }
-    return <span className={`${hero ? "svx-hero-icon " : ""}sv-glyph ecv-glyph-tile ${id === "dance" ? "is-dance" : `is-kind is-${id}`}`}>{id === "dance" ? <FeatureGlyph id="dance" /> : <KindGlyph id={id} />}</span>;
-}
-
-/** 视频复刻：左侧列出本站真实可用的复刻功能（各类替换 + 跳舞复刻），中间是该功能的素材与参数，右侧是生成历史。 */
+/** 视频复刻（1:1 对齐 meiyeai.cn/shop/video 新版布局：左折叠复刻记录 + 顶部 9 标签复刻方式导航 + 主复刻工作台）。 */
 export default function ShopVideo() {
-    const state = useEcommerceVideo();
-    const reduced = useReducedMotion();
     const location = useLocation();
     const navigate = useNavigate();
-
-    const appliedRender = useRef<typeof state | null>(null);
+    const state = useEcommerceVideo();
     const pending = useRef<{ work: EcommerceWorkRemix; started: number; loaded: boolean } | null>(null);
-    // 剧本创作会把视频功能切到 viral；回到复刻页时切回复刻。
+    const appliedRender = useRef<typeof state | null>(null);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
     useEffect(() => {
         if (state.feature === "viral") state.setFeature("replace");
     }, [state.feature, state.setFeature]);
-    // 首页 / 作品页带过来的入口：指定功能、做同款素材或提示词。
+
     useEffect(() => {
         const incoming = location.state as { hotLaunch?: string; videoFeature?: unknown; workRemix?: EcommerceWorkRemix; workPrompt?: unknown } | null;
         if (!incoming) return;
@@ -102,6 +82,7 @@ export default function ShopVideo() {
         pending.current = null;
         void state.generate();
     }, [state]);
+
     const items: Item[] = [
         ...REPLACE_KINDS.filter((kind) => !state.disabledKinds.includes(kind.id)).map((kind) => ({
             id: kind.id,
@@ -111,6 +92,7 @@ export default function ShopVideo() {
     ];
     const activeId = state.feature === "dance" ? "dance" : state.kind;
     const active = items.find((item) => item.id === activeId) || items[0];
+
     const pick = (id: Item["id"]) => {
         if (items.find((item) => item.id === id)?.comingSoon) return;
         if (id === "dance") state.setFeature("dance");
@@ -119,90 +101,100 @@ export default function ShopVideo() {
             state.setKind(id);
         }
     };
-    // 点了生成就在右栏最前面放一张视频等待卡，直到项目建好、出现真正的生成中卡片。
+
     const [submittedAt, setSubmittedAt] = useState(0);
     useEffect(() => {
         setSubmittedAt(state.submitting ? Date.now() : 0);
     }, [state.submitting]);
+
     const running = state.projects.filter((project) => ["analyzing", "generating", "composing"].includes(project.status)).length;
 
     return (
-        <>
-            <ResizablePanes
-                storageKey="shop-video"
-                className="sp-page ss-page sv-page ms-scope"
-                defaults={{ left: 268, right: 360 }}
-                rightLimits={{ min: 260, max: Number.POSITIVE_INFINITY }}
-                centerMin={400}
-                left={
-                    <nav className="ss-nav" aria-label="视频复刻功能">
-                        <div className="ss-nav-group">
-                            <h3>选择复刻方式</h3>
-                            <LayoutGroup id="sv-nav">
-                                {items.map((item) => (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        className="ss-nav-item"
-                                        aria-pressed={item.id === active?.id}
-                                        data-coming-soon={item.comingSoon || undefined}
-                                        title={item.comingSoon ? "功能暂未开放，敬请期待" : undefined}
-                                        data-active={(!item.comingSoon && item.id === active?.id) || undefined}
-                                        onClick={() => pick(item.id)}
-                                        disabled={state.submitting || item.comingSoon}
-                                    >
-                                        {!item.comingSoon && item.id === active?.id ? <motion.span layoutId="sv-nav-active" className="ss-nav-active" transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38 }} /> : null}
-                                        <VideoKindCover id={item.id} />
-                                        <span className="ss-nav-copy">
-                                            <strong>{VIDEO_GUIDES[item.id].title}</strong>
-                                            <small>{item.comingSoon ? "敬请期待" : VIDEO_GUIDES[item.id].summary}</small>
-                                        </span>
-                                    </button>
-                                ))}
-                            </LayoutGroup>
+        <div className="sw2-shell sv-page ms-scope" data-material-drop-zone="">
+            {/* 左侧可折叠复刻记录栏 */}
+            <aside className="sw2-sidebar" data-collapsed={sidebarCollapsed || undefined} aria-label="复刻记录">
+                <div className="sw2-sidebar-head">
+                    <span className="sw2-sidebar-title">
+                        复刻记录
+                        <span className="sw2-sidebar-badge">{state.projects.length}</span>
+                    </span>
+                    <button type="button" className="sw2-collapse-btn" onClick={() => setSidebarCollapsed(true)} aria-label="收起复刻记录" title="收起复刻记录">
+                        <PanelLeftClose size={15} aria-hidden />
+                    </button>
+                </div>
+                <div className="sw2-sidebar-body creation-scrollbar">
+                    <EcommerceVideoResults
+                        replicationHistory
+                        state={state}
+                        emptyDescription="生成后的视频与配置会自动保存在这里"
+                        pending={
+                            submittedAt ? (
+                                <ShopVideoPending ratio={state.ratio} since={submittedAt} label="视频生成中" phrases={["上传素材", "登记参考视频", "AI 正在理解原片", "准备逐段生成"]} />
+                            ) : null
+                        }
+                    />
+                </div>
+            </aside>
+
+            {/* 右侧主视频复刻工作区 */}
+            <main className="sw2-main creation-scrollbar">
+                <div className="sw2-container">
+                    <header className="sw2-header">
+                        <div className="sw2-header-left">
+                            {sidebarCollapsed ? (
+                                <button type="button" className="sw2-collapse-btn" onClick={() => setSidebarCollapsed(false)} aria-label="展开复刻记录" title="展开复刻记录">
+                                    <PanelLeftOpen size={15} aria-hidden />
+                                </button>
+                            ) : null}
+                            <h1>视频复刻</h1>
+                            {running ? <span className="sv-running">{running} 个生成中</span> : null}
                         </div>
-                    </nav>
-                }
-                center={
-                    <main className="ss-center sv-center svx" data-material-drop-zone="">
-                        <div className="svx-stage">
-                            <motion.div
-                                key={active?.id}
-                                className="svx-hero"
-                                initial={reduced ? false : { opacity: 0, y: 10, filter: "blur(4px)" }}
-                                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+                        <div className="sw2-header-actions">
+                            <button type="button" className="sw2-new-btn" disabled={state.submitting} onClick={() => state.reset()}>
+                                <Plus size={14} aria-hidden />
+                                新建复刻
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* 顶部横向 9 标签复刻方式导航 */}
+                    <nav className="sw2-repl-tabs" aria-label="复刻方式导航">
+                        {items.map((item) => (
+                            <button
+                                key={item.id}
+                                type="button"
+                                aria-pressed={item.id === active?.id}
+                                data-coming-soon={item.comingSoon || undefined}
+                                title={item.comingSoon ? "功能暂未开放，敬请期待" : VIDEO_GUIDES[item.id].summary}
+                                data-active={(!item.comingSoon && item.id === active?.id) || undefined}
+                                onClick={() => pick(item.id)}
+                                disabled={state.submitting || item.comingSoon}
                             >
-                                {active ? <VideoKindCover id={active.id} hero /> : null}
-                                <h2>{active && VIDEO_GUIDES[active.id].title}</h2>
-                                <p>{active?.comingSoon ? "功能暂未开放，敬请期待" : active && VIDEO_GUIDES[active.id].direction}</p>
-                                {active && !active.comingSoon && (
-                                    <div className="svx-recipe">
-                                        <span>参考视频</span>
-                                        <span>+</span>
-                                        <span>{VIDEO_GUIDES[active.id].material}</span>
-                                        {state.audio === "replace" && (
-                                            <>
-                                                <span>+</span>
-                                                <span>音色样本</span>
-                                            </>
-                                        )}
-                                    </div>
-                                )}
-                                {running ? <span className="sv-running">{running} 个生成中</span> : null}
-                            </motion.div>
+                                {VIDEO_GUIDES[item.id].title}
+                            </button>
+                        ))}
+                    </nav>
+
+                    {/* 3 步极简引导条 */}
+                    {active ? (
+                        <div className="sw2-guide-line">
+                            <Sparkles size={14} aria-hidden />
+                            <span>
+                                {active.comingSoon
+                                    ? "该复刻模式暂未开放，敬请期待。"
+                                    : `1. 上传或粘贴对标参考视频 → 2. 上传要替换的${VIDEO_GUIDES[active.id].material}${state.audio === "replace" ? " + 音色样本" : ""} → 3. 点击「开始复刻」`}
+                            </span>
                         </div>
-                        <div className="svx-dock" hidden={active?.comingSoon}>
+                    ) : null}
+
+                    {/* 主复刻输入工作区 */}
+                    <section className="sw2-repl-stage" hidden={active?.comingSoon}>
+                        <div className="svx-dock">
                             <ShopVideoComposer state={state} guided showMaterialLibraryShortcuts={false} />
                         </div>
-                    </main>
-                }
-                right={
-                    <aside className="ss-history" aria-label="生成历史">
-                        <EcommerceVideoResults replicationHistory state={state} pending={submittedAt ? <ShopVideoPending ratio={state.ratio} since={submittedAt} label="视频生成中" phrases={["上传素材", "登记参考视频", "AI 正在理解原片", "准备逐段生成"]} /> : null} />
-                    </aside>
-                }
-            />
-        </>
+                    </section>
+                </div>
+            </main>
+        </div>
     );
 }
