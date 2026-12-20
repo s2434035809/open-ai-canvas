@@ -12,16 +12,24 @@ body.app-product-overlays:has(.meiye-studio) {
     --ms-text-2: var(--user-ink-muted);
     --ms-muted: var(--user-ink-muted);
     --ms-faint: var(--user-ink-soft);
-    --ms-accent: var(--user-accent);
-    --ms-accent-strong: var(--user-accent);
-    --ms-accent-soft: var(--control-selected-bg);
-    --ms-accent-text: var(--control-selected-fg);
+    --ms-accent: #7cc322;
+    --ms-accent-strong: #4d8a0c;
+    --ms-accent-soft: #eaf7d6;
+    --ms-accent-text: #2f5d06;
     --ms-ink: var(--button-primary-bg);
     --ms-ink-text: var(--button-primary-fg);
     --ms-danger: var(--destructive);
     --ms-shadow: var(--elevation-card);
     --ms-shadow-pop: var(--elevation-overlay);
-    --ms-icon-fill: var(--user-accent);
+    --ms-icon-fill: var(--ms-accent);
+}
+html.dark .app-product-workspace .meiye-studio.ms-scope,
+html.dark body.app-product-overlays:has(.meiye-studio) {
+    --ms-accent: #a3e635;
+    --ms-accent-strong: #bef264;
+    --ms-accent-soft: rgba(163, 230, 53, 0.14);
+    --ms-accent-text: #d9f99d;
+    --ms-icon-fill: var(--ms-accent);
 }
 
 /* 子模块会将 user 令牌反向映射到 ms；继承已解析的根值，避免形成循环。 */
@@ -65,59 +73,252 @@ body:has(.meiye-studio .shop-agent-panel) :is(.canvas-agent-launcher, .canvas-ag
     display: none;
 }
 .mcy-header {
-    display: flex;
+    position: relative;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     flex: none;
     align-items: center;
-    gap: var(--space-3);
-    min-height: 60px;
-    padding: var(--space-2) var(--space-4);
-    border-bottom: 1px solid var(--ms-border);
-    background: var(--ms-surface);
+    gap: 12px;
+    min-height: 56px;
+    padding: 10px 20px;
+    border-bottom: 1px solid color-mix(in srgb, var(--ms-border) 55%, transparent);
+    background: color-mix(in srgb, var(--ms-page) 82%, transparent);
+    backdrop-filter: blur(14px);
 }
-.mcy-return,
-.mcy-branches a {
+.meiye-studio[data-home] .mcy-header {
+    border-bottom-color: transparent;
+    background: transparent;
+    backdrop-filter: none;
+}
+.mcy-header-spacer {
+    min-width: 0;
+}
+.mcy-branches {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    max-width: 100%;
+    padding: 4px;
+    border: 1px solid color-mix(in srgb, var(--ms-border) 88%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ms-surface) 88%, transparent);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+}
+.mcy-branches::-webkit-scrollbar {
+    display: none;
+}
+.mcy-nav-link,
+.mcy-nav-more {
+    position: relative;
+    isolation: isolate;
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
-    height: 36px;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
     border-radius: 999px;
+    background: transparent;
     color: var(--ms-muted);
-    font-size: var(--fs-ui);
+    font-size: 12.5px;
+    font-weight: 500;
     white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        color 0.16s var(--ms-ease),
+        background-color 0.16s var(--ms-ease);
 }
-.mcy-return:hover,
-.mcy-branches a:hover {
+.mcy-nav-link:hover,
+.mcy-nav-more:hover {
     color: var(--ms-text);
-    background: var(--ms-hover);
+    background: color-mix(in srgb, var(--ms-hover) 80%, transparent);
 }
-.mcy-return:focus-visible,
-.mcy-branches a:focus-visible {
+.mcy-nav-link:focus-visible,
+.mcy-nav-more:focus-visible,
+.mcy-agent-btn:focus-visible {
     outline: 2px solid var(--ms-accent);
     outline-offset: -2px;
 }
-.mcy-branches a[aria-current="page"] {
-    background: var(--ms-accent-soft);
+.mcy-nav-link[data-active] {
     color: var(--ms-accent-text);
     font-weight: 600;
 }
-.mcy-branches {
-    display: flex;
-    flex: 1;
-    gap: var(--space-1);
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    overscroll-behavior-x: contain;
+.mcy-nav-link[data-active] .mcy-nav-icon,
+.mcy-nav-more[data-active] .mcy-nav-icon {
+    color: var(--ms-accent-strong);
 }
-.mcy-assistant.ant-btn {
+.mcy-nav-active-pill {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: var(--ms-accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ms-accent) 28%, transparent);
+}
+.mcy-nav-more[data-active] {
+    background: var(--ms-accent-soft);
+    color: var(--ms-accent-text);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ms-accent) 28%, transparent);
+}
+.mcy-nav-chevron {
+    opacity: 0.7;
+    transition: transform 0.2s var(--ms-ease);
+}
+.mcy-nav-more[data-open] .mcy-nav-chevron {
+    transform: rotate(180deg);
+}
+
+/* 更多工具分组下拉 */
+.mcy-more-menu {
+    width: 248px;
+    padding: 8px;
+    background: var(--ms-surface);
+    color: var(--ms-text);
+}
+.mcy-more-heading {
+    padding: 4px 8px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ms-faint);
+}
+.mcy-more-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.mcy-more-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 9px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ms-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s var(--ms-ease);
+}
+.mcy-more-item:hover {
+    background: var(--ms-hover);
+}
+.mcy-more-item[data-active] {
+    background: var(--ms-accent-soft);
+}
+.mcy-more-icon {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--ms-soft);
+    color: var(--ms-text-2);
+}
+.mcy-more-item[data-active] .mcy-more-icon {
+    background: var(--ms-surface);
+    color: var(--ms-accent-strong);
+}
+.mcy-more-copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 1px;
+}
+.mcy-more-copy strong {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.mcy-more-copy small {
+    overflow: hidden;
+    color: var(--ms-muted);
+    font-size: 11px;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 右侧电商 Agent 主入口按钮 */
+.mcy-header-actions {
+    display: flex;
+    justify-content: flex-end;
+    min-width: 0;
+}
+.mcy-agent-btn {
     display: inline-flex;
     flex: none;
     align-items: center;
-    justify-content: center;
-    margin-left: auto;
+    gap: 6px;
+    height: 36px;
+    padding: 0 10px 0 12px;
+    border: 1px solid color-mix(in srgb, var(--ms-accent) 32%, var(--ms-border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ms-surface) 92%, transparent);
+    color: var(--ms-text);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+    transition:
+        border-color 0.18s var(--ms-ease),
+        background-color 0.18s var(--ms-ease),
+        box-shadow 0.2s var(--ms-ease),
+        transform 0.16s var(--ms-ease);
+}
+.mcy-agent-btn:hover {
+    border-color: color-mix(in srgb, var(--ms-accent) 62%, var(--ms-border));
+    background: var(--ms-hover);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--ms-accent) 18%, transparent);
+    transform: translateY(-0.5px);
+}
+.mcy-agent-btn[data-active] {
+    border-color: transparent;
+    background: var(--ms-accent-soft);
+    color: var(--ms-accent-text);
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--ms-accent) 45%, transparent),
+        0 4px 16px color-mix(in srgb, var(--ms-accent) 22%, transparent);
+}
+.mcy-agent-btn > svg {
+    color: var(--ms-accent-strong);
+}
+.mcy-agent-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--ms-accent);
+    box-shadow: 0 0 8px var(--ms-accent);
+}
+.mcy-agent-kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 5px;
+    border: 1px solid var(--ms-border);
+    border-radius: 5px;
+    background: var(--ms-soft);
+    color: var(--ms-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+}
+.mcy-agent-btn[data-active] .mcy-agent-kbd {
+    border-color: color-mix(in srgb, var(--ms-accent) 30%, transparent);
+    background: color-mix(in srgb, var(--ms-surface) 70%, transparent);
+    color: var(--ms-accent-text);
 }
 .mcy-body {
     display: flex;
@@ -150,6 +351,15 @@ body:has(.meiye-studio .shop-agent-panel) :is(.canvas-agent-launcher, .canvas-ag
     background: var(--ms-soft);
     font-size: 12px;
 }
+@media (max-width: 1180px) {
+    .mcy-header {
+        display: flex;
+        justify-content: space-between;
+    }
+    .mcy-header-spacer {
+        display: none;
+    }
+}
 @media (max-width: 1023px) {
     .mcy-header {
         /* 留出宿主悬浮侧栏按钮及其扩展点击区。 */
@@ -158,15 +368,82 @@ body:has(.meiye-studio .shop-agent-panel) :is(.canvas-agent-launcher, .canvas-ag
 }
 @media (max-width: 760px) {
     .mcy-header {
-        gap: var(--space-2);
-        min-height: 56px;
-        padding-right: var(--space-3);
+        gap: 8px;
+        min-height: 52px;
+        padding-right: 12px;
     }
-    .mcy-return span {
+    .mcy-agent-kbd {
         display: none;
     }
-    .mcy-assistant.ant-btn {
-        min-height: 36px;
-        padding-inline: var(--space-2);
+    .mcy-agent-btn {
+        height: 34px;
+        padding: 0 10px;
     }
+}
+
+/* 首页（meiyeai.cn/shop 1:1 视觉细节补充） */
+.meiye-studio .sh-hero {
+    padding-top: 44px;
+    padding-bottom: 26px;
+}
+.meiye-studio .sh-mode {
+    border: 1px solid var(--ms-border);
+    padding: 3px;
+}
+.meiye-studio .sh-mode button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 16px;
+}
+.meiye-studio .sh-mode button > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.meiye-studio .sh-mode button[data-active] .sh-mode-icon {
+    color: #4d8a0c;
+}
+.meiye-studio .sh-feature-tag {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 3px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.meiye-studio .sh-feature-arrow {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.36);
+    backdrop-filter: blur(8px);
+    color: rgba(255, 255, 255, 0.9);
+    transition:
+        transform 0.2s var(--ms-ease),
+        background-color 0.2s;
+}
+.meiye-studio .sh-feature:hover .sh-feature-arrow {
+    background: rgba(255, 255, 255, 0.2);
+    transform: translate(1px, -1px);
+}
+.meiye-studio .sh-cases {
+    align-items: stretch;
+    margin-top: 28px;
+}
+.meiye-studio .sh-case-head {
+    margin-top: 0;
 }

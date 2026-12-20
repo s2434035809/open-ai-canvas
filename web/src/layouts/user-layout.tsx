@@ -25,10 +25,12 @@ const GlobalAgentPanel = lazy(() => import("@/components/canvas/canvas-cloud-age
 
 export default function UserLayout({ children }: { children: ReactNode }) {
     const { pathname, search, state: routeState } = useLocation();
+    const pagePath = workspacePagePath(pathname);
     const adminWorkspace = pathname === "/admin" || pathname.startsWith("/admin/");
     const teamWorkspace = pathname.startsWith("/teams/");
+    const ecommerceWorkspace = !teamWorkspace && (pagePath === "/ecommerce" || pagePath.startsWith("/ecommerce/"));
     const spatialWorkbench = isSpatialWorkbenchPath(pathname);
-    const canvasEditor = /^\/canvas\/[^/]+(?:\/|$)/.test(workspacePagePath(pathname));
+    const canvasEditor = /^\/canvas\/[^/]+(?:\/|$)/.test(pagePath);
     const productWorkspace = !adminWorkspace && !canvasEditor;
     const userId = useUserStore((state) => state.user?.id);
     const admin = useUserStore((state) => state.user?.role === "admin");
@@ -40,6 +42,11 @@ export default function UserLayout({ children }: { children: ReactNode }) {
         if (`${pathname}${search}` === pageActivity.target) useGlobalAgentStore.getState().finishPageActivity(pageActivity.id, "success");
     }, [pageActivity, pathname, search]);
     useLayoutEffect(() => {
+        if (ecommerceWorkspace) {
+            useGlobalAgentStore.getState().setPage(null);
+            useGlobalAgentStore.getState().closeAgent();
+            return;
+        }
         const binding = userId && workspaceAgentPage(pathname, { admin, features, referralAvailable });
         if (!binding) return;
         useGlobalAgentStore.getState().setPage(binding);
@@ -47,7 +54,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
             const current = useGlobalAgentStore.getState().page?.context;
             if (current?.kind === "workspace" && current.pageId === binding.context.pageId) useGlobalAgentStore.getState().setPage(null);
         };
-    }, [pathname, userId, admin, features, referralAvailable]);
+    }, [pathname, userId, admin, features, referralAvailable, ecommerceWorkspace]);
     const teamsEnabled = useUserStore((state) => state.features.teamsEnabled);
     useEffect(() => {
         if (!userId || adminWorkspace) return;
@@ -95,9 +102,9 @@ export default function UserLayout({ children }: { children: ReactNode }) {
         };
     }, [adminWorkspace, spatialWorkbench, productWorkspace]);
 
-    // 所有登录页面共用同一个面板实例：跨路由不卸载，对话、运行和事件流都不中断。
+    // 所有非电商、非团队登录页面共用影策全局小影面板；电商工作台完全隔离，独占 Mye 电商 Agent 与灵犀中枢。
     const globalAgent =
-        userId && !teamWorkspace ? (
+        userId && !teamWorkspace && !ecommerceWorkspace ? (
             <Suspense fallback={null}>
                 <GlobalAgentPanel key={userId} />
             </Suspense>
@@ -122,7 +129,7 @@ export default function UserLayout({ children }: { children: ReactNode }) {
                 </div>
             )}
             {globalAgent}
-            {userId ? <AgentPageActivity /> : null}
+            {userId && !ecommerceWorkspace ? <AgentPageActivity /> : null}
             {!adminWorkspace && userId && teamsEnabled ? (
                 <>
                     <TeamSpaceDirectoryHost key={`directory:${userId}`} userId={userId} />

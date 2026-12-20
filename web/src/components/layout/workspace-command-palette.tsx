@@ -1,11 +1,14 @@
-import { Bot, Command, Home, Search, X } from "lucide-react";
+import { Bot, Brush, Command, Home, Search, ShoppingBag, X } from "lucide-react";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
+import { useShopAgentStore } from "@/pages/shop/shop-agent-store";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { navigationTools } from "@/constant/navigation-tools";
 import { Kbd } from "@/components/ui/base/kbd";
+import { ART_BOARD_ROOT_PATH } from "@/lib/plugins/design-studio-registry";
 import { cn } from "@/lib/utils";
+import { workspacePagePath } from "@/lib/workspace-routes";
 import { openWorkspaceWallet } from "@/lib/workspace-wallet";
 import { useUserStore } from "@/stores/use-user-store";
 import { useSkillLibraryAccess } from "@/lib/skill-access";
@@ -22,6 +25,9 @@ type PaletteEntry = {
 /** 顶栏搜索 / ⌘K 命令面板：按功能开关过滤当前可用页面入口。 */
 export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
     const navigate = useNavigate();
+    const { pathname } = useLocation();
+    const pagePath = workspacePagePath(pathname);
+    const inEcommerce = pagePath === "/ecommerce" || pagePath.startsWith("/ecommerce/");
     const features = useUserStore((state) => state.features);
     const canUseSkills = useSkillLibraryAccess();
     const [query, setQuery] = useState("");
@@ -35,17 +41,21 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
         };
         return [
             { id: "home", title: t("shell.palette.home"), icon: Home, to: "/" },
+            ...(features.ecommerceEnabled ? [{ id: "ecommerce", title: t("nav.sidebar.ecommerce"), icon: ShoppingBag, to: "/ecommerce" }] : []),
             ...(features.shortDramaEnabled ? [toolEntry("projects", "/projects")] : []),
+            { id: "art", title: t("nav.sidebar.art"), icon: Brush, to: ART_BOARD_ROOT_PATH },
             toolEntry("canvas", "/canvas"),
             ...(features.taskCenterEnabled ? [toolEntry("tasks", "/tasks")] : []),
             toolEntry("assets", "/assets"),
             ...(canUseSkills ? [toolEntry("skills", "/skills")] : []),
             ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
             toolEntry("settings", "/settings"),
-            // 与 ⌘/Ctrl+J 相同：打开平台 Agent 面板。
-            { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
+            // 电商工作台下唤起 Mye 电商 Agent；其余工作区唤起影策全局 Agent。
+            inEcommerce
+                ? { id: "agent", title: "电商 Agent", icon: Bot, run: () => useShopAgentStore.getState().setOpen(true) }
+                : { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
         ];
-    }, [features, t, i18n.language, canUseSkills]);
+    }, [features, t, i18n.language, canUseSkills, inEcommerce]);
 
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();
