@@ -381,10 +381,74 @@ body:has(.meiye-studio .shop-agent-panel) :is(.canvas-agent-launcher, .canvas-ag
     }
 }
 
-/* 首页（meiyeai.cn/shop 1:1 视觉细节补充） */
-.meiye-studio .sh-hero {
-    padding-top: 44px;
-    padding-bottom: 26px;
+/* 首页（meiyeai.cn/shop 1:1 视觉细节 + Aklio 猫头鹰动图全景构图融合，边距与其余三大 Studio 像素对齐） */
+.meiye-studio .sh-home-aklio {
+    isolation: isolate;
+    padding-bottom: 0;
+}
+.meiye-studio .sh-aklio-backdrop {
+    top: -12px;
+    right: var(--miora-studio-scene-right, 0);
+    width: var(--miora-studio-scene-width, min(78%, 960px));
+    max-width: 960px;
+    z-index: 0;
+    opacity: 0.96;
+}
+.meiye-studio .sh-home-aklio .sh-aklio-shell {
+    padding-top: 16px !important;
+    padding-bottom: 108px !important;
+}
+.meiye-studio .sh-home-aklio .sh-hero {
+    position: relative;
+    z-index: 2;
+    align-items: flex-start;
+    width: 100%;
+    margin: 0;
+    padding: 8px 0 24px;
+}
+.meiye-studio .sh-home-aklio .miora-studio-hero-copy {
+    margin-bottom: 18px;
+}
+.meiye-studio .sh-mode-bar {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+}
+.meiye-studio .sh-home-aklio .sh-hero > .sh-composer,
+.meiye-studio .sh-home-aklio .sh-hero > .sh-composer-slot {
+    width: var(--miora-studio-composer-width, 70%);
+    max-width: var(--miora-composer-max, 960px);
+}
+.meiye-studio .sh-home-aklio .sh-composer .ss-composer,
+.meiye-studio .sh-home-aklio .sh-composer .sp-composer {
+    background: color-mix(in srgb, var(--ms-surface) 84%, transparent);
+    backdrop-filter: blur(18px);
+}
+.meiye-studio .sh-home-aklio .sh-tools {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    margin: 14px 0 0;
+}
+.meiye-studio .sh-home-aklio .sh-cases {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    margin: 28px 0 0;
+}
+@media (max-width: 1120px) {
+    .meiye-studio .sh-home-aklio .sh-hero > .sh-composer,
+    .meiye-studio .sh-home-aklio .sh-hero > .sh-composer-slot {
+        width: 100%;
+    }
+    .meiye-studio .sh-aklio-backdrop {
+        opacity: 0.45;
+    }
+}
+@media (max-width: 860px) {
+    .meiye-studio .sh-aklio-backdrop {
+        display: none;
+    }
 }
 .meiye-studio .sh-mode {
     border: 1px solid var(--ms-border);

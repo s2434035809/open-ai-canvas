@@ -137,7 +137,7 @@ async function open() {
 
 test("电商首页渲染 MeiyeAI 完整布局、工具入口与顶部导航栏", async () => {
     await open();
-    expect(element("h1.sh-title").textContent).toContain("把创意做成爆款");
+    expect(element("h1.miora-studio-title").textContent).toBe("让灵感变成流量赋能电商增长");
     expect(host.querySelector(".mcy-header")).not.toBeNull();
     expect(host.querySelectorAll(".sh-tile")).toHaveLength(8);
     expect(host.querySelector(".sh-feature.is-brain")?.textContent).toContain("灵犀中枢");

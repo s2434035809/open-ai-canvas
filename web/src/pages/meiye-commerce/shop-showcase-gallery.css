@@ -1,0 +1,647 @@
+/* 电商首页精选案例画廊（5 列瀑布流 + 详情弹窗 + 1080P 视频影院弹窗） */
+.sh-showcase {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    margin: 28px 0 0;
+}
+.sh-showcase-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.sh-showcase-tabs {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+.sh-showcase-tabs button {
+    position: relative;
+    padding: 5px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ms-muted);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: color 0.16s var(--ms-ease);
+}
+.sh-showcase-tabs button:hover {
+    color: var(--ms-text);
+}
+.sh-showcase-tabs button[data-active] {
+    color: var(--ms-text);
+}
+.sh-showcase-tabs button[data-active]::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -2px;
+    left: 0;
+    height: 2.5px;
+    border-radius: 3px;
+    background: var(--ms-text);
+}
+.sh-showcase-subbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 14px;
+}
+.sh-showcase-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.sh-showcase-filters button {
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ms-muted);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color 0.16s var(--ms-ease),
+        border-color 0.16s var(--ms-ease),
+        color 0.16s var(--ms-ease);
+}
+.sh-showcase-filters button:hover {
+    color: var(--ms-text);
+    background: var(--ms-hover);
+}
+.sh-showcase-filters button[data-active] {
+    border-color: var(--ms-border);
+    background: var(--ms-soft);
+    color: var(--ms-text);
+    font-weight: 600;
+}
+.sh-showcase-count {
+    font-size: 12px;
+    color: var(--ms-faint);
+}
+
+/* 5 列瀑布流图片案例网格（保留原图自然比例） */
+.sh-masonry {
+    columns: 5 220px;
+    column-gap: 14px;
+    margin-top: 16px;
+}
+.sh-masonry-card {
+    position: relative;
+    display: block;
+    width: 100%;
+    margin: 0 0 14px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--ms-border) 75%, transparent);
+    border-radius: 14px;
+    background: var(--ms-soft);
+    overflow: hidden;
+    break-inside: avoid;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        transform 0.24s var(--ms-ease),
+        border-color 0.2s var(--ms-ease),
+        box-shadow 0.24s var(--ms-ease);
+}
+.sh-masonry-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--ms-border-strong);
+    box-shadow: var(--ms-shadow-pop);
+}
+.sh-masonry-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+    transition: transform 0.5s var(--ms-ease);
+}
+.sh-masonry-card:hover img {
+    transform: scale(1.03);
+}
+.sh-masonry-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 10px;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.26) 0%, transparent 32%, transparent 56%, rgba(0, 0, 0, 0.78) 100%);
+    opacity: 0;
+    transition: opacity 0.2s var(--ms-ease);
+}
+.sh-masonry-card:hover .sh-masonry-overlay,
+.sh-masonry-card:focus-visible .sh-masonry-overlay {
+    opacity: 1;
+}
+.sh-masonry-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.sh-masonry-cat {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+}
+.sh-masonry-like {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(8px);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 11px;
+    font-weight: 600;
+}
+.sh-masonry-foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+}
+.sh-masonry-title {
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sh-masonry-cta {
+    flex: none;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--ms-accent);
+    color: #111;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* 视频案例网格 */
+.sh-video-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+}
+.sh-video-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--ms-border) 82%, transparent);
+    border-radius: 16px;
+    background: var(--ms-surface);
+    overflow: hidden;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        transform 0.22s var(--ms-ease),
+        border-color 0.2s var(--ms-ease),
+        box-shadow 0.22s var(--ms-ease);
+}
+.sh-video-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--ms-border-strong);
+    box-shadow: var(--ms-shadow-pop);
+}
+.sh-video-media {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    width: 100%;
+    background: var(--ms-soft);
+    overflow: hidden;
+}
+.sh-video-media img,
+.sh-video-media video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.sh-video-media video {
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+.sh-video-card:hover .sh-video-media video {
+    opacity: 1;
+}
+.sh-video-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+}
+.sh-video-duration {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.68);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.sh-video-info {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px;
+}
+.sh-video-info strong {
+    color: var(--ms-text);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.35;
+}
+.sh-video-info p {
+    margin: 0;
+    color: var(--ms-muted);
+    font-size: 11.5px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.sh-video-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
+    color: var(--ms-faint);
+    font-size: 11px;
+}
+.sh-video-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* 图片详情弹窗 & 视频影院弹窗 */
+.sh-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(8, 9, 12, 0.72);
+    backdrop-filter: blur(10px);
+}
+.sh-modal-card {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 420px);
+    width: min(1100px, 100%);
+    max-height: min(86vh, 820px);
+    border: 1px solid var(--ms-border);
+    border-radius: 22px;
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    box-shadow: var(--ms-shadow-pop);
+    overflow: hidden;
+}
+.sh-modal-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 420px;
+    padding: 24px;
+    background: color-mix(in srgb, var(--ms-page) 92%, #000);
+}
+.sh-modal-stage img {
+    max-width: 100%;
+    max-height: min(76vh, 740px);
+    border-radius: 12px;
+    object-fit: contain;
+}
+.sh-modal-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color 0.16s;
+}
+.sh-modal-nav:hover {
+    background: rgba(15, 23, 42, 0.82);
+}
+.sh-modal-nav.is-prev {
+    left: 14px;
+}
+.sh-modal-nav.is-next {
+    right: 14px;
+}
+.sh-modal-counter {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.56);
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 11px;
+    font-weight: 600;
+}
+.sh-modal-side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 20px;
+    border-left: 1px solid var(--ms-border);
+    gap: 14px;
+}
+.sh-modal-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.sh-modal-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--ms-accent-soft);
+    color: var(--ms-accent-text);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.sh-modal-close {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ms-muted);
+    cursor: pointer;
+}
+.sh-modal-close:hover {
+    background: var(--ms-hover);
+    color: var(--ms-text);
+}
+.sh-modal-title h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+.sh-modal-title p {
+    margin: 4px 0 0;
+    color: var(--ms-muted);
+    font-size: 12px;
+}
+.sh-modal-prompt-wrap {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    gap: 8px;
+}
+.sh-modal-prompt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ms-text-2);
+}
+.sh-modal-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--ms-border);
+    border-radius: 8px;
+    background: var(--ms-soft);
+    color: var(--ms-text);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+.sh-modal-copy-btn:hover {
+    background: var(--ms-hover);
+}
+.sh-modal-prompt {
+    flex: 1;
+    min-height: 120px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid var(--ms-border);
+    border-radius: 12px;
+    background: var(--ms-surface-2);
+    color: var(--ms-text-2);
+    font-size: 12.5px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.sh-modal-specs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.sh-modal-ref {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px 3px 3px;
+    border: 1px solid var(--ms-border);
+    border-radius: 8px;
+    background: var(--ms-soft);
+    font-size: 11px;
+    color: var(--ms-text-2);
+}
+.sh-modal-ref img {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    object-fit: cover;
+}
+.sh-modal-chip {
+    padding: 4px 8px;
+    border: 1px solid var(--ms-border);
+    border-radius: 8px;
+    background: var(--ms-soft);
+    color: var(--ms-muted);
+    font-size: 11px;
+    font-weight: 600;
+}
+.sh-modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: auto;
+}
+.sh-modal-btn-primary {
+    grid-column: 1 / -1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ms-accent);
+    color: #111;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter 0.16s;
+}
+.sh-modal-btn-primary:hover {
+    filter: brightness(1.06);
+}
+.sh-modal-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 36px;
+    border: 1px solid var(--ms-border);
+    border-radius: 11px;
+    background: var(--ms-soft);
+    color: var(--ms-text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.sh-modal-btn-secondary:hover {
+    background: var(--ms-hover);
+    border-color: var(--ms-border-strong);
+}
+
+/* 视频影院弹窗 */
+.sh-cinema-card {
+    display: flex;
+    flex-direction: column;
+    width: min(1040px, 100%);
+    max-height: 90vh;
+    border: 1px solid var(--ms-border);
+    border-radius: 22px;
+    background: var(--ms-surface);
+    color: var(--ms-text);
+    box-shadow: var(--ms-shadow-pop);
+    overflow: hidden;
+}
+.sh-cinema-playlist {
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ms-border);
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+.sh-cinema-thumb {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px 5px 5px;
+    border: 1px solid var(--ms-border);
+    border-radius: 10px;
+    background: var(--ms-soft);
+    color: var(--ms-text-2);
+    font-size: 12px;
+    cursor: pointer;
+}
+.sh-cinema-thumb[data-active] {
+    border-color: var(--ms-accent);
+    background: var(--ms-accent-soft);
+    color: var(--ms-accent-text);
+    font-weight: 700;
+}
+.sh-cinema-thumb img {
+    width: 44px;
+    height: 28px;
+    border-radius: 6px;
+    object-fit: cover;
+}
+.sh-cinema-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 340px);
+    min-height: 0;
+}
+.sh-cinema-player {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    padding: 16px;
+}
+.sh-cinema-player video {
+    width: 100%;
+    max-height: 62vh;
+    border-radius: 10px;
+}
+
+@media (max-width: 1120px) {
+    .sh-video-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 860px) {
+    .sh-modal-card,
+    .sh-cinema-body {
+        grid-template-columns: 1fr;
+        max-height: 92vh;
+        overflow-y: auto;
+    }
+    .sh-modal-side {
+        border-left: 0;
+        border-top: 1px solid var(--ms-border);
+    }
+}
+@media (max-width: 600px) {
+    .sh-masonry {
+        columns: 2;
+        column-gap: 10px;
+    }
+    .sh-video-grid {
+        grid-template-columns: 1fr;
+    }
+}
