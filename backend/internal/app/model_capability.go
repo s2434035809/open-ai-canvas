@@ -641,12 +641,12 @@ func CapabilitySpecFromModelCapabilityConfig(config *ModelCapabilityConfig, capa
 		if video.GenerateAudio.Supported {
 			spec.Options["videoGenerateAudio"] = boolValues(true)
 		} else {
-			spec.Options["videoGenerateAudio"] = boolValues(false)
+			spec.Options["videoGenerateAudio"] = OptionConstraint{Values: []any{video.GenerateAudio.Default}}
 		}
 		if video.Watermark.Supported {
 			spec.Options["videoWatermark"] = boolValues(true)
 		} else {
-			spec.Options["videoWatermark"] = boolValues(false)
+			spec.Options["videoWatermark"] = OptionConstraint{Values: []any{video.Watermark.Default}}
 		}
 	default:
 		return spec, BadAuthRequest("未知模型能力类型")

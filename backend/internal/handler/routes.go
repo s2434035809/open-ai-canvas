@@ -345,6 +345,9 @@ func streamTaskTextEvents(c *gin.Context, svc *service.Service, userID string, t
 		case <-c.Request.Context().Done():
 			return
 		case <-heartbeatTicker.C:
+			if svc.IsDraining() {
+				return
+			}
 			if c.Param("teamId") != "" {
 				if _, err := currentContentKey(c, svc); err != nil {
 					return

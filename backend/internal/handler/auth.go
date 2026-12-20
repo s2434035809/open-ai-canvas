@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"yingce/backend/internal/model"
+	"yingce/backend/internal/platform"
 	"yingce/backend/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -175,7 +176,7 @@ func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 			// 只有明确的“未登录/会话失效”才降级为匿名，存储或数据库错误必须暴露，
 			// 否则登录成功后读不到会话会被伪装成游客状态。
 			var appErr *service.AppError
-			if errors.As(err, &appErr) && appErr.Status == http.StatusUnauthorized {
+			if errors.As(err, &appErr) && (appErr.Status == http.StatusUnauthorized || appErr.Status == http.StatusForbidden) {
 				ok(c, gin.H{"user": nil})
 				return
 			}
@@ -641,9 +642,9 @@ func apiCallLog(user *model.User, channel *model.ModelChannel, billingOrderID st
 		Status:             status,
 		StatusCode:         statusCode,
 		DurationMs:         duration.Milliseconds(),
-		Error:              errorText,
+		Error:              platform.SanitizeAPICallText(errorText),
 		ConcurrencyLimit:   concurrencyLimit,
-		UpstreamURL:        target,
+		UpstreamURL:        platform.SanitizeAPICallURL(target),
 		RequestContentType: contentType,
 		RequestBody:        service.SanitizeAPICallPayload(body, contentType),
 	}

@@ -12,11 +12,13 @@ import (
 )
 
 var (
-	ErrPaymentOrderStateConflict = errors.New("订单状态已变化，请刷新后重试")
-	ErrPaymentEvidenceMismatch   = errors.New("支付凭证与订单不一致")
-	ErrPaymentTradeNoConflict    = errors.New("该支付流水号已被使用")
-	ErrPaymentCreditOverflow     = errors.New("积分余额超出上限，无法入账")
-	ErrTopupUnavailable          = errors.New("充值商品当前不可购买")
+	ErrPaymentOrderStateConflict           = errors.New("订单状态已变化，请刷新后重试")
+	ErrPaymentEvidenceMismatch             = errors.New("支付凭证与订单不一致")
+	ErrPaymentTradeNoConflict              = errors.New("该支付流水号已被使用")
+	ErrPaymentCreditOverflow               = errors.New("积分余额超出上限，无法入账")
+	ErrTopupUnavailable                    = errors.New("充值商品当前不可购买")
+	ErrTooManyActivePaymentOrders          = errors.New("未支付订单过多，请先完成或关闭已有订单")
+	ErrPaymentClosedOrderReconcileRequired = errors.New("已关闭订单收到延迟付款且库存或限购不足，已转入异常待对账")
 )
 
 // Credit balances are serialized to JavaScript clients as JSON numbers.
@@ -100,12 +102,48 @@ func (r *Repository) PaymentProviderConfig(id string) (*model.PaymentProviderCon
 	return &config, r.db.First(&config, "id = ?", strings.TrimSpace(id)).Error
 }
 
+// lockPaymentOrderUser 在同一事务内串行化单用户的下单活动计数与幂等检查。
+func lockPaymentOrderUser(tx *gorm.DB, userID string) error {
+	if tx.Dialector.Name() == "postgres" {
+		return tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?)::bigint)", "payment-order-user:"+strings.TrimSpace(userID)).Error
+	}
+	if tx.Dialector.Name() == "sqlite" {
+		return tx.Exec("UPDATE payment_orders SET updated_at = updated_at WHERE 1 = 0").Error
+	}
+	return gorm.ErrInvalidData
+}
+
 // CreatePaymentOrderWithProductReservation claims the user's idempotency key and,
 // for inventory products, reserves one unit in the same transaction.
 func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.PaymentOrder) (*model.PaymentOrder, bool, error) {
+	return r.CreatePaymentOrderWithLimit(order, 0)
+}
+
+// CreatePaymentOrderWithLimit 在单事务内按用户加锁，先校验幂等键，再原子校验未支付订单上限与商品库存/限购。
+func (r *Repository) CreatePaymentOrderWithLimit(order *model.PaymentOrder, maxActivePerUser int) (*model.PaymentOrder, bool, error) {
 	var existing model.PaymentOrder
 	created := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := lockPaymentOrderUser(tx, order.UserID); err != nil {
+			return err
+		}
+		// 同一幂等键的重试直接返回原订单：不能被下面的未支付上限、限购或库存检查拦下。
+		if err := tx.First(&existing, "user_id = ? AND idempotency_key = ?", order.UserID, order.IdempotencyKey).Error; err == nil {
+			return nil
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if maxActivePerUser > 0 {
+			var activeCount int64
+			if err := tx.Model(&model.PaymentOrder{}).Where("user_id = ? AND status IN ?", order.UserID, []model.PaymentOrderStatus{
+				model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderClosing, model.PaymentOrderCreateFailed,
+			}).Count(&activeCount).Error; err != nil {
+				return err
+			}
+			if activeCount >= int64(maxActivePerUser) {
+				return ErrTooManyActivePaymentOrders
+			}
+		}
 		var product model.TopupProduct
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ?", order.ProductID).Error; err != nil {
 			return err
@@ -113,13 +151,6 @@ func (r *Repository) CreatePaymentOrderWithProductReservation(order *model.Payme
 		strategy := product.SaleStrategy
 		if strategy == "" {
 			strategy = model.TopupSaleStrategyUnlimited
-		}
-		// 同一幂等键的重试直接返回原订单：不能被下面的限购/库存检查拦下，
-		// 尤其是周期限购已把这笔待付款订单计入名额。
-		if err := tx.First(&existing, "user_id = ? AND idempotency_key = ?", order.UserID, order.IdempotencyKey).Error; err == nil {
-			return nil
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
 		}
 		now := time.Now()
 		if !product.Enabled {
@@ -315,6 +346,7 @@ func (r *Repository) RetryPaymentNotification(id, message string, next time.Time
 func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, evidence PaymentEvidence) (*model.PaymentOrder, bool, error) {
 	var order model.PaymentOrder
 	granted := false
+	reconcileRequired := false
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "provider_id = ? AND merchant_order_no = ?", providerID, merchantOrderNo).Error; err != nil {
 			return err
@@ -334,6 +366,13 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 			}
 			return nil
 		}
+		if order.Status == model.PaymentOrderReviewRequired {
+			if order.ProviderTradeNo == nil || strings.TrimSpace(*order.ProviderTradeNo) != strings.TrimSpace(evidence.ProviderTradeNo) {
+				return ErrPaymentEvidenceMismatch
+			}
+			reconcileRequired = true
+			return nil
+		}
 		var duplicate int64
 		if err := tx.Model(&model.PaymentOrder{}).Where("provider_id = ? AND provider_trade_no = ? AND id <> ?", providerID, evidence.ProviderTradeNo, order.ID).Count(&duplicate).Error; err != nil {
 			return err
@@ -341,8 +380,65 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		if duplicate > 0 {
 			return ErrPaymentTradeNoConflict
 		}
-		referenceKey := "payment:" + providerID + ":" + merchantOrderNo
 		now := time.Now()
+		paidAt := evidence.PaidAt
+		if paidAt.IsZero() {
+			paidAt = now
+		}
+		tradeNo := evidence.ProviderTradeNo
+		// 若订单已关闭（已释放库存/周期名额）后收到延迟到账通知，必须在事务内重新核对并补扣库存或周期限购；
+		// 库存或名额不足时不得超卖，改为落盘异常待对账状态并保留实收款凭证供人工核处。
+		if order.Status == model.PaymentOrderClosed && strings.TrimSpace(order.ProductID) != "" {
+			var product model.TopupProduct
+			productErr := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&product, "id = ?", order.ProductID).Error
+			if productErr != nil && !errors.Is(productErr, gorm.ErrRecordNotFound) {
+				return productErr
+			}
+			if productErr == nil {
+				reconcileReason := ""
+				switch product.SaleStrategy {
+				case model.TopupSaleStrategyInventory:
+					updatedStock := tx.Model(&model.TopupProduct{}).Where("id = ? AND stock_remaining > 0", product.ID).Updates(map[string]any{
+						"stock_remaining": gorm.Expr("stock_remaining - 1"),
+						"updated_at":      now,
+					})
+					if updatedStock.Error != nil {
+						return updatedStock.Error
+					}
+					if updatedStock.RowsAffected != 1 {
+						reconcileReason = "late_payment_stock_exhausted"
+					}
+				case model.TopupSaleStrategyPeriodic:
+					if product.PeriodDays > 0 && product.PeriodPurchaseLimit > 0 {
+						var count int64
+						if err := tx.Model(&model.PaymentOrder{}).Where("user_id = ? AND product_id = ? AND id <> ? AND status IN ? AND created_at >= ?", order.UserID, order.ProductID, order.ID, []model.PaymentOrderStatus{
+							model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderClosing, model.PaymentOrderCreateFailed, model.PaymentOrderCredited,
+						}, now.Add(-time.Duration(product.PeriodDays)*24*time.Hour)).Count(&count).Error; err != nil {
+							return err
+						}
+						if count >= int64(product.PeriodPurchaseLimit) {
+							reconcileReason = "late_payment_period_limit_exceeded"
+						}
+					}
+				}
+				if reconcileReason != "" {
+					updated := tx.Model(&model.PaymentOrder{}).Where("id = ? AND status = ?", order.ID, model.PaymentOrderClosed).Updates(map[string]any{
+						"status": model.PaymentOrderReviewRequired, "stock_reserved": false, "provider_trade_no": &tradeNo,
+						"provider_status": evidence.ProviderStatus, "provider_paid_at": &paidAt,
+						"last_error": reconcileReason, "updated_at": now,
+					})
+					if updated.Error != nil {
+						return updated.Error
+					}
+					if updated.RowsAffected != 1 {
+						return ErrPaymentOrderStateConflict
+					}
+					reconcileRequired = true
+					return tx.First(&order, "id = ?", order.ID).Error
+				}
+			}
+		}
+		referenceKey := "payment:" + providerID + ":" + merchantOrderNo
 		if storageOrder {
 			if err := grantPaymentStorage(tx, &order, referenceKey, now); err != nil {
 				return err
@@ -359,15 +455,10 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 				}
 			}
 		}
-		paidAt := evidence.PaidAt
-		if paidAt.IsZero() {
-			paidAt = now
-		}
-		tradeNo := evidence.ProviderTradeNo
-		updated := tx.Model(&model.PaymentOrder{}).Where("id = ? AND status <> ?", order.ID, model.PaymentOrderCredited).Updates(map[string]any{
+		updated := tx.Model(&model.PaymentOrder{}).Where("id = ? AND status NOT IN ?", order.ID, []model.PaymentOrderStatus{model.PaymentOrderCredited, model.PaymentOrderReviewRequired}).Updates(map[string]any{
 			"status": model.PaymentOrderCredited, "stock_reserved": false, "provider_trade_no": &tradeNo,
 			"provider_status": evidence.ProviderStatus, "provider_paid_at": &paidAt,
-			"credited_at": &now, "last_error": "", "updated_at": now,
+			"credited_at": &now, "last_error": "", "next_query_at": nil, "next_close_at": nil, "updated_at": now,
 		})
 		if updated.Error != nil {
 			return updated.Error
@@ -382,6 +473,9 @@ func (r *Repository) CompletePaymentOrder(providerID, merchantOrderNo string, ev
 		if reloadErr := r.db.First(&order, "id = ?", order.ID).Error; reloadErr != nil {
 			return &order, false, reloadErr
 		}
+	}
+	if err == nil && reconcileRequired {
+		return &order, false, ErrPaymentClosedOrderReconcileRequired
 	}
 	return &order, granted, err
 }
@@ -459,8 +553,24 @@ func creditPaymentTopup(tx *gorm.DB, order *model.PaymentOrder, referenceKey str
 func (r *Repository) RecordPaymentQuery(id, providerStatus string) error {
 	now := time.Now()
 	return r.db.Model(&model.PaymentOrder{}).Where("id = ?", id).Updates(map[string]any{
-		"provider_status": providerStatus, "last_queried_at": &now, "updated_at": now,
+		"provider_status": providerStatus, "last_queried_at": &now, "query_attempts": 0, "next_query_at": nil, "updated_at": now,
 	}).Error
+}
+
+func (r *Repository) RecordPaymentQueryFailure(id, message string, nextQueryAt time.Time) error {
+	now := time.Now()
+	updates := map[string]any{
+		"last_queried_at": &now,
+		"query_attempts":  gorm.Expr("query_attempts + 1"),
+		"last_error":      message,
+		"updated_at":      now,
+	}
+	if !nextQueryAt.IsZero() {
+		updates["next_query_at"] = &nextQueryAt
+	}
+	return r.db.Model(&model.PaymentOrder{}).Where("id = ? AND status IN ?", id, []model.PaymentOrderStatus{
+		model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderCreateFailed,
+	}).Updates(updates).Error
 }
 
 func (r *Repository) MarkPaymentOrderClosed(id, providerStatus string) error {
@@ -470,7 +580,7 @@ func (r *Repository) MarkPaymentOrderClosed(id, providerStatus string) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&order, "id = ?", id).Error; err != nil {
 			return err
 		}
-		if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
+		if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed || order.Status == model.PaymentOrderReviewRequired {
 			return nil
 		}
 		if order.Status != model.PaymentOrderCreated && order.Status != model.PaymentOrderPending && order.Status != model.PaymentOrderClosing && order.Status != model.PaymentOrderCreateFailed {
@@ -483,15 +593,26 @@ func (r *Repository) MarkPaymentOrderClosed(id, providerStatus string) error {
 		}
 		return tx.Model(&model.PaymentOrder{}).Where("id = ?", id).Updates(map[string]any{
 			"status": model.PaymentOrderClosed, "stock_reserved": false, "provider_status": providerStatus,
-			"closed_at": &now, "last_error": "", "updated_at": now,
+			"closed_at": &now, "last_error": "", "next_query_at": nil, "next_close_at": nil, "updated_at": now,
 		}).Error
 	})
 }
 
 func (r *Repository) RestoreClosingPaymentOrder(id, message string) error {
-	return r.db.Model(&model.PaymentOrder{}).Where("id = ? AND status = ?", id, model.PaymentOrderClosing).Updates(map[string]any{
-		"status": model.PaymentOrderPending, "last_error": message, "updated_at": time.Now(),
-	}).Error
+	return r.RestoreClosingPaymentOrderWithBackoff(id, message, time.Time{})
+}
+
+func (r *Repository) RestoreClosingPaymentOrderWithBackoff(id, message string, nextCloseAt time.Time) error {
+	updates := map[string]any{
+		"status":         gorm.Expr("CASE WHEN COALESCE(checkout_value, '') = '' THEN ? ELSE ? END", model.PaymentOrderCreateFailed, model.PaymentOrderPending),
+		"last_error":     message,
+		"close_attempts": gorm.Expr("close_attempts + 1"),
+		"updated_at":     time.Now(),
+	}
+	if !nextCloseAt.IsZero() {
+		updates["next_close_at"] = &nextCloseAt
+	}
+	return r.db.Model(&model.PaymentOrder{}).Where("id = ? AND status = ?", id, model.PaymentOrderClosing).Updates(updates).Error
 }
 
 func (r *Repository) ClaimExpiredPaymentOrders(limit int) ([]model.PaymentOrder, error) {
@@ -502,9 +623,9 @@ func (r *Repository) ClaimExpiredPaymentOrders(limit int) ([]model.PaymentOrder,
 	claimable := []model.PaymentOrderStatus{model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderCreateFailed}
 	var candidates []model.PaymentOrder
 	if err := r.db.Where(
-		"(status IN ? AND expires_at <= ?) OR (status = ? AND updated_at <= ?)",
-		claimable, now, model.PaymentOrderClosing, now.Add(-2*time.Minute),
-	).Order("expires_at asc").Limit(limit).Find(&candidates).Error; err != nil {
+		"(status IN ? AND expires_at <= ? AND (next_close_at IS NULL OR next_close_at <= ?)) OR (status = ? AND updated_at <= ?)",
+		claimable, now, now, model.PaymentOrderClosing, now.Add(-2*time.Minute),
+	).Order("COALESCE(next_close_at, expires_at) asc, id asc").Limit(limit).Find(&candidates).Error; err != nil {
 		return nil, err
 	}
 	claimed := make([]model.PaymentOrder, 0, len(candidates))
@@ -529,11 +650,17 @@ func (r *Repository) PaymentOrdersNeedingQuery(cutoff time.Time, limit int) ([]m
 	if limit <= 0 || limit > 100 {
 		limit = 32
 	}
+	now := time.Now()
 	var items []model.PaymentOrder
-	err := r.db.Where("status IN ? AND (last_queried_at IS NULL OR last_queried_at < ?)", []model.PaymentOrderStatus{
-		model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderCreateFailed,
-	}, cutoff).
-		Order("created_at asc").Limit(limit).Find(&items).Error
+	err := r.db.Where(
+		"status IN ? AND ((next_query_at IS NULL AND (last_queried_at IS NULL OR last_queried_at < ?)) OR (next_query_at IS NOT NULL AND next_query_at <= ?))",
+		[]model.PaymentOrderStatus{
+			model.PaymentOrderCreated, model.PaymentOrderPending, model.PaymentOrderCreateFailed,
+		}, cutoff, now,
+	).
+		// 创建失败的订单在渠道侧多半不存在，查单会一直失败；过期超过一天后不可能再被支付，不再反复补偿查询。
+		Where("NOT (status = ? AND expires_at > ? AND expires_at < ?)", model.PaymentOrderCreateFailed, time.Unix(0, 0), now.Add(-24*time.Hour)).
+		Order("COALESCE(next_query_at, last_queried_at, created_at) asc, id asc").Limit(limit).Find(&items).Error
 	return items, err
 }
 

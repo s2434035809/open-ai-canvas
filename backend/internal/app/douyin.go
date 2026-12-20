@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,7 +70,9 @@ func (s *Service) RunDouyinSchedule(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			_, _ = s.SyncDouyin(ctx, true)
+			if _, err := s.SyncDouyin(ctx, true); err != nil {
+				slog.Warn("douyin scheduled sync failed", "error", err.Error())
+			}
 		}
 	}
 }
@@ -286,6 +289,9 @@ func (s *Service) AnalyzeDouyin(ctx context.Context, uid string, board int, id s
 	}
 	defer done()
 	if video {
+		// hotApi.analyze 等待 300 秒，导入和模型请求共用预算，预留结算与响应时间。
+		ctx, cancel := context.WithTimeout(ctx, 285*time.Second)
+		defer cancel()
 		return s.billHotAnalysis(uid, submission, func() (any, error) {
 			saved, err := s.importHotVideo(ctx, uid, board, id)
 			if err != nil {
@@ -319,7 +325,7 @@ func (s *Service) billHotAnalysis(uid, submission string, run func() (any, error
 	if err != nil {
 		return nil, err
 	}
-	if err = s.repo.SettleBillingOrder(order.ID, ""); err != nil {
+	if err = s.settleBillingOrderWithRetry(order.ID); err != nil {
 		return nil, err
 	}
 	settled = true

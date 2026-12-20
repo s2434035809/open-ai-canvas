@@ -13,7 +13,7 @@ import { ShopBoard } from "./shop-board";
 import { ShopComposer } from "./shop-composer";
 import { SHOP_MARKET, useShopFunction, useShopScope, type ShopFn } from "./shop-context";
 import { ShopDropdown } from "./shop-dropdown";
-import { addChatResources, CHAT_MAX_REFS, removeShopEdit, retryShopEdit, favoriteWithNotice, updateChatDraft, useShopEdits, useShopFavorites } from "./shop-edits";
+import { addChatResources, CHAT_MAX_REFS, removeShopEdits, retryShopEdit, favoriteWithNotice, updateChatDraft, useShopEdits, useShopFavorites } from "./shop-edits";
 import { groupByDay, SHOP_CHIPS, stampLabel, useShopItems, type ShopItem } from "./shop-items";
 import { ShopLibraryPanel } from "./shop-library";
 import { ShopCreating } from "./shop-thinking";
@@ -233,7 +233,7 @@ function ShopImageWorkspace({ active }: { active: boolean }) {
     const scope = useShopScope();
     const { fn, mode, allowed, pick } = useShopFunction();
     const state = useTryOn({ scope, fn, market: SHOP_MARKET });
-    const edits = useShopEdits(scope);
+    const edits = useShopEdits(scope, undefined, undefined, active);
     const items = useShopItems(state, edits.records, edits.tasks);
     const favorites = useShopFavorites(scope);
     const [chip, setChip] = useState("all");
@@ -275,7 +275,7 @@ function ShopImageWorkspace({ active }: { active: boolean }) {
         else if (item.batchId && item.jobKey) void state.retry(item.batchId, item.jobKey);
     };
     const remove = (item: ShopItem) => {
-        if (item.editId) removeShopEdit(scope, item.editId);
+        if (item.editId) void removeShopEdits(scope, [item.editId]);
         else if (item.batchId && item.jobKey) state.hideJob(item.batchId, item.jobKey);
     };
     /** 从生成记录里删除：单张或一整天。资产库里的文件保留，可在作品页找到。 */
@@ -286,8 +286,13 @@ function ShopImageWorkspace({ active }: { active: boolean }) {
             okText: "删除",
             okButtonProps: { danger: true },
             cancelText: "取消",
-            onOk: () => {
-                list.forEach(remove);
+            onOk: async () => {
+                const editIds: string[] = [];
+                for (const item of list) {
+                    if (item.editId) editIds.push(item.editId);
+                    else if (item.batchId && item.jobKey) state.hideJob(item.batchId, item.jobKey);
+                }
+                if (editIds.length) await removeShopEdits(scope, editIds);
                 message.success(`已删除 ${list.length} 张`);
             },
         });

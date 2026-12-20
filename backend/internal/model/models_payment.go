@@ -24,12 +24,13 @@ const (
 )
 
 const (
-	PaymentOrderCreated      PaymentOrderStatus = "created"
-	PaymentOrderPending      PaymentOrderStatus = "pending"
-	PaymentOrderClosing      PaymentOrderStatus = "closing"
-	PaymentOrderClosed       PaymentOrderStatus = "closed"
-	PaymentOrderCredited     PaymentOrderStatus = "credited"
-	PaymentOrderCreateFailed PaymentOrderStatus = "create_failed"
+	PaymentOrderCreated        PaymentOrderStatus = "created"
+	PaymentOrderPending        PaymentOrderStatus = "pending"
+	PaymentOrderClosing        PaymentOrderStatus = "closing"
+	PaymentOrderClosed         PaymentOrderStatus = "closed"
+	PaymentOrderCredited       PaymentOrderStatus = "credited"
+	PaymentOrderCreateFailed   PaymentOrderStatus = "create_failed"
+	PaymentOrderReviewRequired PaymentOrderStatus = "review_required"
 
 	PaymentNotificationPending   PaymentNotificationStatus = "pending"
 	PaymentNotificationProcessed PaymentNotificationStatus = "processed"
@@ -138,6 +139,10 @@ type PaymentOrder struct {
 	CreditedAt          *time.Time         `json:"creditedAt,omitempty" gorm:"index"`
 	ClosedAt            *time.Time         `json:"closedAt,omitempty" gorm:"index"`
 	LastQueriedAt       *time.Time         `json:"lastQueriedAt,omitempty"`
+	QueryAttempts       int                `json:"-" gorm:"not null;default:0"`
+	NextQueryAt         *time.Time         `json:"-" gorm:"index"`
+	CloseAttempts       int                `json:"-" gorm:"not null;default:0"`
+	NextCloseAt         *time.Time         `json:"-" gorm:"index"`
 	LastError           string             `json:"lastError,omitempty" gorm:"size:1000"`
 	CreatedAt           time.Time          `json:"createdAt" gorm:"index"`
 	UpdatedAt           time.Time          `json:"updatedAt"`

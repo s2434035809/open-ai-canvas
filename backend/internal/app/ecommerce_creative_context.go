@@ -12,6 +12,9 @@ import (
 )
 
 func ecommerceDraftKnowledgeRequest(draft EcommerceDraft) EcommerceCreativeDirectionsRequest {
+	if ecommerceFreeDetail(draft) {
+		draft.ReferenceMode = "product"
+	}
 	return EcommerceCreativeDirectionsRequest{ProductName: draft.ProductName, Category: draft.Category, Description: draft.Description, Claims: draft.Claims, Materials: draft.Materials, Colors: draft.Colors, Specifications: draft.Specifications, Platform: draft.Platform, Region: draft.Region, Language: draft.Language, ImageType: draft.ImageType, Count: draft.Count, Instruction: draft.Instruction, Style: draft.Style, StylePrompt: draft.StylePrompt, ReferenceMode: draft.ReferenceMode, Distribution: draft.TypeOptions["distribution"]}
 }
 

@@ -157,8 +157,12 @@ type cloudAgentRuntime struct {
 	readCacheExecution bool                                  `json:"-"`
 	Canonical          canonicalAgentRequest                 `json:"canonical"`
 	ActiveTaskID       string                                `json:"activeTaskId"`
-	ActiveTextDraft    string                                `json:"activeTextDraft,omitempty"`
-	MediaTaskID        string                                `json:"mediaTaskId,omitempty"`
+	// 重启接手本步时沿用已消耗的重试机会。提示只随成功入队的任务写入事件日志。
+	PiModelRetryTaskID string `json:"piModelRetryTaskId,omitempty"`
+	piRetryActive      bool
+	piRetryProgress    map[string]any
+	ActiveTextDraft    string `json:"activeTextDraft,omitempty"`
+	MediaTaskID        string `json:"mediaTaskId,omitempty"`
 	// MediaBatch 是 generate_media_batch 的批次状态；与 MediaTaskID 互斥（见 validateCloudAgentMediaBatch）。
 	MediaBatch   *cloudAgentMediaBatch           `json:"mediaBatch,omitempty"`
 	TaskIDs      []string                        `json:"taskIds"`

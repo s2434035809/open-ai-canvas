@@ -78,13 +78,36 @@ func (r *Repository) UsersByIDs(ids []string) (map[string]model.User, error) {
 	if len(ids) == 0 {
 		return map[string]model.User{}, nil
 	}
-	var users []model.User
-	if err := r.db.Select("id", "username", "display_name", "email").Where("id IN ?", ids).Find(&users).Error; err != nil {
-		return nil, err
+	unique := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
 	}
-	result := make(map[string]model.User, len(users))
-	for _, user := range users {
-		result[user.ID] = user
+	if len(unique) == 0 {
+		return map[string]model.User{}, nil
+	}
+	result := make(map[string]model.User, len(unique))
+	const batchSize = 500
+	for start := 0; start < len(unique); start += batchSize {
+		end := start + batchSize
+		if end > len(unique) {
+			end = len(unique)
+		}
+		var users []model.User
+		if err := r.db.Select("id", "username", "display_name", "email").Where("id IN ?", unique[start:end]).Find(&users).Error; err != nil {
+			return nil, err
+		}
+		for _, user := range users {
+			result[user.ID] = user
+		}
 	}
 	return result, nil
 }

@@ -21,9 +21,8 @@ import { submitCommerceTaskWhenSlotAvailable } from "@/pages/meiye-commerce/gene
 import { mergeCommerceTask } from "@/pages/meiye-commerce/task-state";
 import { outputResourceId } from "@/pages/meiye-commerce/tryon/tryon-runtime";
 import { commerceImageParameters } from "@/pages/meiye-commerce/workflow";
-import { getEcommerceProject, listEcommerceProjects, projectDraft, retryEcommerceExecution, type EcommerceBatchExecutionRequest, type EcommerceProject } from "@/services/api/meiye-ecommerce";
-import { sendDetailRequest } from "./detail-outbox";
-import { ApiError } from "@/services/api/request";
+import { deleteEcommerceProjects, getEcommerceProject, listEcommerceProjects, projectDraft, retryEcommerceExecution, saveEcommerceProject, type EcommerceBatchExecutionRequest, type EcommerceProject } from "@/services/api/meiye-ecommerce";
+import { isTerminalDetailRequestError, sendDetailRequest } from "./detail-outbox";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 
 /**
@@ -79,14 +78,50 @@ export type ShopEditRecord = {
 type EditState = { scope: string; records: ShopEditRecord[]; tasks: Record<string, GenerationTask>; loaded: boolean };
 
 const KEY = "shop-edit-records";
+const DELETED_KEY = "shop-edit-deleted:";
 const MAX_RECORDS = 400;
+const MAX_DELETED_IDS = 2000;
+const FULL_SYNC_COOLDOWN_MS = 15_000;
 let state: EditState = { scope: "", records: [], tasks: {}, loaded: false };
+const deletedIdsByScope = new Map<string, Set<string>>();
+const lastFullSyncAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
 };
+
+function deletedIdsFor(scope: string) {
+    if (!scope) return new Set<string>();
+    const cached = deletedIdsByScope.get(scope);
+    if (cached) return cached;
+    let list: string[] = [];
+    try {
+        const raw = window.localStorage.getItem(DELETED_KEY + scope);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+        if (Array.isArray(parsed)) list = parsed.filter((id): id is string => typeof id === "string" && id.length > 0);
+    } catch {
+        list = [];
+    }
+    const set = new Set(list.slice(-MAX_DELETED_IDS));
+    deletedIdsByScope.set(scope, set);
+    return set;
+}
+
+function rememberDeletedIds(scope: string, ids: string[]) {
+    if (!scope || !ids.length) return;
+    const set = deletedIdsFor(scope);
+    ids.forEach((id) => set.add(id));
+    const trimmed = [...set].slice(-MAX_DELETED_IDS);
+    const next = new Set(trimmed);
+    deletedIdsByScope.set(scope, next);
+    try {
+        window.localStorage.setItem(DELETED_KEY + scope, JSON.stringify(trimmed));
+    } catch {
+        // 本地存储不可用时仍保留内存墓碑。
+    }
+}
 
 function save(scope: string) {
     if (state.scope !== scope) return;
@@ -95,7 +130,9 @@ function save(scope: string) {
 
 function setRecords(scope: string, updater: (records: ShopEditRecord[]) => ShopEditRecord[]) {
     if (state.scope !== scope) return;
-    state = { ...state, records: updater(state.records) };
+    const next = updater(state.records);
+    if (next === state.records) return;
+    state = { ...state, records: next };
     emit();
     void save(scope)?.catch(() => undefined);
 }
@@ -114,7 +151,8 @@ async function load(scope: string) {
         if (state.scope !== scope) return;
         state = { ...state, tasks: { ...Object.fromEntries(cached.map((task) => [task.id, task])), ...state.tasks } };
         const parsed = raw ? (JSON.parse(String(raw)) as ShopEditRecord[]) : [];
-        records = Array.isArray(parsed) ? parsed.filter((record) => record && typeof record.id === "string" && record.kind in SHOP_EDIT_LABEL) : [];
+        const hidden = deletedIdsFor(scope);
+        records = Array.isArray(parsed) ? parsed.filter((record) => record && typeof record.id === "string" && record.kind in SHOP_EDIT_LABEL && !hidden.has(record.id)) : [];
     } catch {
         records = [];
     }
@@ -187,7 +225,7 @@ export function shopEditOutput(record: ShopEditRecord, tasks: Record<string, Gen
     return record.taskId ? outputResourceId(tasks[record.taskId]) : "";
 }
 
-export function useShopEdits(scope: string, canvasProjectId?: string, watchedEditIds?: ReadonlySet<string>) {
+export function useShopEdits(scope: string, canvasProjectId?: string, watchedEditIds?: ReadonlySet<string>, active = true) {
     const snapshot = useSyncExternalStore(subscribe, () => state);
     const config = useEffectiveConfig();
     useEffect(() => {
@@ -211,30 +249,137 @@ export function useShopEdits(scope: string, canvasProjectId?: string, watchedEdi
         return subscribeGenerationTasks(watchIds, (task) => setTask(scope, task));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [key, scope]);
-    const restoreKey = records
-        .filter((record) => record.projectId || record.executionRequest)
-        .map((record) => record.group)
-        .join("|");
+    // 明确失败(4xx)的记录不自动重提，等待用户手动点击重试；仅自动恢复回执不确定的待提交分组。
+    const restoreKey = useMemo(() => {
+        const groups = new Set<string>();
+        for (const record of records) {
+            if (!record.projectId && record.executionRequest && record.state !== "failed") {
+                groups.add(record.group);
+            }
+        }
+        return [...groups].join("|");
+    }, [records]);
+    // 只有仍有服务端待分配 taskId 的进行中项目才需要短间隔按项目轮询，空闲时不再全量拉取列表。
+    const activeProjectKey = useMemo(() => {
+        const ids = new Set<string>();
+        for (const record of records) {
+            if (record.projectId && !record.taskId && record.state !== "failed" && record.state !== "done") {
+                ids.add(record.projectId);
+            }
+        }
+        return [...ids].sort().join("|");
+    }, [records]);
     useEffect(() => {
-        if (!snapshot.loaded || snapshot.scope !== scope) return;
-        void restoreShopExecutions(scope);
-        const timer = window.setInterval(() => void restoreShopExecutions(scope), 3000);
+        if (!active || !snapshot.loaded || snapshot.scope !== scope) return;
+        void restoreShopExecutions(scope, false);
+        const onVisible = () => {
+            if (document.visibilityState === "visible") void restoreShopExecutions(scope, false);
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [active, scope, snapshot.loaded]);
+    useEffect(() => {
+        if (!active || !snapshot.loaded || snapshot.scope !== scope || !activeProjectKey) return;
+        const projectIds = activeProjectKey.split("|").filter(Boolean);
+        const pollActive = () => {
+            if (document.visibilityState === "hidden") return;
+            void pollActiveShopExecutions(scope, projectIds);
+        };
+        const timer = window.setInterval(pollActive, 3000);
         return () => window.clearInterval(timer);
-    }, [scope, snapshot.loaded]);
+    }, [active, activeProjectKey, scope, snapshot.loaded]);
     useEffect(() => {
         if (!restoreKey) return;
-        for (const record of records)
-            if (!record.projectId && record.executionRequest)
+        const seen = new Set<string>();
+        for (const record of records) {
+            if (!record.projectId && record.executionRequest && record.state !== "failed" && !seen.has(record.group)) {
+                seen.add(record.group);
                 void submitShopExecution(
                     { scope, config },
                     records.filter((item) => item.group === record.group),
                 );
+            }
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scope, restoreKey]);
     return { records, tasks, loaded: snapshot.scope === scope && snapshot.loaded };
 }
 
 export function removeShopEdit(scope: string, id: string) {
-    setRecords(scope, (records) => records.filter((record) => record.id !== id));
+    return removeShopEdits(scope, [id]);
+}
+
+/**
+ * 从本地记录与服务端项目同步移除已删生图记录（资产库原文件保留）。
+ * 整组清空时删除服务端项目，多图项目仅删部分时回写服务端 clientState，保证多端一致且不复活。
+ */
+export async function removeShopEdits(scope: string, ids: string[]) {
+    const uniqueIds = [...new Set(ids.filter(Boolean))];
+    if (!uniqueIds.length) return;
+    const idSet = new Set(uniqueIds);
+    const affectedProjectIds = new Set<string>();
+    for (const record of state.records) {
+        if (idSet.has(record.id) && record.projectId) {
+            affectedProjectIds.add(record.projectId);
+        }
+    }
+    rememberDeletedIds(scope, uniqueIds);
+    setRecords(scope, (records) => {
+        const next = records.filter((record) => !idSet.has(record.id));
+        return next.length === records.length ? records : next;
+    });
+    if (!affectedProjectIds.size || getActiveUserScope() !== scope) return;
+
+    const hidden = deletedIdsFor(scope);
+    const toDeleteProjects: string[] = [];
+    for (const projectId of affectedProjectIds) {
+        if (getActiveUserScope() !== scope) return;
+        try {
+            let project = await getEcommerceProject(projectId);
+            const draft = projectDraft(project);
+            const run = draft.execution;
+            if (run?.kind !== "shop-edit" || !Array.isArray(run.clientState)) {
+                toDeleteProjects.push(projectId);
+                continue;
+            }
+            const remaining = (run.clientState as ShopEditRecord[]).filter((entry) => !hidden.has(entry.id));
+            if (remaining.length === 0) {
+                toDeleteProjects.push(projectId);
+                continue;
+            }
+            // 多图批次仅删部分：回写服务端 clientState；若并发修订冲突则拉最新重试一次。
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const latestDraft = projectDraft(project);
+                const latestRun = latestDraft.execution;
+                if (latestRun?.kind !== "shop-edit" || !Array.isArray(latestRun.clientState)) break;
+                const filtered = (latestRun.clientState as ShopEditRecord[]).filter((entry) => !hidden.has(entry.id));
+                if (filtered.length === 0) {
+                    toDeleteProjects.push(projectId);
+                    break;
+                }
+                const nextDraft = { ...latestDraft, execution: { ...latestRun, clientState: filtered } };
+                try {
+                    await saveEcommerceProject(project, nextDraft, null);
+                    break;
+                } catch (err) {
+                    if (attempt === 0 && err instanceof Error && /冲突|conflict|409/i.test(err.message)) {
+                        project = await getEcommerceProject(projectId);
+                        continue;
+                    }
+                    throw err;
+                }
+            }
+        } catch {
+            // 离线或已删项目保留本地墓碑，防止同步复活。
+        }
+    }
+    if (toDeleteProjects.length > 0 && getActiveUserScope() === scope) {
+        try {
+            await deleteEcommerceProjects({ ids: toDeleteProjects, expectedTotal: toDeleteProjects.length });
+        } catch {
+            // 服务端已删除或离线时本地墓碑兜底。
+        }
+    }
 }
 
 // ---------- 提交 ----------
@@ -347,36 +492,82 @@ async function pump(ctx: ShopRunContext) {
 
 const submittingGroups = new Set<string>();
 const restoringGroups = new Set<string>();
+const pollingActiveGroups = new Set<string>();
 
-function adoptShopExecution(scope: string, project: EcommerceProject) {
-    if (state.scope !== scope || getActiveUserScope() !== scope) return;
-    const run = projectDraft(project).execution;
-    if (run?.kind !== "shop-edit" || !Array.isArray(run.clientState)) return;
-    const sources = run.clientState as ShopEditRecord[];
+function shopEditRecordSame(a: ShopEditRecord, b: ShopEditRecord) {
+    return a.id === b.id && a.projectId === b.projectId && a.taskId === b.taskId && a.state === b.state && a.error === b.error;
+}
+
+function adoptShopExecutions(scope: string, projects: EcommerceProject[]) {
+    if (state.scope !== scope || getActiveUserScope() !== scope || !projects.length) return;
+    const hidden = deletedIdsFor(scope);
     setRecords(scope, (current) => {
-        const next = [...current];
-        for (const source of sources) {
-            const job = run.jobs?.find((item) => item.key === source.id);
-            const position = next.findIndex((item) => item.id === source.id);
-            const existing = position >= 0 ? next[position] : source;
-            const record: ShopEditRecord = { ...existing, projectId: project.id, taskId: job?.taskId || existing.taskId, state: job?.taskId ? "submitted" : run.status === "failed" ? "failed" : "waiting", error: job?.taskId ? undefined : run.error };
-            if (position >= 0) next[position] = record;
-            else next.unshift(record);
+        let next: ShopEditRecord[] | null = null;
+        const list = () => {
+            if (!next) next = [...current];
+            return next;
+        };
+        for (const project of projects) {
+            const run = projectDraft(project).execution;
+            if (run?.kind !== "shop-edit" || !Array.isArray(run.clientState)) continue;
+            const sources = run.clientState as ShopEditRecord[];
+            for (const source of sources) {
+                if (!source?.id || hidden.has(source.id)) continue;
+                const job = run.jobs?.find((item) => item.key === source.id);
+                const working = next ?? current;
+                const position = working.findIndex((item) => item.id === source.id);
+                const existing = position >= 0 ? working[position] : source;
+                const record: ShopEditRecord = {
+                    ...existing,
+                    projectId: project.id,
+                    taskId: job?.taskId || existing.taskId,
+                    state: job?.taskId ? "submitted" : run.status === "failed" ? "failed" : "waiting",
+                    error: job?.taskId ? undefined : run.error,
+                };
+                if (position >= 0) {
+                    if (!shopEditRecordSame(working[position], record)) {
+                        list()[position] = record;
+                    }
+                } else {
+                    list().unshift(record);
+                }
+            }
         }
-        return next;
+        return next ?? current;
     });
 }
 
-async function restoreShopExecutions(scope: string) {
+function adoptShopExecution(scope: string, project: EcommerceProject) {
+    adoptShopExecutions(scope, [project]);
+}
+
+async function restoreShopExecutions(scope: string, force = true) {
     if (restoringGroups.has(scope) || getActiveUserScope() !== scope) return;
+    const now = Date.now();
+    if (!force && now - (lastFullSyncAt.get(scope) || 0) < FULL_SYNC_COOLDOWN_MS) return;
     restoringGroups.add(scope);
     try {
         const projects = await listEcommerceProjects();
-        projects.forEach((project) => adoptShopExecution(scope, project));
+        if (getActiveUserScope() !== scope) return;
+        lastFullSyncAt.set(scope, Date.now());
+        adoptShopExecutions(scope, projects);
     } catch {
         /* Keep existing cards while offline. */
     } finally {
         restoringGroups.delete(scope);
+    }
+}
+
+async function pollActiveShopExecutions(scope: string, projectIds: string[]) {
+    if (!projectIds.length || pollingActiveGroups.has(scope) || getActiveUserScope() !== scope) return;
+    pollingActiveGroups.add(scope);
+    try {
+        const settled = await Promise.allSettled(projectIds.map((id) => getEcommerceProject(id)));
+        if (getActiveUserScope() !== scope) return;
+        const projects = settled.filter((item): item is PromiseFulfilledResult<EcommerceProject> => item.status === "fulfilled").map((item) => item.value);
+        if (projects.length) adoptShopExecutions(scope, projects);
+    } finally {
+        pollingActiveGroups.delete(scope);
     }
 }
 
@@ -416,7 +607,8 @@ async function submitShopExecution(ctx: ShopRunContext, records: ShopEditRecord[
         adoptShopExecution(ctx.scope, project);
     } catch (error) {
         const text = error instanceof Error ? error.message : "提交未完成，输入已保留";
-        setRecords(ctx.scope, (list) => list.map((record) => (record.group === group ? { ...record, state: error instanceof ApiError && error.retryable ? "submitting" : "failed", error: text } : record)));
+        const nextState = isTerminalDetailRequestError(error) ? "failed" : "submitting";
+        setRecords(ctx.scope, (list) => list.map((record) => (record.group === group ? { ...record, state: nextState, error: text } : record)));
     } finally {
         submittingGroups.delete(group);
     }
@@ -462,6 +654,7 @@ export function retryShopEdit(ctx: ShopRunContext, id: string) {
         return;
     }
     if (record?.executionRequest) {
+        setRecords(ctx.scope, (list) => list.map((item) => (item.group === record.group ? { ...item, state: "submitting", error: undefined } : item)));
         void submitShopExecution(
             ctx,
             state.records.filter((item) => item.group === record.group),
@@ -559,8 +752,23 @@ function currentChat() {
 }
 const chatListeners = new Set<() => void>();
 
+function revokeBlobUrl(url: string | undefined) {
+    if (url && url.startsWith("blob:")) {
+        try {
+            URL.revokeObjectURL(url);
+        } catch {
+            // 忽略非浏览器环境或已释放地址。
+        }
+    }
+}
+
 export function updateChatDraft(updater: (draft: ChatDraft) => ChatDraft) {
-    chat = updater(currentChat());
+    const previous = currentChat();
+    chat = updater(previous);
+    const keptUrls = new Set(chat.refs.map((ref) => ref.previewUrl));
+    for (const ref of previous.refs) {
+        if (!keptUrls.has(ref.previewUrl)) revokeBlobUrl(ref.previewUrl);
+    }
     try {
         window.localStorage.setItem(CHAT_KEY + chatScope, JSON.stringify({ ...chat, refs: chat.refs.filter((ref) => ref.resourceId) }));
     } catch {
@@ -609,12 +817,29 @@ export async function addChatFiles(files: File[]) {
     await Promise.all(
         images.map(async (file) => {
             const id = createClientUUID();
-            updateChatDraft((draft) => ({ ...draft, refs: [...draft.refs, { id, resourceId: "", previewUrl: URL.createObjectURL(file), name: file.name }] }));
+            const previewUrl = URL.createObjectURL(file);
+            updateChatDraft((draft) => ({ ...draft, refs: [...draft.refs, { id, resourceId: "", previewUrl, name: file.name }] }));
             try {
                 const resource = await uploadResourceFile(file, "image");
-                if (getActiveUserScope() === scope) updateChatDraft((draft) => ({ ...draft, refs: draft.refs.map((ref) => (ref.id === id ? { ...ref, resourceId: resource.id } : ref)) }));
+                if (getActiveUserScope() !== scope) {
+                    revokeBlobUrl(previewUrl);
+                    return;
+                }
+                const stillPresent = currentChat().refs.some((ref) => ref.id === id);
+                if (!stillPresent) {
+                    revokeBlobUrl(previewUrl);
+                    return;
+                }
+                updateChatDraft((draft) => ({
+                    ...draft,
+                    refs: draft.refs.map((ref) => (ref.id === id ? { ...ref, resourceId: resource.id, previewUrl: resourceVariantUrl(resource.id, "thumbnail") } : ref)),
+                }));
             } catch (cause) {
-                if (getActiveUserScope() === scope) updateChatDraft((draft) => ({ ...draft, refs: draft.refs.map((ref) => (ref.id === id ? { ...ref, error: cause instanceof Error ? cause.message : "上传失败" } : ref)) }));
+                if (getActiveUserScope() !== scope) {
+                    revokeBlobUrl(previewUrl);
+                    return;
+                }
+                updateChatDraft((draft) => ({ ...draft, refs: draft.refs.map((ref) => (ref.id === id ? { ...ref, error: cause instanceof Error ? cause.message : "上传失败" } : ref)) }));
             }
         }),
     );
@@ -669,9 +894,15 @@ export function useImageQuote(config: AiConfig, model: string, size: string, res
  */
 const FAV_KEY = "shop-favorites:";
 const FAV_TAG = "收藏";
+const FAV_SYNC_TTL_MS = 60_000;
+const FAV_MAX_PAGES = 500;
 let favorites: { scope: string; ids: Set<string> } = { scope: "", ids: new Set() };
 const favListeners = new Set<() => void>();
-const favSynced = new Set<string>();
+const favLastSyncedAt = new Map<string, number>();
+const favSyncVersion = new Map<string, number>();
+const favInFlight = new Map<string, Promise<void>>();
+// 记录同步进行中用户的本地收藏切换，防止较早发出的同步响应覆盖最新状态。
+const favPendingOverrides = new Map<string, Map<string, boolean>>();
 
 function setFavorites(scope: string, ids: Set<string>) {
     favorites = { scope, ids };
@@ -680,6 +911,18 @@ function setFavorites(scope: string, ids: Set<string>) {
     } catch {
         // 缓存写不进去不影响服务端收藏。
     }
+    favListeners.forEach((listener) => listener());
+}
+
+function reloadFavoritesFromStorage(scope: string) {
+    if (!scope || favorites.scope !== scope) return;
+    let ids: string[] = [];
+    try {
+        ids = JSON.parse(window.localStorage.getItem(FAV_KEY + scope) || "[]") as string[];
+    } catch {
+        return;
+    }
+    favorites = { scope, ids: new Set(Array.isArray(ids) ? ids : []) };
     favListeners.forEach((listener) => listener());
 }
 
@@ -696,31 +939,68 @@ function favoritesFor(scope: string) {
     return favorites;
 }
 
+function recordFavoriteOverride(scope: string, resourceId: string, on: boolean) {
+    let overrides = favPendingOverrides.get(scope);
+    if (!overrides) {
+        overrides = new Map();
+        favPendingOverrides.set(scope, overrides);
+    }
+    overrides.set(resourceId, on);
+}
+
+function clearFavoriteOverride(scope: string, resourceId: string) {
+    favPendingOverrides.get(scope)?.delete(resourceId);
+}
+
 function assetResourceId(asset: Asset) {
     const key = (asset.data as { storageKey?: string } | undefined)?.storageKey;
     return resourceIdFromStorageKey(key) || "";
 }
 
-/** 从服务端读回全部带「收藏」标签的素材。 */
-async function syncFavorites(scope: string) {
-    if (!scope || favSynced.has(scope)) return;
-    favSynced.add(scope);
-    try {
-        const ids = new Set<string>();
-        for (let page = 1; page <= 20; page++) {
-            const result = await loadAssetLibraryPage({ page, pageSize: 100, status: "active", query: FAV_TAG });
-            result.assets
-                .filter((asset) => asset.tags?.includes(FAV_TAG))
-                .forEach((asset) => {
-                    const id = assetResourceId(asset);
-                    if (id) ids.add(id);
-                });
-            if (!result.hasMore) break;
+/** 从服务端读回全部带「收藏」标签的素材；保留同步期间的本地待提交切换，防止旧结果覆盖新修改。 */
+async function syncFavorites(scope: string, force = false) {
+    if (!scope || scope === "guest") return;
+    if (!force && Date.now() - (favLastSyncedAt.get(scope) || 0) < FAV_SYNC_TTL_MS) return;
+    const existing = favInFlight.get(scope);
+    if (existing) return existing;
+    const version = (favSyncVersion.get(scope) || 0) + 1;
+    favSyncVersion.set(scope, version);
+    const work = (async () => {
+        try {
+            const ids = new Set<string>();
+            for (let page = 1; page <= FAV_MAX_PAGES; page++) {
+                if (getActiveUserScope() !== scope || favSyncVersion.get(scope) !== version) return;
+                const result = await loadAssetLibraryPage({ page, pageSize: 100, status: "active", query: FAV_TAG });
+                if (getActiveUserScope() !== scope || favSyncVersion.get(scope) !== version) return;
+                result.assets
+                    .filter((asset) => asset.tags?.includes(FAV_TAG))
+                    .forEach((asset) => {
+                        const id = assetResourceId(asset);
+                        if (id) ids.add(id);
+                    });
+                if (!result.hasMore) break;
+            }
+            if (getActiveUserScope() !== scope || favSyncVersion.get(scope) !== version) return;
+            const overrides = favPendingOverrides.get(scope);
+            if (overrides) {
+                for (const [resourceId, on] of overrides) {
+                    if (on) ids.add(resourceId);
+                    else ids.delete(resourceId);
+                    if (!pendingFavorites.has(JSON.stringify([scope, resourceId]))) {
+                        overrides.delete(resourceId);
+                    }
+                }
+            }
+            favLastSyncedAt.set(scope, Date.now());
+            setFavorites(scope, ids);
+        } catch {
+            // 保持本地缓存，下次回到页面可重试同步。
         }
-        if (getActiveUserScope() === scope) setFavorites(scope, ids);
-    } catch {
-        favSynced.delete(scope);
-    }
+    })().finally(() => {
+        if (favInFlight.get(scope) === work) favInFlight.delete(scope);
+    });
+    favInFlight.set(scope, work);
+    return work;
 }
 
 /** 按图片资源找到它在资产库里的素材；成片登记进资产库后才有。 */
@@ -762,6 +1042,7 @@ async function saveShopFavorite(scope: string, resourceId: string) {
     const optimistic = new Set(before);
     if (on) optimistic.add(resourceId);
     else optimistic.delete(resourceId);
+    recordFavoriteOverride(scope, resourceId, on);
     setFavorites(scope, optimistic);
     let changedAsset: Asset | null = null;
     try {
@@ -776,8 +1057,11 @@ async function saveShopFavorite(scope: string, resourceId: string) {
         await saveRemoteUserDataNow([]);
         assertScope();
         void appQueryClient.invalidateQueries({ queryKey: ["asset-library"] });
+        // 若没有并发同步在进行，立即清理临时覆盖；否则保留到当前同步合并完成后或下次同步。
+        if (!favInFlight.has(scope)) clearFavoriteOverride(scope, resourceId);
         return on;
     } catch (cause) {
+        clearFavoriteOverride(scope, resourceId);
         if (!isCurrentScope()) throw cause;
         if (changedAsset) {
             const assetId = changedAsset.id;
@@ -799,7 +1083,20 @@ async function saveShopFavorite(scope: string, resourceId: string) {
 
 export function useShopFavorites(scope: string) {
     useEffect(() => {
-        void syncFavorites(scope);
+        if (!scope) return;
+        void syncFavorites(scope, false);
+        const onVisible = () => {
+            if (document.visibilityState === "visible") void syncFavorites(scope, false);
+        };
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === FAV_KEY + scope) reloadFavoritesFromStorage(scope);
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("storage", onStorage);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            window.removeEventListener("storage", onStorage);
+        };
     }, [scope]);
     return useSyncExternalStore(
         (listener) => {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	assetref "yingce/backend/internal/assets"
 	"yingce/backend/internal/model"
 
 	"gorm.io/gorm"
@@ -259,9 +260,23 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 		}
 	}
 
-	var tasks []model.Task
-	taskQuery := r.db.Select("id", "prompt", "status", "input_json", "result_json").Where("user_id = ?", userID)
-	if !team && len(resourceIDs) <= 100 {
+	resourceIDSet := make(map[string]struct{}, len(resourceIDs))
+	for _, rid := range resourceIDs {
+		if rid != "" {
+			resourceIDSet[rid] = struct{}{}
+		}
+	}
+	taskStatuses := make(map[string]model.TaskStatus)
+	appendTask := func(task model.Task) {
+		taskStatuses[task.ID] = task.Status
+		snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务", ID: task.ID, Title: task.Prompt, PrimaryJSON: task.InputJSON, SecondaryJSON: task.ResultJSON, TaskStatus: task.Status})
+	}
+	// PostgreSQL 对超长 OR LIKE '%id%' 会对每行 TOAST 正文做几十次全串匹配，反而远慢于单次分批扫描；
+	// 仅在单资源或极小批量（<=5）时走 SQL LIKE，大批量改用 500 行分批顺序扫描 + O(len) 线性解析。
+	const taskLikeFilterThreshold = 5
+	if !team && len(resourceIDs) <= taskLikeFilterThreshold {
+		var tasks []model.Task
+		taskQuery := r.db.Select("id", "prompt", "status", "input_json", "result_json").Where("user_id = ?", userID)
 		var conditions []string
 		var args []interface{}
 		for _, rid := range resourceIDs {
@@ -271,14 +286,28 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 		if len(conditions) > 0 {
 			taskQuery = taskQuery.Where(strings.Join(conditions, " OR "), args...)
 		}
-	}
-	if err := taskQuery.Find(&tasks).Error; err != nil {
-		return snapshot, err
-	}
-	taskStatuses := make(map[string]model.TaskStatus, len(tasks))
-	for _, task := range tasks {
-		taskStatuses[task.ID] = task.Status
-		snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务", ID: task.ID, Title: task.Prompt, PrimaryJSON: task.InputJSON, SecondaryJSON: task.ResultJSON, TaskStatus: task.Status})
+		if err := taskQuery.Find(&tasks).Error; err != nil {
+			return snapshot, err
+		}
+		for _, task := range tasks {
+			appendTask(task)
+		}
+	} else {
+		var batch []model.Task
+		err := r.db.Select("id", "prompt", "status", "input_json", "result_json").Where("user_id = ?", userID).FindInBatches(&batch, 500, func(_ *gorm.DB, _ int) error {
+			for _, task := range batch {
+				taskStatuses[task.ID] = task.Status
+				if team || len(resourceIDSet) == 0 ||
+					len(assetref.DocumentReferencedIDs(task.InputJSON, resourceIDSet)) > 0 ||
+					len(assetref.DocumentReferencedIDs(task.ResultJSON, resourceIDSet)) > 0 {
+					snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务", ID: task.ID, Title: task.Prompt, PrimaryJSON: task.InputJSON, SecondaryJSON: task.ResultJSON, TaskStatus: task.Status})
+				}
+			}
+			return nil
+		}).Error
+		if err != nil {
+			return snapshot, err
+		}
 	}
 
 	var runs []model.CreationRun
@@ -296,9 +325,9 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 		snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "创作执行项", ID: submission.ID, Title: submission.ItemKey, PrimaryJSON: submission.RequestJSON})
 	}
 
-	var taskLogs []model.TaskLog
-	taskLogQuery := r.db.Select("id", "task_id", "message", "payload").Where("user_id = ?", userID)
-	if len(resourceIDs) <= 100 {
+	if len(resourceIDs) <= taskLikeFilterThreshold {
+		var taskLogs []model.TaskLog
+		taskLogQuery := r.db.Select("id", "task_id", "message", "payload").Where("user_id = ?", userID)
 		var conditions []string
 		var args []interface{}
 		for _, rid := range resourceIDs {
@@ -308,12 +337,25 @@ func (r *Repository) ResourceReferenceSnapshotExcludingAssets(userID string, exc
 		if len(conditions) > 0 {
 			taskLogQuery = taskLogQuery.Where(strings.Join(conditions, " OR "), args...)
 		}
-	}
-	if err := taskLogQuery.Find(&taskLogs).Error; err != nil {
-		return snapshot, err
-	}
-	for _, taskLog := range taskLogs {
-		snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务日志", ID: taskLog.ID, Title: taskLog.Message, PrimaryJSON: taskLog.Payload, TaskStatus: taskStatuses[taskLog.TaskID]})
+		if err := taskLogQuery.Find(&taskLogs).Error; err != nil {
+			return snapshot, err
+		}
+		for _, taskLog := range taskLogs {
+			snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务日志", ID: taskLog.ID, Title: taskLog.Message, PrimaryJSON: taskLog.Payload, TaskStatus: taskStatuses[taskLog.TaskID]})
+		}
+	} else {
+		var logBatch []model.TaskLog
+		err := r.db.Select("id", "task_id", "message", "payload").Where("user_id = ?", userID).FindInBatches(&logBatch, 500, func(_ *gorm.DB, _ int) error {
+			for _, taskLog := range logBatch {
+				if len(resourceIDSet) == 0 || len(assetref.DocumentReferencedIDs(taskLog.Payload, resourceIDSet)) > 0 {
+					snapshot.Documents = append(snapshot.Documents, ResourceReferenceDocument{Kind: "任务日志", ID: taskLog.ID, Title: taskLog.Message, PrimaryJSON: taskLog.Payload, TaskStatus: taskStatuses[taskLog.TaskID]})
+				}
+			}
+			return nil
+		}).Error
+		if err != nil {
+			return snapshot, err
+		}
 	}
 
 	var results []model.Result

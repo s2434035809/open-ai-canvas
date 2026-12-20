@@ -195,6 +195,9 @@ export function mergeCloudAgentConversation(local: CloudAgentConversation, remot
     const submittedUserIds = new Map((remote.runs || []).filter((run) => run.idempotencyKey).map((run) => [`user-${run.id}`, `user-${run.idempotencyKey}`]));
     const consumed = new Set<string>();
     const messages = remote.messages.map((message) => {
+        // 重试提示替代了中断步骤的草稿，不能再从本机缓存把旧正文补回。
+        const retriedTaskId = message.role === "system" && (message.detail as { retriedTaskId?: string } | undefined)?.retriedTaskId;
+        if (retriedTaskId && byId.get(retriedTaskId)?.role === "assistant" && !byId.get(retriedTaskId)?.reasoning) consumed.add(retriedTaskId);
         const submittedId = message.role === "user" ? submittedUserIds.get(message.id) : undefined;
         const cached = byId.get(message.id) || (submittedId ? byId.get(submittedId) : undefined);
         if (!cached) return message;

@@ -3,11 +3,14 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"yingce/backend/internal/model"
+
+	"gorm.io/gorm"
 )
 
 // 爆款复刻的声音：Agent 从参考视频识别说话人，按后台登记的音色库为每个说话人推荐音色，
@@ -301,6 +304,10 @@ func (s *Service) submitVideoReplicationVoiceRuns(project *model.VideoReplicatio
 	if err != nil {
 		return 0, "", err
 	}
+	spent, err := s.videoReplicationSpentCredits(project.UserID, runs)
+	if err != nil {
+		return 0, "", err
+	}
 	done := map[string]bool{}
 	for _, run := range runs {
 		if run.Kind == "voice" && (run.Status == model.VideoReplicationRunSucceeded || videoReplicationRunActive(run.Status)) {
@@ -320,13 +327,36 @@ func (s *Service) submitVideoReplicationVoiceRuns(project *model.VideoReplicatio
 			}
 			role = cast.Roles[0]
 		}
+		ttsEstimate := 0.0
+		if plan != nil && plan.BudgetCredits > 0 {
+			quoted, quotedOK, _ := s.quoteVideoReplicationTTSCredits(project.UserID, setting, role.VoiceKey, role.Instructions, text)
+			if !quotedOK {
+				reason := "已暂停：配音模型暂时无法报价，为避免超过确认预算已暂停提交，请稍后确认重试"
+				_ = s.repo.UpdateVideoReplicationProject(project.UserID, project.ID, map[string]any{"paused": true, "pause_reason": reason})
+				return submitted, reason, nil
+			}
+			ttsEstimate = quoted
+			if spent+ttsEstimate > plan.BudgetCredits+1e-6 {
+				reason := fmt.Sprintf("已暂停：已消耗约 %.2f 积分，继续提交配音将超过确认预算 %.2f 积分；提高预算并重新确认后继续", spent, plan.BudgetCredits)
+				_ = s.repo.UpdateVideoReplicationProject(project.UserID, project.ID, map[string]any{"paused": true, "pause_reason": reason})
+				return submitted, reason, nil
+			}
+		}
 		runKey := key + ":voice:" + shot.ID
 		if _, err := s.repo.VideoReplicationRunByKey(project.ID, runKey); err == nil {
 			continue
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return submitted, "", err
 		}
 		run := &model.VideoReplicationShotRun{ID: newID(), ProjectID: project.ID, UserID: project.UserID, ShotID: shot.ID, Kind: "voice", IdempotencyKey: runKey, Status: model.VideoReplicationRunSubmitting, Prompt: text}
 		created, err := s.repo.ReserveVideoReplicationRun(run)
-		if err != nil || !created {
+		if err != nil {
+			if existing, lookupErr := s.repo.VideoReplicationRunByKey(project.ID, runKey); lookupErr == nil && existing != nil {
+				continue
+			}
+			return submitted, "", err
+		}
+		if !created {
 			continue
 		}
 		task, err := s.createVideoReplicationTTSTask(project.UserID, setting, role.VoiceKey, role.Instructions, text, run.ID)
@@ -335,6 +365,7 @@ func (s *Service) submitVideoReplicationVoiceRuns(project *model.VideoReplicatio
 			return submitted, "配音：" + err.Error(), nil
 		}
 		submitted++
+		spent += s.videoReplicationTaskBilledCredits(project.UserID, task.ID, ttsEstimate)
 		_ = s.repo.UpdateVideoReplicationRun(run.ID, map[string]any{"task_id": task.ID, "status": videoReplicationRunStatus(task.Status)})
 	}
 	return submitted, "", nil

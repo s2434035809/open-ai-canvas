@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -20,6 +21,8 @@ import (
 	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 )
+
+const migrateBatchSize = 500
 
 type tableMigration struct {
 	name string
@@ -40,6 +43,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("连接 SQLite 失败：%v", err)
 	}
+	if sourceSQL, err := source.DB(); err == nil {
+		sourceSQL.SetMaxOpenConns(1)
+		sourceSQL.SetMaxIdleConns(1)
+	}
 	target, err := database.Open(database.Config{Driver: "postgres", DSN: targetDSN})
 	if err != nil {
 		log.Fatalf("连接 PostgreSQL 失败：%v", err)
@@ -53,6 +60,17 @@ func main() {
 	source = source.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 	target = target.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 
+	// 源 SQLite 开启单连接只读事务并预执行一条查询，锁定 WAL 统一读取快照，避免在线写入导致跨表时间点不一致。
+	sourceTx := source.Begin(&sql.TxOptions{ReadOnly: true})
+	if sourceTx.Error != nil {
+		log.Fatalf("开启 SQLite 只读快照事务失败：%v", sourceTx.Error)
+	}
+	defer func() { _ = sourceTx.Rollback() }()
+	var snapshotMarker int
+	if err := sourceTx.Raw("SELECT 1 FROM sqlite_master LIMIT 1").Scan(&snapshotMarker).Error; err != nil {
+		log.Fatalf("锁定 SQLite 读取快照失败：%v", err)
+	}
+
 	// PostgreSQL 的 DDL 参与事务；任一表复制或核对失败都会回滚整个新库结构。
 	if err := target.Transaction(func(tx *gorm.DB) error {
 		tableNames, err := publicTableNames(tx)
@@ -64,13 +82,22 @@ func main() {
 			if err := database.MigrateSchema(tx); err != nil {
 				return fmt.Errorf("创建目标表结构：%w", err)
 			}
+			if err := database.MigrateShopWorkflowSchema(tx); err != nil {
+				return fmt.Errorf("创建电商工作流表结构：%w", err)
+			}
+			if err := database.MigrateDouyin(tx); err != nil {
+				return fmt.Errorf("创建抖音爆款表结构：%w", err)
+			}
+			if err := database.MigrateVideoReplicationAndClip(tx); err != nil {
+				return fmt.Errorf("创建视频复刻与剪辑表结构：%w", err)
+			}
 		} else if err := validateTargetTableNames(tableNames); err != nil {
 			return err
 		}
 
 		total := 0
 		for _, migration := range migrations() {
-			count, err := migration.run(source, tx, copyRows)
+			count, err := migration.run(sourceTx, tx, copyRows)
 			if err != nil {
 				return fmt.Errorf("迁移表 %s：%w", migration.name, err)
 			}
@@ -154,33 +181,119 @@ func migrateTable[T any](name string) tableMigration {
 	return tableMigration{
 		name: name,
 		run: func(source *gorm.DB, target *gorm.DB, copyRows bool) (int, error) {
-			primaryKey, err := primaryKeyColumn[T](source)
+			pkFields, err := primaryKeyFields[T](source)
 			if err != nil {
 				return 0, err
 			}
-			var sourceRows []T
-			if err := source.Order(primaryKey).Find(&sourceRows).Error; err != nil {
+			sourceOrder := primaryKeyOrderClause(source, pkFields)
+			targetOrder := primaryKeyOrderClause(target, pkFields)
+			// 源库、目标库读写与计数全部使用 Unscoped()，确保软删除记录（如历史渠道、模型、价格档）完整迁移并核对。
+			var sourceTotal int64
+			if err := source.Unscoped().Model(new(T)).Count(&sourceTotal).Error; err != nil {
 				return 0, err
 			}
-			if err := validateExplicitStringLengths(source, name, sourceRows); err != nil {
-				return 0, err
-			}
-			if copyRows && len(sourceRows) > 0 {
-				if err := target.CreateInBatches(&sourceRows, 100).Error; err != nil {
+			// Session 返回 clone==1 的安全基句柄；每批再调 Unscoped() 创建独立语句，避免循环复用 clone==0 句柄。
+			targetWriter := target.Session(&gorm.Session{SkipHooks: true})
+			var lastCursor []any
+			totalMigrated := 0
+			for {
+				sourceQuery := applyKeysetCursor(source.Unscoped(), pkFields, lastCursor).Order(sourceOrder).Limit(migrateBatchSize)
+				var sourceBatch []T
+				if err := sourceQuery.Find(&sourceBatch).Error; err != nil {
 					return 0, err
 				}
+				if len(sourceBatch) == 0 {
+					break
+				}
+				if err := validateExplicitStringLengths(source, name, sourceBatch); err != nil {
+					return 0, err
+				}
+				if copyRows {
+					if err := targetWriter.Unscoped().CreateInBatches(&sourceBatch, 100).Error; err != nil {
+						return 0, err
+					}
+				}
+				targetQuery := applyKeysetCursor(target.Unscoped(), pkFields, lastCursor).Order(targetOrder).Limit(len(sourceBatch))
+				var targetBatch []T
+				if err := targetQuery.Find(&targetBatch).Error; err != nil {
+					return 0, err
+				}
+				if !equivalent(reflect.ValueOf(sourceBatch), reflect.ValueOf(targetBatch)) {
+					return 0, errors.New("源数据与目标数据逐字段核对不一致")
+				}
+				nextCursor, err := extractPrimaryKeyValues(pkFields, reflect.ValueOf(sourceBatch[len(sourceBatch)-1]))
+				if err != nil {
+					return 0, err
+				}
+				lastCursor = nextCursor
+				totalMigrated += len(sourceBatch)
 			}
-
-			var targetRows []T
-			if err := target.Order(primaryKey).Find(&targetRows).Error; err != nil {
+			var targetTotal int64
+			if err := target.Unscoped().Model(new(T)).Count(&targetTotal).Error; err != nil {
 				return 0, err
 			}
-			if !equivalent(reflect.ValueOf(sourceRows), reflect.ValueOf(targetRows)) {
-				return 0, errors.New("源数据与目标数据逐字段核对不一致")
+			if int64(totalMigrated) != sourceTotal || targetTotal != sourceTotal {
+				return 0, fmt.Errorf("物理总行数核对不一致：源库 %d 行，已迁移 %d 行，目标库 %d 行", sourceTotal, totalMigrated, targetTotal)
 			}
-			return len(sourceRows), nil
+			return totalMigrated, nil
 		},
 	}
+}
+
+func primaryKeyFields[T any](db *gorm.DB) ([]*schema.Field, error) {
+	statement := &gorm.Statement{DB: db}
+	if err := statement.Parse(new(T)); err != nil {
+		return nil, err
+	}
+	if len(statement.Schema.PrimaryFields) == 0 {
+		return nil, fmt.Errorf("表 %s 必须有主键", statement.Schema.Table)
+	}
+	return statement.Schema.PrimaryFields, nil
+}
+
+func primaryKeyColumnExpr(db *gorm.DB, field *schema.Field) string {
+	// PostgreSQL 非 C 排序规则下字符串比较顺序可能与 SQLite BINARY 不同，显式使用 COLLATE "C" 对齐字节序。
+	if db.Dialector.Name() == "postgres" && field.IndirectFieldType.Kind() == reflect.String {
+		return field.DBName + ` COLLATE "C"`
+	}
+	return field.DBName
+}
+
+func primaryKeyOrderClause(db *gorm.DB, fields []*schema.Field) string {
+	columns := make([]string, 0, len(fields))
+	for _, field := range fields {
+		columns = append(columns, primaryKeyColumnExpr(db, field))
+	}
+	return strings.Join(columns, ", ")
+}
+
+func extractPrimaryKeyValues(fields []*schema.Field, rowValue reflect.Value) ([]any, error) {
+	values := make([]any, 0, len(fields))
+	for _, field := range fields {
+		val, _ := field.ValueOf(context.Background(), rowValue)
+		values = append(values, val)
+	}
+	return values, nil
+}
+
+// applyKeysetCursor 构造标准 ANSI SQL 游标比较条件（兼容单列和联合主键，以及 SQLite/PostgreSQL 双引擎）。
+func applyKeysetCursor(query *gorm.DB, fields []*schema.Field, cursor []any) *gorm.DB {
+	if len(cursor) == 0 || len(cursor) != len(fields) {
+		return query
+	}
+	branches := make([]string, 0, len(fields))
+	args := make([]any, 0, len(fields)*(len(fields)+1)/2)
+	for i := range fields {
+		parts := make([]string, 0, i+1)
+		for j := 0; j < i; j++ {
+			parts = append(parts, fields[j].DBName+" = ?")
+			args = append(args, cursor[j])
+		}
+		parts = append(parts, primaryKeyColumnExpr(query, fields[i])+" > ?")
+		args = append(args, cursor[i])
+		branches = append(branches, "("+strings.Join(parts, " AND ")+")")
+	}
+	return query.Where("("+strings.Join(branches, " OR ")+")", args...)
 }
 
 // validateExplicitStringLengths catches values that SQLite accepts but
@@ -277,21 +390,6 @@ func primaryKeyValue(fields []*schema.Field, rowValue reflect.Value) string {
 		parts = append(parts, field.DBName+"="+fmt.Sprint(value))
 	}
 	return strings.Join(parts, ",")
-}
-
-func primaryKeyColumn[T any](db *gorm.DB) (string, error) {
-	statement := &gorm.Statement{DB: db}
-	if err := statement.Parse(new(T)); err != nil {
-		return "", err
-	}
-	if len(statement.Schema.PrimaryFields) == 0 {
-		return "", fmt.Errorf("表 %s 必须有主键", statement.Schema.Table)
-	}
-	columns := make([]string, 0, len(statement.Schema.PrimaryFields))
-	for _, field := range statement.Schema.PrimaryFields {
-		columns = append(columns, field.DBName)
-	}
-	return strings.Join(columns, ", "), nil
 }
 
 var timeType = reflect.TypeOf(time.Time{})
@@ -481,6 +579,19 @@ func migrations() []tableMigration {
 		migrateTable[model.EcommerceAgentRun]("ecommerce_agent_runs"),
 		migrateTable[model.EcommerceAgentPage]("ecommerce_agent_pages"),
 		migrateTable[model.EcommerceAgentCanvasVersion]("ecommerce_agent_canvas_versions"),
+		migrateTable[model.VideoReplicationProject]("video_replication_projects"),
+		migrateTable[model.VideoReplicationAsset]("video_replication_assets"),
+		migrateTable[model.VideoReplicationShotRun]("video_replication_shot_runs"),
+		migrateTable[model.VideoReplicationOutput]("video_replication_outputs"),
+		migrateTable[model.ShopClipProject]("shop_clip_projects"),
+		migrateTable[model.ShopClipResource]("shop_clip_resources"),
+		migrateTable[model.ShopClipAttempt]("shop_clip_attempts"),
+		migrateTable[model.ShopWorkflowSubmission]("shop_workflow_submissions"),
+		migrateTable[model.DouyinSetting]("douyin_settings"),
+		migrateTable[model.DouyinVideo]("douyin_videos"),
+		migrateTable[model.DouyinTrend]("douyin_trends"),
+		migrateTable[model.DouyinPoint]("douyin_points"),
+		migrateTable[model.DouyinCall]("douyin_calls"),
 		migrateTable[model.ProjectUnit]("project_units"),
 		migrateTable[model.CanvasUnitLink]("canvas_unit_links"),
 		migrateTable[model.Shot]("shots"),

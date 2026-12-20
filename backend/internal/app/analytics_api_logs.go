@@ -113,13 +113,19 @@ func (s *Service) decorateAPICallLogSummaries(logs []model.ApiCallLog) error {
 	for _, channel := range channels {
 		channelNames[channel.ID] = channel.Name
 	}
-	users, err := s.repo.Users()
+	userIDs := make([]string, 0, len(logs))
+	seenUserIDs := make(map[string]struct{}, len(logs))
+	for _, log := range logs {
+		if log.UserID != "" {
+			if _, exists := seenUserIDs[log.UserID]; !exists {
+				seenUserIDs[log.UserID] = struct{}{}
+				userIDs = append(userIDs, log.UserID)
+			}
+		}
+	}
+	userByID, err := s.repo.UsersByIDs(userIDs)
 	if err != nil {
 		return err
-	}
-	userByID := make(map[string]model.User, len(users))
-	for _, user := range users {
-		userByID[user.ID] = user
 	}
 	billingOrderIDs := make([]string, 0, len(logs))
 	seenBillingOrderIDs := make(map[string]struct{}, len(logs))
@@ -289,7 +295,34 @@ func (s *Service) AdminAPICallLogsCSV(actor *model.User, query APICallLogQuery) 
 		if log.CostAvailable {
 			upstreamCost = strconv.FormatInt(log.EstimatedCostMicros, 10)
 		}
-		_ = writer.Write([]string{startedAt.UTC().Format(time.RFC3339), log.UserDisplayName, log.UserAccount, log.ChannelName, log.Model, log.Capability, string(log.Status), strconv.Itoa(log.PollCount), strconv.FormatInt(log.DurationMs, 10), strconv.FormatInt(log.InputTokens, 10), strconv.FormatInt(log.OutputTokens, 10), strconv.FormatInt(log.CachedTokens, 10), reservedAmount, settledAmount, billingStatus, creditCost, upstreamCost, log.Currency, log.ErrorCode, log.Error, log.ProtocolPluginID, log.ProtocolPluginName, log.ProtocolPluginVersion, log.ProtocolProviderID})
+		if err := writer.Write([]string{
+			startedAt.UTC().Format(time.RFC3339),
+			paymentCSVText(log.UserDisplayName),
+			paymentCSVText(log.UserAccount),
+			paymentCSVText(log.ChannelName),
+			paymentCSVText(log.Model),
+			paymentCSVText(log.Capability),
+			paymentCSVText(string(log.Status)),
+			strconv.Itoa(log.PollCount),
+			strconv.FormatInt(log.DurationMs, 10),
+			strconv.FormatInt(log.InputTokens, 10),
+			strconv.FormatInt(log.OutputTokens, 10),
+			strconv.FormatInt(log.CachedTokens, 10),
+			reservedAmount,
+			settledAmount,
+			paymentCSVText(billingStatus),
+			creditCost,
+			upstreamCost,
+			paymentCSVText(log.Currency),
+			paymentCSVText(log.ErrorCode),
+			paymentCSVText(log.Error),
+			paymentCSVText(log.ProtocolPluginID),
+			paymentCSVText(log.ProtocolPluginName),
+			paymentCSVText(log.ProtocolPluginVersion),
+			paymentCSVText(log.ProtocolProviderID),
+		}); err != nil {
+			return nil, err
+		}
 	}
 	writer.Flush()
 	if err := writer.Error(); err != nil {
@@ -330,7 +363,29 @@ func (s *Service) AdminAnalyticsCSV(actor *model.User, query AnalyticsQuery) ([]
 			outputTokens = strconv.FormatInt(log.OutputTokens, 10)
 			cachedTokens = strconv.FormatInt(log.CachedTokens, 10)
 		}
-		_ = writer.Write([]string{log.CreatedAt.Format(time.RFC3339), log.UserID, log.ChannelID, log.TaskID, log.Capability, log.RequestKind, log.Model, string(log.Status), strconv.Itoa(log.StatusCode), strconv.FormatInt(log.DurationMs, 10), inputTokens, outputTokens, cachedTokens, strconv.Itoa(log.MediaCount), strconv.Itoa(log.VideoSeconds), revenue, cost, profit, classifyAPICallError(log)})
+		if err := writer.Write([]string{
+			log.CreatedAt.Format(time.RFC3339),
+			paymentCSVText(log.UserID),
+			paymentCSVText(log.ChannelID),
+			paymentCSVText(log.TaskID),
+			paymentCSVText(log.Capability),
+			paymentCSVText(log.RequestKind),
+			paymentCSVText(log.Model),
+			paymentCSVText(string(log.Status)),
+			strconv.Itoa(log.StatusCode),
+			strconv.FormatInt(log.DurationMs, 10),
+			inputTokens,
+			outputTokens,
+			cachedTokens,
+			strconv.Itoa(log.MediaCount),
+			strconv.Itoa(log.VideoSeconds),
+			revenue,
+			cost,
+			profit,
+			paymentCSVText(classifyAPICallError(log)),
+		}); err != nil {
+			return nil, err
+		}
 	}
 	writer.Flush()
 	return buffer.Bytes(), writer.Error()

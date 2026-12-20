@@ -123,8 +123,18 @@ export function applyAgentEvent(
         }
         return;
     }
-    if (event.type === "progress_summary") {
-        setMessages((current) => appendUniqueMessage(current, { id: event.eventId, role: "system", text: text || "Agent 正在整理执行计划" }));
+    if (event.type === "progress_summary" || (event.type === "model_failure_recovered" && text)) {
+        const retry = payload.reason === "step_timeout_retried" || payload.reason === "empty_output_retried" || payload.reason === "stream_interrupted_retried";
+        const taskId = retry && typeof payload.taskId === "string" ? payload.taskId.trim() : "";
+        setMessages((current) => {
+            const message: CloudAgentChatMessage = { id: event.eventId, role: "system", text: text || "Agent 正在整理执行计划" };
+            if (!taskId) return appendUniqueMessage(current, message);
+            // 重试会创建新任务。旧任务的正文仍是草稿，快照和本机缓存可能已把 streaming 置为 false。
+            const next = current
+                .filter((item) => !(item.id === taskId && item.role === "assistant" && !item.reasoning))
+                .map((item) => (item.id === `${taskId}:reasoning` && item.reasoning && item.streaming ? { ...item, streaming: false } : item));
+            return appendUniqueMessage(next, { ...message, detail: { retriedTaskId: taskId } });
+        });
         return;
     }
     if (event.type === "assistant_delta") {

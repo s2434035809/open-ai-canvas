@@ -889,6 +889,28 @@ var yingceSchemaMigrations = []migration{
 	}},
 	{version: 4, name: "official_recommendation_consent", checksum: "sha256:official-recommendation-consent-v64-20261031", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.OfficialAssetRecommendation{}) }},
 	{version: 5, name: "membership_cards", checksum: "sha256:yingce-membership-cards-v1", apply: migrateMembershipCards},
+	{version: 6, name: "payment_order_retry_backoff", checksum: "sha256:payment-order-retry-backoff-v134-20261215", apply: migratePaymentOrderRetryBackoff},
+}
+
+func migratePaymentOrderRetryBackoff(tx *gorm.DB) error {
+	if !tx.Migrator().HasTable(&model.PaymentOrder{}) {
+		return nil
+	}
+	for _, field := range []string{"QueryAttempts", "NextQueryAt", "CloseAttempts", "NextCloseAt"} {
+		if !tx.Migrator().HasColumn(&model.PaymentOrder{}, field) {
+			if err := tx.Migrator().AddColumn(&model.PaymentOrder{}, field); err != nil {
+				return err
+			}
+		}
+	}
+	for _, field := range []string{"NextQueryAt", "NextCloseAt"} {
+		if !tx.Migrator().HasIndex(&model.PaymentOrder{}, field) {
+			if err := tx.Migrator().CreateIndex(&model.PaymentOrder{}, field); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // migrateDramaCastVoiceLooks 为短剧设定补角色声音（声音库条目与样本音频）和造型（所属角色、造型名、默认适用章节）。

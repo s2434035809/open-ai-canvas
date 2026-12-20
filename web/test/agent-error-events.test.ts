@@ -45,6 +45,35 @@ test("reversed delivery, interleaved messages and replay retain the detailed fai
     expect(messages[0].text).toBe(failureMessage);
 });
 
+test.each(["step_timeout_retried", "empty_output_retried", "stream_interrupted_retried"])("model retry %s closes only the interrupted step and replays once", (reason) => {
+    const retry = event("progress_summary", { reason, taskId: "attempt", text: "正在重试这一步" });
+    const messages = reduceEvents([
+        event("assistant_message", { messageId: "previous", text: "已完成" }),
+        event("reasoning_delta", { messageId: "attempt:reasoning", text: "整理分镜" }),
+        event("assistant_delta", { messageId: "attempt", text: "部分正文" }),
+        retry,
+        event("reasoning_delta", { messageId: "next:reasoning", text: "继续" }),
+        event("assistant_delta", { messageId: "next", text: "新回答" }),
+        retry,
+    ]);
+    expect(messages.map((item) => item.text)).toEqual(["已完成", "整理分镜", "正在重试这一步", "继续", "新回答"]);
+    expect(messages[1]).toMatchObject({ reasoning: true, streaming: false });
+    expect(messages[2].role).toBe("system");
+    expect(messages[3]).toMatchObject({ reasoning: true, streaming: true });
+    expect(messages[4].streaming).toBe(true);
+    expect(reduceEvents([event("assistant_message", { messageId: "next", text: "完整回答" })], messages).at(-1)).toMatchObject({ text: "完整回答", streaming: false });
+});
+
+test("ordinary progress and legacy recovery without a task id preserve streaming messages", () => {
+    const messages = reduceEvents([
+        event("assistant_delta", { messageId: "active", text: "当前内容" }),
+        event("progress_summary", { taskId: "active", text: "整理计划" }),
+        event("model_failure_recovered", { reason: "step_timeout_retried", text: "模型调用超时，已重试" }),
+    ]);
+    expect(messages.map((item) => item.text)).toEqual(["当前内容", "整理计划", "模型调用超时，已重试"]);
+    expect(messages[0].streaming).toBe(true);
+});
+
 test("separate failed runs are not deduplicated by identical text", () => {
     const messages = reduceEvents([event("run_failed", { text: "配额不足" }, "run-1"), event("run_failed", { text: "配额不足" }, "run-2")]);
     expect(messages).toHaveLength(2);

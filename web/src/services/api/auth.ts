@@ -533,7 +533,11 @@ export function getAuthSession() {
         .get<AuthSessionPayload>("/auth/session", { session: "public" })
         .then((payload) => {
             if (generation !== authSessionGeneration) throw new DOMException("认证会话已变化", "AbortError");
-            authSessionCache = { payload, expiresAt: Date.now() + 5_000 };
+            if (payload.user) {
+                authSessionCache = { payload, expiresAt: Date.now() + 5_000 };
+            } else {
+                authSessionCache = null;
+            }
             return payload;
         })
         .finally(() => {

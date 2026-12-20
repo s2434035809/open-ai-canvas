@@ -104,14 +104,14 @@ func runAgentToolTask(ctx context.Context, input canvasGenerationInput) (map[str
 
 func postAgentRequest(ctx context.Context, input canvasGenerationInput, path string, body map[string]interface{}, protocol string) (map[string]interface{}, error) {
 	if input.StreamText {
-		return postStreamingAgent(ctx, input.Config, path, body, protocol, input.OnTextDelta, input.OnReasoningDelta)
+		return postStreamingAgent(ctx, input.Config, path, body, protocol, input.OnTextDelta, agentStreamOptions{onReasoning: input.OnReasoningDelta})
 	}
 	delete(body, "stream")
 	var payload map[string]interface{}
 	if err := postJSON(ctx, input.Config, path, body, &payload); err != nil {
 		return nil, err
 	}
-	return parseAgentToolPayload(payload, protocol)
+	return parseAgentStepPayload(payload, protocol)
 }
 
 // agentStepOutputLimit 取本次 Agent 调用的输出上限。
@@ -185,29 +185,7 @@ func runDeclarativeAgentTask(ctx context.Context, input canvasGenerationInput, a
 		normalizeAgentToolChoice(body, thinking, wire)
 		spec.Body = body
 		if input.StreamText {
-			body["stream"] = true
-			if wire == protocol.TextWireChatCompletion {
-				if err := ensureChatCompletionStreamUsage(body); err != nil {
-					return nil, err
-				}
-			}
-			data, mime, parser, err := executeTextWireStream(ctx, input.Config, spec, body, wire, func() *streamingAgentParser {
-				parser := newStreamingAgentParser(wire, input.OnTextDelta)
-				parser.emitReasoning = input.OnReasoningDelta
-				return parser
-			})
-			if err != nil {
-				return nil, err
-			}
-			if strings.Contains(strings.ToLower(mime), "event-stream") {
-				parser.flush()
-				return parser.result()
-			}
-			var payload map[string]interface{}
-			if err := json.Unmarshal(data, &payload); err != nil {
-				return nil, fmt.Errorf("Agent 接口返回格式无效：%w", err)
-			}
-			return parseAgentToolPayload(payload, wire)
+			return executeDeclarativeKnownWireStream(ctx, input, spec, body, wire)
 		}
 	}
 	if thinkingWire := textThinkingWire(ctx, input.Config.InterfaceType, true); thinkingWire != "" {
@@ -218,6 +196,20 @@ func runDeclarativeAgentTask(ctx context.Context, input canvasGenerationInput, a
 		}
 	}
 	body, err := executeDeclarativeAgentWithGeminiCache(ctx, input, spec)
+	if err != nil && knownWire && !hasDeclaredTextThinkingConfig(input.Config) && isAgentThinkingCompatibilityError(err) {
+		if current := protocolBodyObject(spec.Body); current != nil {
+			if fallbackBody, changed := degradeFallbackAgentThinkingBody(current, input.TextOptions.ThinkingLevel); changed {
+				spec.Body = fallbackBody
+				body, err = executeDeclarativeAgentWithGeminiCache(ctx, input, spec)
+				if err != nil && isAgentThinkingCompatibilityError(err) {
+					if strippedBody, stripped := stripFallbackAgentThinkingBody(fallbackBody); stripped {
+						spec.Body = strippedBody
+						body, err = executeDeclarativeAgentWithGeminiCache(ctx, input, spec)
+					}
+				}
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -431,6 +423,221 @@ func isAgentToolChoiceCompatibilityError(err error) bool {
 func isAutoAgentToolChoice(value interface{}) bool {
 	choice, ok := value.(string)
 	return ok && strings.EqualFold(strings.TrimSpace(choice), "auto")
+}
+
+// executeDeclarativeKnownWireStream 执行声明式已知线格式的流式 Agent 调用。
+// 未显式声明思考配置的协议兜底（如 deepseek-chat）若遇中转站拒收 thinking 字段，自动降级重试一次，
+// 避免新兜底字段破坏旧网关兼容。
+func executeDeclarativeKnownWireStream(ctx context.Context, input canvasGenerationInput, spec protocol.RequestSpec, body map[string]interface{}, wire string) (map[string]interface{}, error) {
+	run := func(reqBody map[string]interface{}) (map[string]interface{}, error) {
+		reqBody["stream"] = true
+		if wire == protocol.TextWireChatCompletion {
+			if err := ensureChatCompletionStreamUsage(reqBody); err != nil {
+				return nil, err
+			}
+		}
+		reqSpec := spec
+		reqSpec.Body = reqBody
+		data, mime, parser, err := executeTextWireStream(ctx, input.Config, reqSpec, reqBody, wire, func() *streamingAgentParser {
+			parser := newStreamingAgentRequestParser(wire, reqBody, input.OnTextDelta)
+			parser.emitReasoning = input.OnReasoningDelta
+			return parser
+		})
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(strings.ToLower(mime), "event-stream") {
+			parser.flush()
+			return parser.agentResult()
+		}
+		var payload map[string]interface{}
+		if err := json.Unmarshal(data, &payload); err != nil {
+			return nil, fmt.Errorf("Agent 接口返回格式无效：%w", err)
+		}
+		return parseAgentStepPayload(payload, wire)
+	}
+	result, err := run(body)
+	if err == nil || hasDeclaredTextThinkingConfig(input.Config) || !isAgentThinkingCompatibilityError(err) {
+		return result, err
+	}
+	fallbackBody, changed := degradeFallbackAgentThinkingBody(body, input.TextOptions.ThinkingLevel)
+	if !changed {
+		return nil, err
+	}
+	result, err = run(fallbackBody)
+	if err == nil || !isAgentThinkingCompatibilityError(err) {
+		return result, err
+	}
+	strippedBody, stripped := stripFallbackAgentThinkingBody(fallbackBody)
+	if !stripped {
+		return nil, err
+	}
+	return run(strippedBody)
+}
+
+func isAgentThinkingCompatibilityError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var httpErr providerHTTPError
+	if !errors.As(err, &httpErr) || (httpErr.StatusCode != 400 && httpErr.StatusCode != 422) {
+		return false
+	}
+	message := strings.ToLower(httpErr.Body + " " + err.Error())
+	return strings.Contains(message, "thinking") || strings.Contains(message, "reasoning_effort") || strings.Contains(message, "enable_thinking")
+}
+
+func degradeFallbackAgentThinkingBody(body map[string]interface{}, requestedLevel string) (map[string]interface{}, bool) {
+	if body == nil {
+		return nil, false
+	}
+	next := cloneStringAnyMap(body)
+	changed := false
+	if _, hasThinking := next["thinking"]; hasThinking {
+		delete(next, "thinking")
+		changed = true
+		if strings.TrimSpace(requestedLevel) == ThinkingLevelOff {
+			if _, hasEffort := next["reasoning_effort"]; !hasEffort {
+				next["reasoning_effort"] = "none"
+			}
+		}
+		return next, true
+	}
+	if _, hasEnable := next["enable_thinking"]; hasEnable {
+		delete(next, "enable_thinking")
+		changed = true
+	}
+	if _, hasEffort := next["reasoning_effort"]; hasEffort {
+		delete(next, "reasoning_effort")
+		changed = true
+	}
+	return next, changed
+}
+
+func stripFallbackAgentThinkingBody(body map[string]interface{}) (map[string]interface{}, bool) {
+	if body == nil {
+		return nil, false
+	}
+	next := cloneStringAnyMap(body)
+	changed := false
+	for _, field := range []string{"thinking", "enable_thinking", "reasoning_effort"} {
+		if _, ok := next[field]; ok {
+			delete(next, field)
+			changed = true
+		}
+	}
+	return next, changed
+}
+
+// 普通文本任务也复用协议解析器。只在 Agent 取到完整结果后校验，避免把思考摘要
+// 当作最终答案，或把 Responses 仅含用量的 completed 帧误判为空回复。
+func parseAgentStepPayload(payload map[string]any, protocol string) (map[string]any, error) {
+	refused := agentPayloadRefused(payload)
+	if refused {
+		return nil, agentModelFailure(agentModelFailurePermanent, errors.New("上游模型拒绝了本次请求"))
+	}
+	outputLimit, completionTokens := agentPayloadOutputLimit(payload, protocol)
+	result, err := parseAgentToolPayload(payload, protocol)
+	if protocol == "responses" && payload["status"] == "incomplete" {
+		if outputLimit {
+			if err == nil && len(interfaceSlice(result["toolCalls"])) > 0 {
+				return nil, &agentToolStreamError{
+					error:      agentModelFailure(agentModelFailureArguments, errors.New("上游达到输出长度上限，工具调用批次未完成")),
+					diagnostic: model.AgentToolStreamDiagnostic{Failure: agentToolStreamOutputLimit, FinishReason: "length", CompletionTokens: completionTokens},
+				}
+			}
+			if err == nil && strings.TrimSpace(stringField(result, "text")) == "" {
+				return nil, &agentToolStreamError{
+					error:      agentModelFailure(agentModelFailureEmpty, errors.New("本步思考内容已达到输出上限，未返回正文或工具调用")),
+					diagnostic: model.AgentToolStreamDiagnostic{Failure: agentToolStreamOutputLimit, FinishReason: "length", CompletionTokens: completionTokens},
+				}
+			}
+		}
+		if err == nil {
+			return nil, agentModelFailure(agentModelFailureStreamInterrupted, errors.New("分析中断，未收到完整结果"))
+		}
+	}
+	if outputLimit && (err == nil || agentModelErrorReason(err) == agentModelFailureEmpty) {
+		if result == nil || (strings.TrimSpace(stringField(result, "text")) == "" && len(interfaceSlice(result["toolCalls"])) == 0) {
+			return nil, &agentToolStreamError{
+				error:      agentModelFailure(agentModelFailureEmpty, errors.New("本步思考内容已达到输出上限，未返回正文或工具调用")),
+				diagnostic: model.AgentToolStreamDiagnostic{Failure: agentToolStreamOutputLimit, FinishReason: "length", CompletionTokens: completionTokens},
+			}
+		}
+	}
+	return validateAgentStepResult(result, err, refused)
+}
+
+func agentPayloadOutputLimit(payload map[string]any, protocol string) (bool, *int) {
+	if payload == nil {
+		return false, nil
+	}
+	var completionTokens *int
+	if usage, _ := payload["usage"].(map[string]any); usage != nil {
+		for _, field := range []string{"completion_tokens", "output_tokens"} {
+			if tokens := intField(usage, field, -1); tokens >= 0 {
+				value := tokens
+				completionTokens = &value
+				break
+			}
+		}
+	}
+	switch protocol {
+	case "claude-api":
+		return stringField(payload, "stop_reason") == "max_tokens", completionTokens
+	case "responses":
+		details, _ := payload["incomplete_details"].(map[string]any)
+		return payload["status"] == "incomplete" && stringField(details, "reason") == "max_output_tokens", completionTokens
+	default:
+		for _, value := range interfaceSlice(payload["choices"]) {
+			choice, _ := value.(map[string]any)
+			if stringField(choice, "finish_reason") == "length" {
+				return true, completionTokens
+			}
+		}
+		return false, completionTokens
+	}
+}
+
+func validateAgentStepResult(result map[string]any, err error, refused bool) (map[string]any, error) {
+	if err != nil && agentModelErrorReason(err) != agentModelFailureEmpty {
+		return nil, err
+	}
+	if refused {
+		return nil, agentModelFailure(agentModelFailurePermanent, errors.New("上游模型拒绝了本次请求"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(stringField(result, "text")) == "" && len(interfaceSlice(result["toolCalls"])) == 0 {
+		return nil, agentModelFailure(agentModelFailureEmpty, errors.New("画布 Agent 接口没有返回内容"))
+	}
+	return result, nil
+}
+
+// 只认协议的明确拒绝标记，不根据正文或上游错误文案猜测是否应该重试。
+func agentPayloadRefused(payload map[string]any) bool {
+	details, _ := payload["incomplete_details"].(map[string]any)
+	if payload["stop_reason"] == "refusal" || details["reason"] == "content_filter" {
+		return true
+	}
+	for _, value := range interfaceSlice(payload["choices"]) {
+		choice, _ := value.(map[string]any)
+		message, _ := choice["message"].(map[string]any)
+		if choice["finish_reason"] == "content_filter" || stringField(message, "refusal") != "" {
+			return true
+		}
+	}
+	for _, value := range interfaceSlice(payload["output"]) {
+		item, _ := value.(map[string]any)
+		for _, part := range interfaceSlice(item["content"]) {
+			content, _ := part.(map[string]any)
+			if content["type"] == "refusal" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func parseAgentToolPayload(payload map[string]interface{}, protocol string) (map[string]interface{}, error) {

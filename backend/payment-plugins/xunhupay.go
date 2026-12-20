@@ -145,14 +145,14 @@ func (p *XunHuPayProvider) CloseOrder(ctx context.Context, config Config, reques
 		return Result{}, err
 	}
 	result := xunhupayResult(request.MerchantOrderNo, order)
-	if result.Paid {
+	if result.Paid || result.Closed {
 		return result, nil
 	}
-	result.Closed = true
-	if result.ProviderStatus == "" || result.ProviderStatus == "WP" {
-		result.ProviderStatus = "CD"
+	// 虎皮椒没有远程关单接口；上游仍为待支付(WP)时不能伪造已关闭(CD)，避免提前释放库存。
+	return Result{}, &ProviderError{
+		Code:    "xunhupay_close_unsupported",
+		Message: "虎皮椒不支持主动关单，订单在渠道侧仍待支付",
 	}
-	return result, nil
 }
 
 func (p *XunHuPayProvider) VerifyNotification(_ context.Context, config Config, _ http.Header, rawBody []byte) (Notification, error) {

@@ -27,9 +27,15 @@ func TestColdHistoryArchiveMigration(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if sourceDB, err := source.DB(); err == nil {
+				t.Cleanup(func() { _ = sourceDB.Close() })
+			}
 			target, err := database.Open(targetCfg)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if targetDB, err := target.DB(); err == nil {
+				t.Cleanup(func() { _ = targetDB.Close() })
 			}
 			tx := target.Begin()
 			if tx.Error != nil {

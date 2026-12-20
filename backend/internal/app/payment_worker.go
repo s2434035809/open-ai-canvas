@@ -12,6 +12,7 @@ import (
 	"math"
 	"time"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/payment"
 )
 
@@ -85,7 +86,8 @@ func (s *Service) reconcileExpiredPaymentOrders(ctx context.Context) {
 		err := s.closePaymentOrder(operationContext, order)
 		cancel()
 		if err != nil {
-			_ = s.repo.RestoreClosingPaymentOrder(order.ID, safePaymentError(err))
+			nextAt := nextPaymentCloseRetryAt(order, err)
+			_ = s.repo.RestoreClosingPaymentOrderWithBackoff(order.ID, safePaymentError(err), nextAt)
 		}
 	}
 }
@@ -97,13 +99,51 @@ func (s *Service) queryPendingPaymentOrders(ctx context.Context) {
 		return
 	}
 	for index := range orders {
+		order := &orders[index]
 		operationContext, cancel := context.WithTimeout(ctx, 20*time.Second)
-		err := s.queryPaymentOrder(operationContext, &orders[index])
+		err := s.queryPaymentOrder(operationContext, order)
 		cancel()
 		if err != nil {
-			log.Printf("payment order compensation query failed: order=%s error_type=%T", orders[index].ID, err)
+			nextAt := nextPaymentQueryRetryAt(order, err)
+			_ = s.repo.RecordPaymentQueryFailure(order.ID, safePaymentError(err), nextAt)
+			log.Printf("payment order compensation query failed: order=%s error_type=%T", order.ID, err)
 		}
 	}
+}
+
+func nextPaymentQueryRetryAt(order *model.PaymentOrder, err error) time.Time {
+	now := time.Now()
+	if isPaymentQueryUnsupportedError(err) {
+		return now.Add(24 * time.Hour)
+	}
+	attempts := 0
+	if order != nil && order.QueryAttempts > 0 {
+		attempts = order.QueryAttempts
+	}
+	delay := time.Duration(math.Pow(2, math.Min(float64(attempts), 8))) * 30 * time.Second
+	if delay > 2*time.Hour {
+		delay = 2 * time.Hour
+	}
+	return now.Add(delay)
+}
+
+func nextPaymentCloseRetryAt(order *model.PaymentOrder, err error) time.Time {
+	now := time.Now()
+	if isPaymentCloseUnsupportedError(err) {
+		if eligibleAt := localCloseEligibleAt(order); !eligibleAt.IsZero() && eligibleAt.After(now) {
+			return eligibleAt
+		}
+		return now.Add(30 * time.Minute)
+	}
+	attempts := 0
+	if order != nil && order.CloseAttempts > 0 {
+		attempts = order.CloseAttempts
+	}
+	delay := time.Duration(math.Pow(2, math.Min(float64(attempts), 8))) * 30 * time.Second
+	if delay > 6*time.Hour {
+		delay = 6 * time.Hour
+	}
+	return now.Add(delay)
 }
 
 func safePaymentError(err error) string {

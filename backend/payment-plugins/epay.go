@@ -259,12 +259,11 @@ func (p *EpayProvider) CloseOrder(ctx context.Context, config Config, request Cl
 		if err != nil {
 			return Result{}, err
 		}
-		if result.Paid {
+		if result.Paid || result.Closed {
 			return result, nil
 		}
-		result.Closed = true
-		result.ProviderStatus = "TRADE_CLOSED"
-		return result, nil
+		// 易支付 V1 没有远程关单接口，上游仍未关闭时不能伪造 TRADE_CLOSED。
+		return Result{}, &ProviderError{Code: "epay_close_unsupported", Message: "易支付不支持主动关单，订单在渠道侧仍待支付"}
 	}
 	// 未能查证上游状态时不能把未知订单标为已关闭。
 	return Result{}, &ProviderError{Code: "epay_close_unsupported", Message: "易支付 V2 暂不支持查单及安全关单，请在支付网关核对订单"}

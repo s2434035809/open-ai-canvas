@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strings"
@@ -36,6 +37,22 @@ type viralOutputReviewResponse struct {
 }
 
 var viralOutputDimensions = []string{"genre", "era", "medium", "art", "story", "product", "sound"}
+
+// normalizeViralOutputReview clamps minor timestamp rounding near boundaries so
+// a 30.0s video with an issue ending at 30.5s isn't discarded as unavailable.
+func normalizeViralOutputReview(result *viralOutputReviewResponse, duration float64) {
+	if result == nil || duration <= 0 {
+		return
+	}
+	for i := range result.Issues {
+		if result.Issues[i].Start < 0 && result.Issues[i].Start >= -0.25 {
+			result.Issues[i].Start = 0
+		}
+		if result.Issues[i].End > duration && result.Issues[i].End <= duration+1.5 {
+			result.Issues[i].End = math.Round(duration*100) / 100
+		}
+	}
+}
 
 func validateViralOutputReview(result viralOutputReviewResponse, duration float64) error {
 	if result.Pass == nil || len(result.Issues) > 8 {
@@ -100,24 +117,61 @@ func (s *Service) reviewViralOutput(ctx context.Context, userID string, output m
 			return e
 		}
 		cfg.TextOutputTokens, cfg.TextThinkingLevel = 3072, ThinkingLevelOff
-		if videoReplicationUsesInlineMedia(cfg) {
-			media, e := prepareVideoReplicationInlineMedia(callCtx, bin, path, probe, videoReplicationInlineMaxFrames)
-			if e != nil {
-				return e
+		runInline := func(p string) error {
+			media, me := prepareVideoReplicationInlineMedia(callCtx, bin, path, probe, 48)
+			if me != nil {
+				return me
 			}
-			return s.videoReplicationInlineChatJSON(callCtx, cfg, "creative_quality", system, "输入为带时间的抽帧与完整音轨，抽帧无法证明快速动作连续性。\n"+prompt, []videoReplicationInlineMedia{media}, &result)
+			return s.videoReplicationInlineChatJSON(callCtx, cfg, "creative_quality", system, "输入为带时间的抽帧与完整音轨，抽帧无法证明快速动作连续性。\n"+p, []videoReplicationInlineMedia{media}, &result)
 		}
-		video, e := prepareVideoReplicationVisionVideo(callCtx, bin, path, probe, videoReplicationVisionFileBudget(cfg, 1))
-		if e != nil {
+		if videoReplicationUsesInlineMedia(cfg) {
+			e = runInline(prompt)
+			if e != nil && videoReplicationRetryable(e) && callCtx.Err() == nil {
+				result = viralOutputReviewResponse{}
+				e = runInline(prompt)
+			}
 			return e
 		}
-		return s.videoReplicationChatJSON(callCtx, cfg, "creative_quality", project.ID, system, prompt, nil, []string{video}, &result)
+		video, ve := prepareVideoReplicationVisionVideo(callCtx, bin, path, probe, videoReplicationVisionFileBudget(cfg, 1))
+		if ve != nil {
+			if cfg.TextProvider != nil && qwenOmniChatVideo(*cfg.TextProvider) {
+				slog.Warn("viral output review vision video fallback to inline frames", "projectId", project.ID, "outputId", output.ID, "duration", duration, "error", ve)
+				return runInline(prompt)
+			}
+			return ve
+		}
+		e = s.videoReplicationChatJSON(callCtx, cfg, "creative_quality", project.ID, system, prompt, nil, []string{video}, &result)
+		if e != nil && callCtx.Err() == nil {
+			if cfg.TextProvider != nil && qwenOmniChatVideo(*cfg.TextProvider) {
+				slog.Warn("viral output review full-video call failed, falling back to inline frames", "projectId", project.ID, "outputId", output.ID, "duration", duration, "error", e)
+				result = viralOutputReviewResponse{}
+				if fe := runInline(prompt); fe == nil {
+					e = nil
+				}
+			} else if videoReplicationRetryable(e) {
+				result = viralOutputReviewResponse{}
+				e = s.videoReplicationChatJSON(callCtx, cfg, "creative_quality", project.ID, system, prompt, nil, []string{video}, &result)
+			}
+		}
+		if e == nil {
+			normalizeViralOutputReview(&result, duration)
+			if ve := validateViralOutputReview(result, duration); ve != nil && callCtx.Err() == nil {
+				slog.Warn("viral output review schema retry", "projectId", project.ID, "outputId", output.ID, "error", ve)
+				retryPrompt := prompt + "\n上一次输出未通过格式校验（" + ve.Error() + "），请严格输出包含全部 7 项 coverage 且 pass 与 issues 一致的合法 JSON，所有时间范围在 0 到 " + fmt.Sprintf("%.1f", duration) + " 秒内。"
+				result = viralOutputReviewResponse{}
+				_ = s.videoReplicationChatJSON(callCtx, cfg, "creative_quality", project.ID, system, retryPrompt, nil, []string{video}, &result)
+			}
+		}
+		return e
 	})
 	if err != nil {
+		slog.Warn("viral output review unavailable", "projectId", project.ID, "outputId", output.ID, "duration", duration, "error", err)
 		review.Detail = "成片内容检查未完成，暂时无法核实画面与声音。可播放原片核对。"
 		return review
 	}
+	normalizeViralOutputReview(&result, duration)
 	if e := validateViralOutputReview(result, duration); e != nil {
+		slog.Warn("viral output review validation failed", "projectId", project.ID, "outputId", output.ID, "duration", duration, "error", e)
 		review.Detail = e.Error() + "，画面与声音待复核。"
 		return review
 	}

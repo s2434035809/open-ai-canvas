@@ -188,7 +188,6 @@ func run(ctx context.Context) error {
 	go svc.BackfillPlaybackTranscodes()
 	// 启动后为本地存储中尺寸未知的存量视频补探测宽高（有界、幂等；对象存储视频在短剧投送时按需修复）。
 	go svc.BackfillVideoResourceDimensions(ctx)
-	go svc.RunDouyinSchedule(ctx)
 	status.markStarted()
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- httpServer.Serve(listener) }()

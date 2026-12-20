@@ -156,40 +156,76 @@ func (s *Service) cloudAgentPiModel(ctx context.Context, userID, runID string, p
 	// 与 Go 执行循环的 correctCloudAgentTruncatedCalls 一致，附上 truncated_tool_arguments
 	// 纠偏上下文重做这一步，而不是把整轮判死。次数与临时故障共用同一个上限。
 	var lastErr error
-	var correction []map[string]any
-	for attempt := 0; attempt <= cloudAgentModelStepRetries; attempt++ {
+	var step cloudAgentPiModelAttempt
+	var analysisRetried bool
+	retries := cloudAgentModelStepRetries
+	run, lookupErr := s.repo.CloudAgent(userID, runID)
+	if lookupErr != nil {
+		return nil, lookupErr
+	}
+	if state, stateErr := cloudAgentDecode(run); stateErr == nil && state.PiModelRetryTaskID != "" && state.PiModelRetryTaskID == state.ActiveTaskID {
+		// 服务重启后接管已经降档的重试任务时，不额外再叠加一轮分析降档重试。
+		analysisRetried = true
+	}
+	for attempt := 0; attempt <= retries; attempt++ {
 		if attempt > 0 {
 			base := s.cloudAgentModelRetryBase
 			if base <= 0 {
 				base = time.Second
 			}
 			delay := time.Duration(1<<(attempt-1)) * base
-			log.Printf("[Agent] model step retry run=%s attempt=%d/%d after %s: %v", runID, attempt, cloudAgentModelStepRetries, delay, lastErr)
+			log.Printf("[Agent] model step retry run=%s attempt=%d/%d after %s: %v", runID, attempt, retries, delay, lastErr)
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			case <-time.After(delay):
 			}
 		}
-		result, retryable, err := s.runCloudAgentModelStep(ctx, userID, runID, request.Messages, request.ThinkingLevel, correction...)
+		result, retryable, err := s.runCloudAgentModelStep(ctx, userID, runID, request.Messages, request.ThinkingLevel, &step)
 		if err == nil {
 			return result, nil
 		}
 		lastErr = err
-		if !retryable {
+		if !retryable || attempt == retries || step.resumedRetry {
 			if agentModelErrorReason(err) == agentModelFailureSubmission {
 				s.failPiRunner(runID, userID, err)
 			}
 			return nil, err
 		}
+		// 同一步没有获得可执行结果时只再试一次。降档只影响这次 /model，
+		// 不改变用户设置，也不重跑此前已执行的工具；重试期间若遇网络瞬断，仍保留常规重试额度。
+		if progress := step.retryProgress(agentModelErrorReason(err), compactionSummary); progress != nil {
+			if analysisRetried {
+				return nil, err
+			}
+			analysisRetried = true
+			step.analysisRetry = true
+			step.progress = progress
+			if step.outputLimit {
+				step.boostOutput = true
+			}
+			request.ThinkingLevel = ThinkingLevelOff
+			continue
+		}
+		step.progress = nil
 		var outputLimitErr *cloudAgentPiOutputLimitError
+		var truncatedErr *cloudAgentTruncatedArgumentsError
 		if errors.As(err, &outputLimitErr) {
-			correction = []map[string]any{cloudAgentRuntimeMessage(cloudAgentRuntimeContext{
+			step.correction = cloudAgentRuntimeMessage(cloudAgentRuntimeContext{
 				Kind: cloudAgentContextInvalidOutput, Detail: outputLimitErr.Detail,
 				MaxToolCalls: cloudAgentMaxToolCalls, MaxOutputBytes: cloudAgentMaxOutputBytes,
-			})}
-		} else if errors.Is(err, errCloudAgentTruncatedToolArguments) {
-			correction = []map[string]any{cloudAgentRuntimeMessage(cloudAgentRuntimeContext{Kind: cloudAgentContextTruncatedArguments})}
+			})
+		} else if errors.As(err, &truncatedErr) {
+			step.correction = cloudAgentRuntimeMessage(truncatedErr.context)
+			if step.outputLimit {
+				step.boostOutput = true
+				text := "本步输出达到上限导致工具调用未完整返回，正在关闭思考并重试这一步…"
+				if request.ThinkingLevel == ThinkingLevelOff {
+					text = "工具调用仍超出单步输出上限，正在精简拆分并重试这一步…"
+				}
+				request.ThinkingLevel = ThinkingLevelOff
+				step.progress = map[string]any{"reason": "empty_output_retried", "text": text, "taskId": step.taskID}
+			}
 		}
 	}
 	return nil, lastErr
@@ -227,8 +263,16 @@ const cloudAgentModelStepRetries = 3
 // errCloudAgentAwaitingApproval 运行正在等用户审批，本步模型请求被拒绝（未入队、未计费）。
 var errCloudAgentAwaitingApproval = errors.New("run is waiting for approval")
 
-// errCloudAgentTruncatedToolArguments 标记"模型返回的工具参数不是完整 JSON"：
+// cloudAgentTruncatedArgumentsError 标记"模型返回的工具参数不是完整 JSON"：
 // 调用未执行，可以带纠偏上下文重做同一步。
+type cloudAgentTruncatedArgumentsError struct {
+	error
+	context cloudAgentRuntimeContext
+}
+
+func (e *cloudAgentTruncatedArgumentsError) Unwrap() error { return e.error }
+
+// errCloudAgentTruncatedToolArguments 保留供历史测试匹配。
 var errCloudAgentTruncatedToolArguments = errors.New("truncated tool arguments")
 
 // cloudAgentPiOutputLimitError 标记整批未执行的输出超限，向有限重试提供具体纠正原因。
@@ -240,8 +284,48 @@ func (e *cloudAgentPiOutputLimitError) Error() string {
 	return "模型输出超出限制：" + e.Detail
 }
 
+type cloudAgentPiModelAttempt struct {
+	taskID        string
+	resumedRetry  bool
+	analysisRetry bool
+	outputLimit   bool
+	boostOutput   bool
+	correction    map[string]any
+	progress      map[string]any
+}
+
+func (step *cloudAgentPiModelAttempt) retryProgress(failure agentModelFailureReason, compaction bool) map[string]any {
+	var reason, text string
+	switch failure {
+	case agentModelFailureStepTimeout:
+		reason, text = "step_timeout_retried", "分析超时，正在重试这一步…"
+	case agentModelFailureEmpty:
+		reason, text = "empty_output_retried", "模型未返回分析结果，正在重试这一步…"
+		if step.outputLimit {
+			text = "本步思考达到输出上限，正在关闭思考并重试这一步…"
+		}
+		if !compaction {
+			ctx := cloudAgentRuntimeContext{Kind: cloudAgentContextEmptyOutput}
+			if step.outputLimit {
+				ctx.Detail = cloudAgentEmptyOutputLimitDetail
+			}
+			step.correction = cloudAgentRuntimeMessage(ctx)
+		}
+	case agentModelFailureStreamInterrupted:
+		reason, text = "stream_interrupted_retried", "分析中断，正在重试这一步…"
+	default:
+		return nil
+	}
+	return map[string]any{"reason": reason, "text": text, "taskId": step.taskID}
+}
+
 // runCloudAgentModelStep 调度并等待一次模型步骤；第二个返回值表示失败是否值得重试。
-func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID string, messages []map[string]any, thinkingLevel string, correction ...map[string]any) (any, bool, error) {
+func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID string, messages []map[string]any, thinkingLevel string, attempts ...*cloudAgentPiModelAttempt) (any, bool, error) {
+	step := &cloudAgentPiModelAttempt{}
+	if len(attempts) > 0 {
+		step = attempts[0]
+	}
+	step.outputLimit = false
 	operation := cloudAgentPiModelOperation(ctx)
 	compactionSummary := operation == cloudAgentContextCompactionOperation
 	// 运行时发起 /model 的同时会并发推送事件（message_start、session_snapshot 等），
@@ -303,6 +387,7 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			return nil, false, err
 		}
 		if adopt {
+			step.resumedRetry = state.PiModelRetryTaskID == state.ActiveTaskID
 			break
 		}
 
@@ -365,9 +450,9 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			steeringMessages = cloudAgentPiDeliverInterjections(runID, &state)
 			canonical = state.Canonical
 		}
-		if len(correction) > 0 {
+		if step.correction != nil {
 			// 纠偏上下文只用于这一次请求，不写回运行状态，避免下一步重复出现。
-			canonical.Messages = append(append([]map[string]any(nil), canonical.Messages...), correction...)
+			canonical.Messages = append(append([]map[string]any(nil), canonical.Messages...), step.correction)
 		}
 		if softReadGuard {
 			// 只过滤本次请求，不回写长期工具目录；内部压缩不消耗纠偏机会。
@@ -405,7 +490,7 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			"textOptions": map[string]any{
 				"stream":          true,
 				"thinkingLevel":   cloudAgentPiStepThinkingLevel(thinkingLevel, state.Policy.ReasoningMode, state.ForceThinkingOff),
-				"maxOutputTokens": cloudAgentStepOutputBudget(state.StepLimits, state.BoostStepOutputBudget),
+				"maxOutputTokens": cloudAgentStepOutputBudget(state.StepLimits, state.BoostStepOutputBudget || step.boostOutput),
 			},
 		}
 		if len(references) > 0 {
@@ -426,6 +511,8 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			state.ReadLoopToolName = ""
 			state.ReadLoopCount = 0
 		}
+		state.piRetryActive = step.analysisRetry
+		state.piRetryProgress = step.progress
 		err = s.enqueueCloudAgentTask(run, &state, req, nil)
 		if errors.Is(err, repository.ErrCreationConflict) {
 			state.ActiveTaskID = ""
@@ -450,6 +537,7 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 	// 任务已入队：立刻唤醒调度器，不等下一次轮询。
 	s.wakeTaskDispatcher()
 	taskID := state.ActiveTaskID
+	step.taskID = taskID
 	task, err := s.waitCloudAgentTask(ctx, taskID)
 	if err != nil {
 		if agentModelErrorReason(err) == agentModelFailureSubmission {
@@ -469,9 +557,14 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 				return nil, false, errors.New("Agent request exceeds the context window; compact the conversation before retrying")
 			}
 		}
-		truncated := false
-		if failed, lookupErr := s.repo.Task(taskID); lookupErr == nil && failed != nil && failed.Status != model.TaskStatusSucceeded {
-			truncated = cloudAgentTruncatedToolArguments(failed)
+		failed, lookupErr := s.repo.Task(taskID)
+		step.outputLimit = lookupErr == nil && failed != nil && failed.Status != model.TaskStatusSucceeded && cloudAgentOutputLimitExceeded(failed)
+		truncated := lookupErr == nil && failed != nil && failed.Status != model.TaskStatusSucceeded && cloudAgentTruncatedToolArguments(failed)
+		if truncated {
+			err = &cloudAgentTruncatedArgumentsError{
+				error:   fmt.Errorf("truncated tool arguments: %w", err),
+				context: cloudAgentTruncatedArgumentsContext(failed),
+			}
 		}
 		retryable := ctx.Err() == nil && (truncated || s.cloudAgentModelTaskRetryable(taskID))
 		if retryable {
@@ -479,9 +572,6 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 			if releaseErr := s.finishCloudAgentPiModelStep(userID, runID, taskID, "", cloudAgentStepReasoning{}); releaseErr != nil {
 				return nil, false, releaseErr
 			}
-		}
-		if truncated {
-			err = fmt.Errorf("%w: %w", errCloudAgentTruncatedToolArguments, err)
 		}
 		return nil, retryable, err
 	}
@@ -494,6 +584,13 @@ func (s *Service) runCloudAgentModelStep(ctx context.Context, userID, runID stri
 	}
 	if err := json.Unmarshal([]byte(task.ResultJSON), &result); err != nil {
 		return nil, false, fmt.Errorf("decode model result: %w", err)
+	}
+	// 接手旧版本已标为成功的任务时，同样不能把只有思考摘要的结果交给 Pi 收尾。
+	if strings.TrimSpace(result.Text) == "" && len(result.ToolCalls) == 0 {
+		if err := s.finishCloudAgentPiModelStep(userID, runID, task.ID, "", cloudAgentStepReasoning{}); err != nil {
+			return nil, false, err
+		}
+		return nil, true, agentModelFailure(agentModelFailureEmpty, BadAuthRequest("模型未返回分析结果，请稍后重试"))
 	}
 	if !compactionSummary {
 		if violation := cloudAgentOutputViolation(result.Text, len(result.ToolCalls)); violation != "" {
@@ -787,7 +884,7 @@ func (s *Service) cloudAgentModelTaskRetryable(taskID string) bool {
 			return false
 		}
 	}
-	if cloudAgentEmptyModelOutput(task) || cloudAgentStepTimedOut(task) {
+	if cloudAgentEmptyModelOutput(task) || cloudAgentStepTimedOut(task) || agentModelTaskReason(task) == agentModelFailureStreamInterrupted {
 		return true
 	}
 	// 域名解析失败发生在连接建立前，请求未送达上游，多为 DNS 抖动，按网络错误重试。
@@ -846,6 +943,7 @@ func (s *Service) finishCloudAgentPiModelStep(userID, runID, taskID, text string
 				s.adoptCloudAgentPiModelCalls(repo, userID, taskID, &fresh)
 			}
 			fresh.ActiveTaskID = ""
+			fresh.PiModelRetryTaskID = ""
 			fresh.ActiveTextDraft = ""
 			if len(callBatches) > 0 {
 				// 一批全部有效的调用意味着模型回到了正常输出轨道，参数纠偏计数清零。
@@ -945,6 +1043,7 @@ func (s *Service) finishCloudAgentPiModelStepWithInvalidCalls(userID, runID, tas
 				return nil
 			}
 			fresh.ActiveTaskID = ""
+			fresh.PiModelRetryTaskID = ""
 			fresh.ActiveTextDraft = ""
 			fresh.InvalidArgumentSteps++
 			// 整批（含被拒调用）都是本步已提交的模型声明，回执配对按原始调用核对。

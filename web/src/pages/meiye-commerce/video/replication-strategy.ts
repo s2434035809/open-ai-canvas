@@ -139,12 +139,24 @@ export function segmentSecondOptions(allowed: number[]) {
 /**
  * 按单段上限预估生成次数，服务端可在同样的次数内调整切点。
  */
-export function estimateSegments(totalMs: number, segmentSeconds: number, allowed: number[] = []) {
+export function referenceSegmentLimit(longest: number, allowed: number[], videoLimit: number, withVoice: boolean, totalLimit: number, product = false) {
+    const speed = product ? 2 : 1;
+    const cap = Math.min(longest, videoLimit > 0 ? speed * (videoLimit - (withVoice ? 5 : 0)) : Infinity, totalLimit > 0 ? Math.floor((totalLimit * speed) / (1 + speed)) : Infinity);
+    if (!allowed.length) return Math.max(0, cap);
+    return Math.max(0, ...allowed.filter((seconds) => seconds >= 4 && seconds <= cap));
+}
+
+export function referenceClipSeconds(output: number, physicalLimit: number, totalLimit: number) {
+    return Math.max(0, Math.min(output, physicalLimit, totalLimit > 0 ? totalLimit - output : Infinity));
+}
+
+export function estimateSegments(totalMs: number, segmentSeconds: number, allowed: number[] = [], fullReference = false) {
+    if (segmentSeconds <= 0) return [];
     // 与服务端一致：整片只比单段上限多出不到 1 秒时裁尾成一段（30.88 秒按 30 秒一段，31 秒才分段）。
     const overMs = totalMs - segmentSeconds * 1000;
     // 每段不短于后台给模型配的最短时长（不低于 4 秒）：31 秒对 30 秒、最短 4 秒切成 27+4，不会出现 30+1。
     const minSeconds = Math.max(4, ...(allowed.length ? [Math.min(...allowed)] : []));
-    const total = overMs > 0 && overMs < 1000 ? segmentSeconds : Math.max(minSeconds, Math.round(totalMs / 1000));
+    const total = fullReference ? Math.ceil(totalMs / 1000) : overMs > 0 && overMs < 1000 ? segmentSeconds : Math.max(minSeconds, Math.round(totalMs / 1000));
     const seconds: number[] = [];
     let left = total;
     while (left > 0) {
@@ -161,5 +173,34 @@ export function estimateSegments(totalMs: number, segmentSeconds: number, allowe
         left = rest;
     }
     const options = allowed.filter((value) => value >= 4);
+    if (fullReference && options.length) return seconds.map((value) => Math.min(segmentSeconds, ...options.filter((s) => s >= value)));
     return seconds.map((value) => snapToDuration(value, options.length ? options : allowed));
+}
+
+// 与后端 wholeReplicationPlan 同步。锁定最低次数后，在这些次数内选择精确的输出档位。
+export function wholeReplicationPlan(ms: number, longest: number, allowed: number[], combined: number) {
+    const total = Math.floor(ms / 1000);
+    if (total < 4 || longest < 4 || !Number.isFinite(total)) return [];
+    const count = Math.ceil(total / longest);
+    if (count > 30) return [];
+    const opts = (allowed.length ? [...allowed] : Array.from({ length: Math.min(total, longest) }, (_, i) => i + 1)).sort((a, b) => b - a);
+    const memo = new Map<string, number[]>();
+    function solve(left: number, n: number): number[] {
+        const key = left + "-" + n;
+        const cached = memo.get(key);
+        if (cached) return cached;
+        let best: number[] = [];
+        for (const sec of opts) {
+            if (sec < 4 || sec > left || left - sec < 4 * (n - 1) || left - sec > longest * (n - 1)) continue;
+            if (combined > 0 && sec + 4 > combined) continue;
+            if (n === 1) return [sec];
+            const rest = solve(left - sec, n - 1);
+            if (!rest.length) continue;
+            if (!best.length || Math.abs(sec * n - left) < Math.abs(best[0] * n - left)) best = [sec, ...rest];
+            if (!combined || sec * n <= left) break;
+        }
+        memo.set(key, best);
+        return best;
+    }
+    return solve(total, count);
 }

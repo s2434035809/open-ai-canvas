@@ -13,6 +13,50 @@ import (
 	"time"
 )
 
+func TestTaskMediaVideoContentRetriesOnlyOriginalChannel(t *testing.T) {
+	t.Setenv("CANVAS_ALLOWED_PRIVATE_UPSTREAM_HOSTS", "127.0.0.1")
+	s, _ := newMediaRecoveryTestService(t)
+	const path = "/v1/videos/task-1/content"
+	var hits atomic.Int32
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.RequestURI != path || r.Header.Get("Authorization") != "Bearer fixture" {
+			t.Error("unexpected channel request")
+		}
+		if hits.Add(1) > 1 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("video"))
+	}))
+	defer origin.Close()
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.Header.Get("Authorization") != "" || r.Header.Get("X-Channel") != "" {
+			t.Error("unexpected request or credential sent to external host")
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer node.Close()
+	config := providerConfig{BaseURL: origin.URL, InterfaceType: "newapi-channel-2", APIKey: "fixture", Headers: []OutboundHeader{{Name: "X-Channel", Value: "private"}}}
+	ctx := context.Background()
+	name, mime, err := s.downloadCheckpointMedia(ctx, config, node.URL+path, "video", "task-1")
+	if err != nil || mime != "video/mp4" || hits.Load() != 1 {
+		t.Fatalf("download: %q, %v, hits=%d", mime, err, hits.Load())
+	}
+	if data, err := os.ReadFile(s.mediaTempPath(name)); err != nil || string(data) != "video" {
+		t.Fatalf("staged video: %q, %v", data, err)
+	}
+	for _, p := range []string{path + "?signature=test", "/v1/videos/other/content", "/file.mp4"} {
+		if _, _, err := s.downloadCheckpointMedia(ctx, config, node.URL+p, "video", "task-1"); err == nil || hits.Load() != 1 {
+			t.Fatalf("unexpected fallback for %s", p)
+		}
+	}
+	_, _, err = s.downloadCheckpointMedia(ctx, config, node.URL+path, "video", "task-1")
+	if err == nil || mediaDownloadExpired(err) || hits.Load() != 2 {
+		t.Fatalf("missing channel endpoint must preserve checkpoint: %v", err)
+	}
+}
+
 func withMediaDownloadTimeouts(t *testing.T, maxDuration, stall time.Duration) {
 	t.Helper()
 	previousMax, previousStall := mediaDownloadMaxDuration, mediaDownloadStallTimeout

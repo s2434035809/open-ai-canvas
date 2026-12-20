@@ -509,6 +509,9 @@ func (s *Service) CurrentUser(cookieValue string) (*model.User, error) {
 	}
 	user, err := s.repo.User(session.UserID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, kernel.Unauthorized("登录状态已失效")
+		}
 		return nil, err
 	}
 	if user.Status != model.UserStatusActive {

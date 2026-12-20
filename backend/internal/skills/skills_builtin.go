@@ -499,6 +499,27 @@ func parseBuiltinSkillMetadata(body []byte) (builtinSkillMetadata, error) {
 	return metadata, nil
 }
 
+func SkillInstructions(body []byte, expectedName string) (string, error) {
+	metadata, err := parseBuiltinSkillMetadata(body)
+	if err != nil {
+		return "", err
+	}
+	if metadata.Name != expectedName || strings.TrimSpace(metadata.Description) == "" {
+		return "", fmt.Errorf("技能元数据无效: %s", expectedName)
+	}
+	lines := strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n")
+	for index, line := range lines[1:] {
+		if strings.TrimSpace(line) == "---" {
+			content := strings.TrimSpace(strings.Join(lines[index+2:], "\n"))
+			if content != "" {
+				return content, nil
+			}
+			break
+		}
+	}
+	return "", fmt.Errorf("技能执行要求为空: %s", expectedName)
+}
+
 func parseBuiltinTime(value string) time.Time {
 	value = strings.TrimSpace(value)
 	if value == "" {

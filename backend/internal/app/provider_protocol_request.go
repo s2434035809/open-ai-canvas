@@ -261,7 +261,7 @@ func executeProtocolBinaryRequest(ctx context.Context, config providerConfig, sp
 	return executeProtocolBinaryRequestWithConsumer(ctx, config, spec, nil)
 }
 
-func executeProtocolBinaryRequestWithConsumer(ctx context.Context, config providerConfig, spec protocol.RequestSpec, consume func(string, []byte)) ([]byte, string, error) {
+func executeProtocolBinaryRequestWithConsumer(ctx context.Context, config providerConfig, spec protocol.RequestSpec, consume providerStreamConsumer) ([]byte, string, error) {
 	if err := spec.Validate(); err != nil {
 		return nil, "", err
 	}

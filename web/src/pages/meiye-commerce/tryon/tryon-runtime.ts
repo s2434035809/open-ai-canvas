@@ -14,7 +14,7 @@ import { logicalModelIDForConfig, modelOptionName, resolveModelChannel, type AiC
 import { useUserStore } from "@/stores/use-user-store";
 
 import { getEcommerceProject, listEcommerceProjects, projectDraft, retryEcommerceExecution, deleteEcommerceProjects, type EcommerceBatchExecutionRequest, type EcommerceProject } from "@/services/api/meiye-ecommerce";
-import { sendDetailRequest } from "@/pages/shop/detail-outbox";
+import { isTerminalDetailRequestError, sendDetailRequest } from "@/pages/shop/detail-outbox";
 import { resolveAutoImageSize } from "../catalog";
 import { submitCommerceTaskWhenSlotAvailable } from "../generation-slot";
 import type { CommerceModelProfile } from "../model-catalog";
@@ -779,10 +779,17 @@ async function submitServerTryOnBatch(ctx: TryOnRunContext, batch: TryOnBatch) {
         }
         const project = await sendDetailRequest(ctx.scope, request);
         if (getActiveUserScope() !== ctx.scope) return;
+        if (batch.submitFailed) updateTryOnBatch(ctx.scope, batch.id, (item) => ({ ...item, submitFailed: false }));
         adoptServerTryOn(ctx.scope, batch, project);
         void syncServerTryOnBatch(ctx.scope, { ...batch, projectId: project.id });
     } catch (error) {
-        if (getActiveUserScope() === ctx.scope) setNotice(ctx.scope, batch.id, { text: errorText(error, "请求已保留，重新打开可恢复"), paused: true });
+        if (getActiveUserScope() === ctx.scope) {
+            if (isTerminalDetailRequestError(error)) {
+                updateTryOnBatch(ctx.scope, batch.id, (item) => ({ ...item, submitFailed: true }));
+                await saveTryOnBatches(ctx.scope, current(ctx.scope).batches);
+            }
+            setNotice(ctx.scope, batch.id, { text: errorText(error, "请求已保留，重新打开可恢复"), paused: true });
+        }
     }
 }
 
@@ -822,7 +829,7 @@ export function resumeTryOnBatches(ctx: TryOnRunContext) {
             void syncServerTryOnBatch(ctx.scope, batch);
             continue;
         }
-        if (batch.executionRequest) {
+        if (batch.executionRequest && !batch.submitFailed) {
             void submitServerTryOnBatch(ctx, batch);
             continue;
         }
@@ -845,7 +852,8 @@ export function continueTryOnBatch(ctx: TryOnRunContext, batchId: string) {
         return;
     }
     if (batch?.executionRequest) {
-        void submitServerTryOnBatch(ctx, batch);
+        if (batch.submitFailed) updateTryOnBatch(ctx.scope, batch.id, (item) => ({ ...item, submitFailed: false }));
+        void submitServerTryOnBatch(ctx, { ...batch, submitFailed: false });
         return;
     }
     setNotice(ctx.scope, batchId, null);

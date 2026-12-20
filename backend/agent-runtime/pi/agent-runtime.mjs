@@ -35,7 +35,9 @@ function currentTurnContextIndex(nativeMessages, modelMessages, runId) {
 
 async function readRequest() {
   const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+  }
   // JSONL 常跨多个管道 chunk；逐块转字符串会损坏跨边界的中文 UTF-8。
   const raw = Buffer.concat(chunks).toString("utf8");
   if (!raw.trim()) throw new Error("Agent runtime input is empty");

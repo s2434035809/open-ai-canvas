@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"yingce/backend/internal/model"
@@ -421,7 +422,52 @@ func effectiveTextThinkingConfig(input canvasGenerationInput, wire string) *Text
 	if capability := input.Config.CapabilityConfig; capability != nil && capability.Text != nil && capability.Text.Thinking != nil {
 		return capability.Text.Thinking
 	}
+	if config := protocolFallbackTextThinkingConfig(input.Config, wire); config != nil {
+		return config
+	}
 	return legacyTextThinkingConfig(wire)
+}
+
+func hasDeclaredTextThinkingConfig(config providerConfig) bool {
+	return config.CapabilityConfig != nil && config.CapabilityConfig.Text != nil && config.CapabilityConfig.Text.Thinking != nil
+}
+
+// protocolFallbackTextThinkingConfig 为未在模型能力里显式声明思考参数的已知默认思考网关提供关闭与档位映射。
+// auto/空值不写入任何参数以保持上游默认行为，同时保留同协议思考回传；只有显式 off 才发送协议对应的关闭字段。
+func protocolFallbackTextThinkingConfig(config providerConfig, wire string) *TextThinkingConfig {
+	if wire != protocolcontract.TextWireChatCompletion {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(config.InterfaceType), "deepseek-chat") {
+		return &TextThinkingConfig{
+			Mode:      ThinkingModeLevels,
+			Levels:    []string{ThinkingLevelOff, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelMax},
+			Default:   "",
+			Switch:    ThinkingSwitchConfig{Kind: ThinkingSwitchThinkingType},
+			Intensity: ThinkingIntensityConfig{Kind: ThinkingIntensityEffort, Field: "reasoning_effort"},
+		}
+	}
+	if base, err := url.Parse(strings.TrimSpace(config.BaseURL)); err == nil && strings.EqualFold(base.Hostname(), "maas.qianwenaiapi.com") {
+		switch strings.ToLower(strings.TrimSpace(config.Model)) {
+		case "qwen3.8-flash":
+			return &TextThinkingConfig{
+				Mode:      ThinkingModeToggle,
+				Levels:    []string{ThinkingLevelOff, ThinkingLevelMedium},
+				Default:   "",
+				Switch:    ThinkingSwitchConfig{Kind: ThinkingSwitchEnableFlag},
+				Intensity: ThinkingIntensityConfig{Kind: ThinkingIntensityNone},
+			}
+		case "qwen3.8-omni-flash":
+			return &TextThinkingConfig{
+				Mode:      ThinkingModeLevels,
+				Levels:    []string{ThinkingLevelOff, ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh},
+				Default:   "",
+				Switch:    ThinkingSwitchConfig{Kind: ThinkingSwitchEffortNone},
+				Intensity: ThinkingIntensityConfig{Kind: ThinkingIntensityEffort, Field: "reasoning_effort"},
+			}
+		}
+	}
+	return nil
 }
 
 // resolveThinkingLevel 把请求的档位或意图归一到模型实际支持的档位。

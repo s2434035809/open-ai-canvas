@@ -119,12 +119,10 @@ func TestXunHuPayQueryAndCloseMapOfficialStatuses(t *testing.T) {
 	if result.Paid || result.Closed || result.AmountFen != 150 || result.ProviderStatus != "WP" {
 		t.Fatalf("query = %#v", result)
 	}
-	closed, err := provider.CloseOrder(context.Background(), config, CloseRequest{MerchantOrderNo: "order-3"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !closed.Closed || closed.Paid || closed.ProviderStatus != "CD" {
-		t.Fatalf("close = %#v", closed)
+	_, err = provider.CloseOrder(context.Background(), config, CloseRequest{MerchantOrderNo: "order-3"})
+	var providerErr *ProviderError
+	if !errors.As(err, &providerErr) || providerErr.Code != "xunhupay_close_unsupported" {
+		t.Fatalf("close error = %v, want xunhupay_close_unsupported", err)
 	}
 }
 

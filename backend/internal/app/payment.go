@@ -172,7 +172,7 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	requestedMethod := strings.ToLower(strings.TrimSpace(request.Method))
 	if existing, err := s.repo.PaymentOrderByIdempotency(actor.ID, idempotencyKey); err == nil {
 		// 留空方式由服务端自动选定，重试时不视为冲突；显式换了方式则必须换幂等键。
-		if existing.ProductID != productID || existing.ProviderID != providerID || (requestedMethod != "" && existing.PaymentMethod != requestedMethod) {
+		if !paymentOrderMatchesRequest(existing, productID, providerID, requestedMethod) {
 			return nil, NewAppError(http.StatusConflict, "支付幂等标识已用于不同的商品或支付渠道")
 		}
 		result := paymentOrderView(*existing)
@@ -230,13 +230,6 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	if err != nil {
 		return nil, err
 	}
-	activeCount, err := s.repo.ActivePaymentOrderCount(actor.ID)
-	if err != nil {
-		return nil, err
-	}
-	if activeCount >= maxActivePaymentOrdersPerUser {
-		return nil, NewAppError(http.StatusConflict, "未支付订单过多，请先完成或关闭已有订单")
-	}
 	now := time.Now()
 	order := &model.PaymentOrder{
 		MembershipTerms: product.MembershipTerms,
@@ -249,7 +242,10 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 		Status: model.PaymentOrderCreated, CheckoutMode: provider.Descriptor().CheckoutMode,
 		ExpiresAt: now.Add(time.Duration(config.CloseAfterMinutes) * time.Minute),
 	}
-	order, created, err := s.repo.CreatePaymentOrderWithProductReservation(order)
+	order, created, err := s.repo.CreatePaymentOrderWithLimit(order, maxActivePaymentOrdersPerUser)
+	if errors.Is(err, repository.ErrTooManyActivePaymentOrders) {
+		return nil, NewAppError(http.StatusConflict, "未支付订单过多，请先完成或关闭已有订单")
+	}
 	if errors.Is(err, repository.ErrTopupUnavailable) {
 		return nil, NewAppError(http.StatusConflict, "充值商品当前不可购买")
 	}
@@ -257,6 +253,9 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 		return nil, err
 	}
 	if !created {
+		if !paymentOrderMatchesRequest(order, productID, providerID, requestedMethod) {
+			return nil, NewAppError(http.StatusConflict, "支付幂等标识已用于不同的商品或支付渠道")
+		}
 		view := paymentOrderView(*order)
 		return &view, nil
 	}
@@ -414,7 +413,7 @@ func (s *Service) QueryPaymentOrder(ctx context.Context, actor *model.User, id s
 	if err != nil {
 		return nil, err
 	}
-	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
+	if isTerminalPaymentOrderStatus(order.Status) {
 		view := paymentOrderView(*order)
 		return &view, nil
 	}
@@ -441,7 +440,7 @@ func (s *Service) ClosePaymentOrder(ctx context.Context, actor *model.User, id s
 	if err != nil {
 		return nil, err
 	}
-	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
+	if isTerminalPaymentOrderStatus(order.Status) {
 		view := paymentOrderView(*order)
 		return &view, nil
 	}
@@ -513,6 +512,9 @@ func (s *Service) processPaymentNotification(notification *model.PaymentNotifica
 		return errors.New("支付通知不是成功状态")
 	}
 	if _, err := s.applyPaymentResult(notification.ProviderID, result); err != nil {
+		if errors.Is(err, repository.ErrPaymentClosedOrderReconcileRequired) {
+			return s.repo.CompletePaymentNotification(notification.ID)
+		}
 		return err
 	}
 	return s.repo.CompletePaymentNotification(notification.ID)
@@ -540,12 +542,53 @@ func (s *Service) queryPaymentOrder(ctx context.Context, order *model.PaymentOrd
 	return err
 }
 
+const paymentLocalCloseGrace = 15 * time.Minute
+
+func paymentOrderMatchesRequest(order *model.PaymentOrder, productID, providerID, requestedMethod string) bool {
+	if order == nil {
+		return false
+	}
+	if order.ProductID != productID || order.ProviderID != providerID {
+		return false
+	}
+	if requestedMethod != "" && order.PaymentMethod != requestedMethod {
+		return false
+	}
+	return true
+}
+
+func isTerminalPaymentOrderStatus(status model.PaymentOrderStatus) bool {
+	return status == model.PaymentOrderCredited || status == model.PaymentOrderClosed || status == model.PaymentOrderReviewRequired
+}
+
+func isPaymentQueryUnsupportedError(err error) bool {
+	var providerErr *payment.ProviderError
+	return errors.As(err, &providerErr) && strings.HasSuffix(providerErr.Code, "_query_unsupported")
+}
+
+func isPaymentCloseUnsupportedError(err error) bool {
+	var providerErr *payment.ProviderError
+	return errors.As(err, &providerErr) && strings.HasSuffix(providerErr.Code, "_close_unsupported")
+}
+
+func localCloseEligibleAt(order *model.PaymentOrder) time.Time {
+	if order == nil || order.ExpiresAt.IsZero() {
+		return time.Time{}
+	}
+	deadline := order.ExpiresAt
+	if order.CheckoutExpiresAt != nil && order.CheckoutExpiresAt.After(deadline) {
+		deadline = *order.CheckoutExpiresAt
+	}
+	return deadline.Add(paymentLocalCloseGrace)
+}
+
 func (s *Service) closePaymentOrder(ctx context.Context, order *model.PaymentOrder) error {
 	provider, _, values, err := s.paymentRuntimeForOrder(order)
 	if err != nil {
 		return err
 	}
 	queryNotFound := false
+	queryUnsupported := false
 	result, queryErr := provider.QueryOrder(ctx, values, payment.QueryRequest{MerchantOrderNo: order.MerchantOrderNo})
 	if queryErr == nil {
 		if strings.TrimSpace(result.MerchantOrderNo) != order.MerchantOrderNo {
@@ -560,6 +603,8 @@ func (s *Service) closePaymentOrder(ctx context.Context, order *model.PaymentOrd
 		}
 	} else if errors.Is(queryErr, payment.ErrOrderNotFound) {
 		queryNotFound = true
+	} else if isPaymentQueryUnsupportedError(queryErr) {
+		queryUnsupported = true
 	} else {
 		return WrapAppError(http.StatusBadGateway, "关单前查单失败，请稍后重试", queryErr)
 	}
@@ -575,7 +620,32 @@ func (s *Service) closePaymentOrder(ctx context.Context, order *model.PaymentOrd
 			_, applyErr := s.applyPaymentResult(order.ProviderID, closed)
 			return applyErr
 		}
-		return s.repo.MarkPaymentOrderClosed(order.ID, closed.ProviderStatus)
+		return WrapAppError(http.StatusBadGateway, "支付渠道未确认关单，请稍后重试", errors.New("provider close returned unconfirmed state"))
+	}
+
+	if isPaymentCloseUnsupportedError(err) {
+		eligibleAt := localCloseEligibleAt(order)
+		if eligibleAt.IsZero() || time.Now().Before(eligibleAt) {
+			return WrapAppError(http.StatusConflict, "当前支付渠道不支持主动关单，订单将在收银台彻底过期后自动关闭", err)
+		}
+		if !queryUnsupported {
+			recheck, recheckErr := provider.QueryOrder(ctx, values, payment.QueryRequest{MerchantOrderNo: order.MerchantOrderNo})
+			if recheckErr == nil {
+				if strings.TrimSpace(recheck.MerchantOrderNo) != order.MerchantOrderNo {
+					return repository.ErrPaymentEvidenceMismatch
+				}
+				_ = s.repo.RecordPaymentQuery(order.ID, recheck.ProviderStatus)
+				if _, applyErr := s.applyPaymentResult(order.ProviderID, recheck); applyErr != nil {
+					return applyErr
+				}
+				if recheck.Paid || recheck.Closed {
+					return nil
+				}
+			} else if !errors.Is(recheckErr, payment.ErrOrderNotFound) && !isPaymentQueryUnsupportedError(recheckErr) {
+				return WrapAppError(http.StatusBadGateway, "本地过期关单前复查失败，请稍后重试", recheckErr)
+			}
+		}
+		return s.repo.MarkPaymentOrderClosed(order.ID, "LOCAL_EXPIRED")
 	}
 
 	// A payment can complete after the first query and immediately before the
@@ -616,7 +686,7 @@ func (s *Service) applyPaymentResult(providerID string, result payment.Result) (
 		if err == nil && granted {
 			s.afterStorageOrderGranted(completed)
 		}
-		if err == nil {
+		if err == nil && completed.Status == model.PaymentOrderCredited {
 			// 不只看 granted：已入账订单的重复通知也会补发此前失败的返佣，唯一约束保证不重复。
 			s.grantReferralCommission(completed)
 		}
@@ -724,14 +794,14 @@ func (s *Service) AdminQueryPaymentOrder(ctx context.Context, actor *model.User,
 	if err != nil {
 		return nil, err
 	}
-	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
+	if isTerminalPaymentOrderStatus(order.Status) {
 		view := paymentOrderView(*order)
 		return &view, nil
 	}
 	if err := s.queryPaymentOrder(ctx, order); err != nil {
 		return nil, err
 	}
-	order, err = s.repo.PaymentOrder(id)
+	order, err = s.repo.PaymentOrder(order.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -747,7 +817,7 @@ func (s *Service) AdminClosePaymentOrder(ctx context.Context, actor *model.User,
 	if err != nil {
 		return nil, err
 	}
-	if order.Status == model.PaymentOrderCredited || order.Status == model.PaymentOrderClosed {
+	if isTerminalPaymentOrderStatus(order.Status) {
 		view := paymentOrderView(*order)
 		return &view, nil
 	}

@@ -17,19 +17,20 @@ import (
 type agentModelFailureReason string
 
 const (
-	agentModelFailureEmpty       agentModelFailureReason = "model_empty_output"
-	agentModelFailureArguments   agentModelFailureReason = "model_truncated_arguments"
-	agentModelFailureStepTimeout agentModelFailureReason = "model_step_timeout"
-	agentModelFailureTimeout     agentModelFailureReason = "model_request_timeout"
-	agentModelFailureCancelled   agentModelFailureReason = "model_request_cancelled"
-	agentModelFailureReset       agentModelFailureReason = "model_connection_reset"
-	agentModelFailureRefused     agentModelFailureReason = "model_connection_refused"
-	agentModelFailureEOF         agentModelFailureReason = "model_transport_eof"
-	agentModelFailureDNS         agentModelFailureReason = "upstream_dns_failed"
-	agentModelFailureTransient   agentModelFailureReason = "model_upstream_transient"
-	agentModelFailurePermanent   agentModelFailureReason = "model_upstream_permanent"
-	agentModelFailureSubmission  agentModelFailureReason = "model_submission_uncertain"
-	agentModelFailureUnknown     agentModelFailureReason = "model_task_failed"
+	agentModelFailureEmpty             agentModelFailureReason = "model_empty_output"
+	agentModelFailureArguments         agentModelFailureReason = "model_truncated_arguments"
+	agentModelFailureStepTimeout       agentModelFailureReason = "model_step_timeout"
+	agentModelFailureStreamInterrupted agentModelFailureReason = "model_stream_interrupted"
+	agentModelFailureTimeout           agentModelFailureReason = "model_request_timeout"
+	agentModelFailureCancelled         agentModelFailureReason = "model_request_cancelled"
+	agentModelFailureReset             agentModelFailureReason = "model_connection_reset"
+	agentModelFailureRefused           agentModelFailureReason = "model_connection_refused"
+	agentModelFailureEOF               agentModelFailureReason = "model_transport_eof"
+	agentModelFailureDNS               agentModelFailureReason = "upstream_dns_failed"
+	agentModelFailureTransient         agentModelFailureReason = "model_upstream_transient"
+	agentModelFailurePermanent         agentModelFailureReason = "model_upstream_permanent"
+	agentModelFailureSubmission        agentModelFailureReason = "model_submission_uncertain"
+	agentModelFailureUnknown           agentModelFailureReason = "model_task_failed"
 )
 
 type agentModelFailureError struct {

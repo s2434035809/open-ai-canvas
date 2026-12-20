@@ -121,3 +121,45 @@ func TestMigrationDependencyOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSoftDeletedChannelsMigrateAndVerify(t *testing.T) {
+	open := func(name string) *gorm.DB {
+		t.Helper()
+		db, err := database.Open(database.Config{Driver: "sqlite", DSN: t.TempDir() + "/" + name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		if err := db.AutoMigrate(&model.ModelChannel{}); err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	source, target := open("source.db"), open("target.db")
+	active := model.ModelChannel{ID: "ch-active", Name: "活跃渠道", APIFormat: "openai", BaseURL: "https://example.invalid"}
+	deleted := model.ModelChannel{ID: "ch-deleted", Name: "历史已删渠道", APIFormat: "openai", BaseURL: "https://example.invalid"}
+	if err := source.Create(&active).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := source.Create(&deleted).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := source.Delete(&deleted).Error; err != nil {
+		t.Fatal(err)
+	}
+	count, err := migrateTable[model.ModelChannel]("model_channels").run(source, target, true)
+	if err != nil || count != 2 {
+		t.Fatalf("expected 2 physical rows including soft-deleted channel, got count=%d err=%v", count, err)
+	}
+	var gotDeleted model.ModelChannel
+	if err := target.Unscoped().First(&gotDeleted, "id = ?", "ch-deleted").Error; err != nil {
+		t.Fatalf("soft-deleted channel missing in target: %v", err)
+	}
+	if !gotDeleted.DeletedAt.Valid || gotDeleted.Name != "历史已删渠道" {
+		t.Fatalf("soft-deleted channel metadata lost: %+v", gotDeleted)
+	}
+}

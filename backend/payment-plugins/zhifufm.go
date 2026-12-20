@@ -156,19 +156,18 @@ func (p *ZhiFuFMProvider) CreateOrder(ctx context.Context, config Config, reques
 }
 
 func (p *ZhiFuFMProvider) QueryOrder(ctx context.Context, config Config, request QueryRequest) (Result, error) {
-	return Result{
-		MerchantOrderNo: request.MerchantOrderNo,
-		Currency:        "CNY",
-	}, nil
+	return Result{}, &ProviderError{
+		Code:    "zhifufm_query_unsupported",
+		Message: "支付FM未提供订单查询接口",
+	}
 }
 
 func (p *ZhiFuFMProvider) CloseOrder(ctx context.Context, config Config, request CloseRequest) (Result, error) {
-	return Result{
-		MerchantOrderNo: request.MerchantOrderNo,
-		Closed:          true,
-		ProviderStatus:  "CLOSED",
-		Currency:        "CNY",
-	}, nil
+	// 支付FM未提供上游关单接口，不能在未确认收银台失效前伪造已关闭状态。
+	return Result{}, &ProviderError{
+		Code:    "zhifufm_close_unsupported",
+		Message: "支付FM不支持主动关单，订单在渠道侧可能仍可支付",
+	}
 }
 
 func (p *ZhiFuFMProvider) VerifyNotification(_ context.Context, config Config, headers http.Header, rawBody []byte) (Notification, error) {

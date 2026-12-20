@@ -16,6 +16,9 @@ func videoReplicationVisualContract(videoType string, params VideoReplicationPar
 	// 换人 / 换脸放在最前面当硬性要求：原片人物穿着被替换商品、背对镜头或段落较长时，
 	// 模型容易只换商品、把原人物原样留下（2026-11-11 wan3.0 三段里中间一段没换人）。
 	if rule := videoReplicationPersonSwapRule(videoType, references); rule != "" {
+		if params.ReplaceMode == "precise-person" && len(params.Regions) > 0 && strings.TrimSpace(params.RegionTarget) != "" {
+			rule = strings.ReplaceAll(rule, "主要人物", "被框选人物")
+		}
 		rules = append(rules, rule)
 	}
 	rules = append(rules, "原片有人时：人物身份按替换清单处理，保留真实皮肤纹理，保持自然呼吸、眨眼和目光落点，眉眼、脸颊、下颌随情绪和说话协调联动；动作有重心、支撑和惯性，手指接触真实，不僵硬、不假笑、不机器人念稿、不蜡像脸；原片无人时不新增人物。")
@@ -36,10 +39,12 @@ func videoReplicationVisualContract(videoType string, params VideoReplicationPar
 	}
 	if videoReplicationHasTarget(videoType, VideoReplicationTypeApparel) {
 		rules = append(rules, videoReplicationFabricPhysics)
-		rules = append(rules, videoReplicationProductMaterialRule(
-			videoReplicationEditImageTokens(references, model.VideoReplicationAssetApparelImage),
-			videoReplicationEditImageTokens(references, model.VideoReplicationAssetProductDetailImage),
-			videoReplicationEditImageTokens(references, model.VideoReplicationAssetPackagingImage)))
+		if !videoReplicationHasTarget(videoType, VideoReplicationTypeProduct) {
+			rules = append(rules, videoReplicationProductMaterialRule(
+				videoReplicationEditImageTokens(references, model.VideoReplicationAssetApparelImage),
+				videoReplicationEditImageTokens(references, model.VideoReplicationAssetProductDetailImage),
+				videoReplicationEditImageTokens(references, model.VideoReplicationAssetPackagingImage)))
+		}
 	}
 	if videoReplicationHasTarget(videoType, VideoReplicationTypeBackground) {
 		rules = append(rules, videoReplicationBackgroundPhysics)

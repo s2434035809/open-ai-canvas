@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 	"yingce/backend/internal/kernel"
@@ -17,7 +18,36 @@ import (
 const maxAPICallPayloadBytes = 128 << 10
 const maxAPICallPayloadSourceBytes = 1 << 20
 
-// SanitizeAPICallPayload 保留排障所需报文，同时阻止密钥和大段内嵌媒体进入日志库。
+var (
+	reAuthBearer    = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*`)
+	reProviderSK    = regexp.MustCompile(`\bsk-[A-Za-z0-9_\-]{12,}\b`)
+	reJWT           = regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\b`)
+	reInlineURL     = regexp.MustCompile(`https?://[^\s"'<>\\]+`)
+	reKeyValueToken = regexp.MustCompile(`(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|auth[_-]?token|security[_-]?token|sts[_-]?token|token|authorization|password|passphrase|secret|private[_-]?key|cookie|credential|signature|x-api-key)\s*([:=])\s*("[^"]*"|'[^']*'|[^\s&,;}\]]+)`)
+)
+
+func isSecretAPICallKey(key string) bool {
+	normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(key), "_", ""), "-", ""))
+	if normalized == "" {
+		return false
+	}
+	// 保留 AI 用量计数字段（input_tokens / output_tokens / max_tokens / cached_tokens / total_tokens 等）。
+	if normalized == "token" {
+		return true
+	}
+	for _, secretKey := range []string{
+		"apikey", "accesstoken", "refreshtoken", "idtoken", "sessiontoken",
+		"authtoken", "securitytoken", "ststoken", "csrftoken", "authorization",
+		"password", "passphrase", "secret", "privatekey", "cookie", "credential", "signature", "xapikey",
+	} {
+		if strings.Contains(normalized, secretKey) {
+			return true
+		}
+	}
+	return false
+}
+
+// SanitizeAPICallPayload 保留排障所需报文，同时阻止密钥、令牌和大段内嵌媒体进入日志库。
 func SanitizeAPICallPayload(data []byte, contentType string) string {
 	if len(data) == 0 {
 		return ""
@@ -41,10 +71,71 @@ func SanitizeAPICallPayload(data []byte, contentType string) string {
 			}
 		}
 	}
+	if mediaType == "application/x-www-form-urlencoded" {
+		if values, err := url.ParseQuery(string(data)); err == nil && len(values) > 0 {
+			for key := range values {
+				if isSecretAPICallKey(key) || strings.EqualFold(key, "key") || strings.EqualFold(key, "sig") {
+					values.Set(key, "[REDACTED]")
+				}
+			}
+			return truncateAPICallPayload(values.Encode())
+		}
+	}
 	if strings.HasPrefix(mediaType, "image/") || strings.HasPrefix(mediaType, "video/") || strings.HasPrefix(mediaType, "audio/") || mediaType == "application/octet-stream" {
 		return fmt.Sprintf("[%s 二进制报文，共 %d 字节]", kernel.DefaultString(mediaType, "未知类型"), len(data))
 	}
-	return truncateAPICallPayload(string(data))
+	text := string(data)
+	if mediaType == "text/event-stream" || strings.Contains(text, "\ndata:") || strings.HasPrefix(strings.TrimSpace(text), "data:") {
+		return truncateAPICallPayload(sanitizeSSEPayload(text))
+	}
+	return truncateAPICallPayload(SanitizeAPICallText(text))
+}
+
+// SanitizeAPICallText 对非 JSON 文本与错误消息中的凭据、Bearer 令牌、JWT 和敏感 URL 做统一脱敏。
+func SanitizeAPICallText(value string) string {
+	if value == "" {
+		return ""
+	}
+	cleaned := reInlineURL.ReplaceAllStringFunc(value, func(raw string) string {
+		if sanitized, ok := sanitizeAPICallURL(raw); ok {
+			return sanitized
+		}
+		return raw
+	})
+	cleaned = reAuthBearer.ReplaceAllString(cleaned, "$1 [REDACTED]")
+	cleaned = reJWT.ReplaceAllString(cleaned, "[REDACTED]")
+	cleaned = reProviderSK.ReplaceAllString(cleaned, "[REDACTED]")
+	cleaned = reKeyValueToken.ReplaceAllString(cleaned, "$1$2[REDACTED]")
+	return cleaned
+}
+
+// SanitizeAPICallURL 清理 URL 中的 userinfo 与敏感查询参数。
+func SanitizeAPICallURL(value string) string {
+	if sanitized, ok := sanitizeAPICallURL(value); ok {
+		return sanitized
+	}
+	return SanitizeAPICallText(value)
+}
+
+func sanitizeSSEPayload(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "data:") {
+			payload := strings.TrimSpace(strings.TrimPrefix(trimmed, "data:"))
+			if payload != "" && payload != "[DONE]" && json.Valid([]byte(payload)) {
+				var decoded any
+				if json.Unmarshal([]byte(payload), &decoded) == nil {
+					if encoded, err := json.Marshal(sanitizeAPICallJSON(decoded, "")); err == nil {
+						lines[i] = "data: " + string(encoded)
+						continue
+					}
+				}
+			}
+		}
+		lines[i] = SanitizeAPICallText(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func RequestPayloadForLog(req *http.Request) string {
@@ -97,10 +188,8 @@ func sanitizeMultipartPayload(source io.Reader, boundary string) string {
 
 func sanitizeAPICallJSON(value any, key string) any {
 	normalizedKey := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "_", ""), "-", ""))
-	for _, secretKey := range []string{"apikey", "accesstoken", "authorization", "password", "secret"} {
-		if strings.Contains(normalizedKey, secretKey) {
-			return "[REDACTED]"
-		}
+	if isSecretAPICallKey(key) {
+		return "[REDACTED]"
 	}
 	switch typed := value.(type) {
 	case map[string]any:
@@ -126,7 +215,7 @@ func sanitizeAPICallJSON(value any, key string) any {
 		if sanitizedURL, ok := sanitizeAPICallURL(typed); ok {
 			return sanitizedURL
 		}
-		return typed
+		return SanitizeAPICallText(typed)
 	default:
 		return value
 	}
@@ -137,10 +226,11 @@ func sanitizeAPICallURL(value string) (string, bool) {
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return "", false
 	}
+	parsed.User = nil
 	query := parsed.Query()
 	for key := range query {
 		normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "_", ""), "-", ""))
-		if strings.Contains(normalized, "token") || strings.Contains(normalized, "signature") || strings.Contains(normalized, "apikey") || normalized == "key" {
+		if isSecretAPICallKey(key) || strings.Contains(normalized, "token") || normalized == "key" || normalized == "sig" || normalized == "auth" || strings.Contains(normalized, "accesskeyid") {
 			query.Set(key, "[REDACTED]")
 		}
 	}

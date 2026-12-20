@@ -86,7 +86,15 @@ func geminiVeoURL(baseURL string, path string) string {
 	return apiURLWithDefaultPrefix(baseURL, path, "/v1beta")
 }
 
-func postStreamingBinary(ctx context.Context, config providerConfig, path string, body interface{}, onChunk func(string, []byte)) ([]byte, string, error) {
+type providerStreamUpdate struct {
+	advanced bool // 增加了正文、思考或工具参数，单纯的心跳不算
+	terminal bool // 已有结束原因，可能还需读取用量
+	done     bool // 收到协议结束帧或解析已失败
+}
+
+type providerStreamConsumer func(string, []byte) providerStreamUpdate
+
+func postStreamingBinary(ctx context.Context, config providerConfig, path string, body interface{}, onChunk providerStreamConsumer) ([]byte, string, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return nil, "", fmt.Errorf("序列化上游请求失败：%w", err)
@@ -281,7 +289,7 @@ func doBinary(req *http.Request) ([]byte, string, error) {
 // doBinaryWithConsumer 是 Provider 出站响应的统一安全边界。JSON、SSE 和媒体下载最终都在这里执行
 // 渠道并发/熔断、SSRF、超时、响应大小、HTTP 状态和审计检查；onChunk 仅观察已读取的流片段，
 // 不会绕过完整响应的大小上限或错误判定。
-func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]byte, string, error) {
+func doBinaryWithConsumer(req *http.Request, onChunk providerStreamConsumer) ([]byte, string, error) {
 	startedAt := time.Now()
 	if surface, agent := req.Context().Value(agentModelRequestMetricsKey{}).(string); agent && req.Method == http.MethodPost {
 		kind := providerRequestKindFromContext(req.Context())
@@ -351,7 +359,16 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 	}
 	ApplyDefaultOutboundHeaders(req)
 	client := providerRequestClient(requestTimeout, channelProxyURL, requestKind)
-	resp, err := client.Do(req)
+	// 只中止这一次 Agent 模型请求，保留父上下文供审计、结算和取消检查。
+	outbound := req
+	var cancelStream context.CancelFunc
+	if meta, ok := req.Context().Value(providerAnalyticsKey{}).(providerAnalyticsContext); ok && meta.Operation == cloudAgentStepOperation && onChunk != nil {
+		var streamCtx context.Context
+		streamCtx, cancelStream = context.WithCancel(req.Context())
+		defer cancelStream()
+		outbound = req.WithContext(streamCtx)
+	}
+	resp, err := client.Do(outbound)
 	if err != nil {
 		err = providerConnectionError(err)
 		if runtimeService != nil && !cacheManagementRequest {
@@ -370,6 +387,12 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 		return nil, "", err
 	}
 	mimeType := resp.Header.Get("Content-Type")
+	var idle *time.Timer
+	if cancelStream != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 && strings.Contains(strings.ToLower(mimeType), "event-stream") {
+		idle = time.AfterFunc(cloudAgentStreamIdleTimeout, cancelStream)
+		defer idle.Stop()
+	}
+	var update providerStreamUpdate
 	var buffered bytes.Buffer
 	reader := io.LimitReader(resp.Body, responseLimit+1)
 	chunk := make([]byte, 32<<10)
@@ -383,7 +406,25 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 			}
 			_, _ = buffered.Write(chunk[:readCount])
 			if onChunk != nil {
-				onChunk(mimeType, chunk[:readCount])
+				update = onChunk(mimeType, chunk[:readCount])
+			}
+		}
+		if idle != nil {
+			if update.done {
+				break
+			}
+			// AfterFunc 已到期时不能再续期。取消和管理员配置的单步时限始终优先。
+			expired := outbound.Context().Err() != nil
+			if readCount > 0 && update.advanced && idle.Stop() {
+				idle.Reset(cloudAgentStreamIdleTimeout)
+			}
+			if expired && req.Context().Err() == nil {
+				if update.terminal {
+					break
+				}
+				err = agentModelFailure(agentModelFailureStepTimeout, fmt.Errorf("画布分析超时，长时间没有新内容：%w", context.DeadlineExceeded))
+				recordProviderRequest(req, startedAt, resp.StatusCode, buffered.Bytes(), err)
+				return nil, "", err
 			}
 		}
 		if errors.Is(readErr, io.EOF) {
@@ -391,6 +432,9 @@ func doBinaryWithConsumer(req *http.Request, onChunk func(string, []byte)) ([]by
 		}
 		if readErr != nil {
 			readErr = providerConnectionError(readErr)
+			if idle != nil && !update.terminal && req.Context().Err() == nil && (errors.Is(readErr, io.ErrUnexpectedEOF) || agentModelErrorReason(readErr) == agentModelFailureReset) {
+				readErr = agentModelFailure(agentModelFailureStreamInterrupted, readErr)
+			}
 			recordProviderRequest(req, startedAt, resp.StatusCode, buffered.Bytes(), readErr)
 			return nil, "", readErr
 		}
@@ -623,7 +667,7 @@ func safeProviderLogError(err error) string {
 		}
 		return strings.TrimSpace(urlErr.Op) + ": " + reason
 	}
-	return truncateRunes(err.Error(), 500)
+	return truncateRunes(platform.SanitizeAPICallText(err.Error()), 500)
 }
 
 func providerRequestKind(method string, path string) string {

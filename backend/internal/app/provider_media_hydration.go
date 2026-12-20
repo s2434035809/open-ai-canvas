@@ -33,6 +33,9 @@ func (s *Service) hydrateGenerationMedia(userID string, input *canvasGenerationI
 				mediaPolicy.maxBytes = limits.MaxImageBytes
 			}
 		}
+		if input.Mode == "video" && groupIndex == 0 {
+			mediaPolicy.fitVideoReferenceImage = true
+		}
 		// Agent vision uses its own inline-pixel contract; ordinary generation follows admin policy.
 		if !inlineVision && len(group) > 0 {
 			mode := []string{input.Config.mediaTransport.Image, input.Config.mediaTransport.Video, input.Config.mediaTransport.Audio}[groupIndex]
@@ -87,6 +90,15 @@ func (s *Service) hydrateProviderMedia(userID string, media *providerMedia, poli
 	}
 	if resource.Status != "ready" {
 		return errors.New("任务参考资源尚未上传完成")
+	}
+	if policy.fitVideoReferenceImage {
+		fitted, fitErr := s.ensureVideoReferenceImageResource(userID, resource)
+		if fitErr != nil {
+			return fmt.Errorf("适配视频参考图片尺寸失败：%w", fitErr)
+		}
+		if fitted != nil {
+			resource = fitted
+		}
 	}
 	if policy.imageOnly && !strings.HasPrefix(strings.ToLower(resource.MimeType), "image/") {
 		return errors.New("看图资源不是图片")

@@ -22,8 +22,16 @@ type TaskExecutionDiagnostic struct {
 	DiagnosticID      string `json:"diagnosticId"`
 	WritebackOutcome  string `json:"writebackOutcome,omitempty"`
 	WritebackReason   string `json:"writebackReason,omitempty"`
-	WritebackNodeID   string `json:"writebackNodeId,omitempty"`
-	WritebackMessage  string `json:"writebackMessage,omitempty"`
+	WritebackNodeID   string                     `json:"writebackNodeId,omitempty"`
+	WritebackMessage  string                     `json:"writebackMessage,omitempty"`
+	AgentToolStream   *AgentToolStreamDiagnostic `json:"agentToolStream,omitempty"`
+}
+
+type AgentToolStreamDiagnostic struct {
+	Failure          string `json:"failure"`
+	FinishReason     string `json:"finishReason,omitempty"`
+	MaxOutputTokens  int    `json:"maxOutputTokens,omitempty"`
+	CompletionTokens *int   `json:"completionTokens,omitempty"`
 }
 
 type TaskCancellationIntent struct {

@@ -3,9 +3,11 @@ package service
 import "yingce/backend/internal/app"
 
 type (
+	VideoReplicationIdentificationInput = app.VideoReplicationIdentificationInput
 	VideoTargetTrackingInput          = app.VideoTargetTrackingInput
 	VideoTargetPrompt                 = app.VideoTargetPrompt
 	ViralReferenceScript              = app.ViralReferenceScript
+	ViralStoryEdit                    = app.ViralStoryEdit
 	ViralScript                       = app.ViralScript
 	ViralGenerateInput                = app.ViralGenerateInput
 	ViralReferenceContextInput        = app.ViralReferenceContextInput

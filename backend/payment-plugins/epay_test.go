@@ -78,12 +78,10 @@ func TestEpayV1QueryAndLocalClose(t *testing.T) {
 	if result.Paid || result.AmountFen != 200 || result.ProviderTradeNo != "EPAY-2" {
 		t.Fatalf("result = %#v", result)
 	}
-	closed, err := provider.CloseOrder(context.Background(), config, CloseRequest{MerchantOrderNo: "ORDER-2"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !closed.Closed || closed.Paid {
-		t.Fatalf("closed = %#v", closed)
+	_, err = provider.CloseOrder(context.Background(), config, CloseRequest{MerchantOrderNo: "ORDER-2"})
+	var providerErr *ProviderError
+	if !errors.As(err, &providerErr) || providerErr.Code != "epay_close_unsupported" {
+		t.Fatalf("close error = %v, want epay_close_unsupported", err)
 	}
 }
 

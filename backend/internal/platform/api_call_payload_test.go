@@ -59,3 +59,35 @@ func TestSanitizeAPICallPayloadTruncatedJSONIsValidUTF8(t *testing.T) {
 		t.Fatalf("用例应超过截断阈值")
 	}
 }
+
+func TestSanitizeAPICallPayloadRedactsTokensSSEFormsAndURLs(t *testing.T) {
+	jsonPayload := []byte(`{"token":"raw-secret","refresh_token":"rt-123","input_tokens":150,"output_tokens":42,"url":"https://user:pass@cdn.example.invalid/a?sig=abc&access_key_id=ak1&v=1"}`)
+	gotJSON := SanitizeAPICallPayload(jsonPayload, "application/json")
+	for _, leaked := range []string{"raw-secret", "rt-123", "user:pass", "sig=abc", "ak1"} {
+		if strings.Contains(gotJSON, leaked) {
+			t.Fatalf("JSON redaction leaked %q in %s", leaked, gotJSON)
+		}
+	}
+	if !strings.Contains(gotJSON, `"input_tokens": 150`) || !strings.Contains(gotJSON, `"output_tokens": 42`) {
+		t.Fatalf("JSON redaction must preserve token usage counts: %s", gotJSON)
+	}
+
+	ssePayload := []byte("data: {\"refresh_token\":\"sse-rt\",\"text\":\"Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.sig123456789\"}\n\ndata: [DONE]\n")
+	gotSSE := SanitizeAPICallPayload(ssePayload, "")
+	if strings.Contains(gotSSE, "sse-rt") || strings.Contains(gotSSE, "eyJhbGci") {
+		t.Fatalf("SSE redaction leaked secret: %s", gotSSE)
+	}
+
+	formPayload := []byte("grant_type=refresh_token&refresh_token=form-rt&model=gpt-4o")
+	gotForm := SanitizeAPICallPayload(formPayload, "application/x-www-form-urlencoded")
+	if strings.Contains(gotForm, "form-rt") || !strings.Contains(gotForm, "model=gpt-4o") {
+		t.Fatalf("form redaction unexpected output: %s", gotForm)
+	}
+
+	plainErr := SanitizeAPICallText("upstream failed with Authorization: Bearer sk-proj-secretvalue123456 at https://u:p@api.example.invalid/v1?secret=xyz")
+	for _, leaked := range []string{"sk-proj-secretvalue123456", "u:p", "secret=xyz"} {
+		if strings.Contains(plainErr, leaked) {
+			t.Fatalf("plain text redaction leaked %q: %s", leaked, plainErr)
+		}
+	}
+}

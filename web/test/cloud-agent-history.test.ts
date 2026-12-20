@@ -42,6 +42,18 @@ function client(overrides: Partial<CloudAgentHistoryClient> = {}): CloudAgentHis
 }
 
 describe("Agent cloud conversation history", () => {
+    test("replaying a model retry does not resurrect the interrupted draft from the local cache", () => {
+        const draft = event("first", 1, "assistant_snapshot", { messageId: "attempt", text: "未完成的草稿" });
+        const retry = event("first", 2, "progress_summary", { taskId: "attempt", reason: "stream_interrupted_retried", text: "正在重试这一步" });
+        const answer = event("first", 3, "assistant_message", { messageId: "next", text: "完整回答" });
+        const local = projectCloudAgentConversation(conversationId, [run("first", { status: "running", events: [draft] })]);
+        local.messages.push({ id: "local-note", role: "system", text: "本地记录" });
+        const remote = projectCloudAgentConversation(conversationId, [run("first", { revision: 2, events: [draft, retry, retry, answer] })]);
+        expect(remote.messages.map((item) => item.text)).toEqual(["提示词-first", "正在重试这一步", "完整回答"]);
+        const restored = mergeCloudAgentConversation(local, remote);
+        expect(mergeCloudAgentConversation(restored, remote).messages.map((item) => item.text)).toEqual(["提示词-first", "正在重试这一步", "完整回答", "本地记录"]);
+    });
+
     test("restores every run page and every event page from the first event", async () => {
         const reads: Array<{ id: string; seq: number; fromStart?: boolean }> = [];
         const restored = await loadCloudAgentConversation(conversationId, {

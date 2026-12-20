@@ -350,7 +350,7 @@ func registerWorkspaceResourceFiles(r *gin.RouterGroup, svc *service.Service) {
 		// 图片格式转码：客户端在下载时带 format=jpeg，原件为 PNG/WebP 时由平台读取
 		// 原字节转码输出，兜底那些忽略 output_format 参数的模型/渠道。转码不可行或
 		// 失败时回落到原交付链路（重定向或原格式流）。
-		if targetFormat := strings.ToLower(strings.TrimSpace(c.Query("format"))); targetFormat == "jpeg" {
+		if targetFormat := strings.ToLower(strings.TrimSpace(c.Query("format"))); c.Request.Method != http.MethodHead && targetFormat == "jpeg" {
 			if resource, resErr := svc.Resource(ownerKey, c.Param("id")); resErr == nil &&
 				imageTranscodeEligible(resource.MimeType, resource.Size, targetFormat) {
 				if stream, streamErr := svc.OpenResourceRange(ownerKey, resource.ID, ""); streamErr == nil {
