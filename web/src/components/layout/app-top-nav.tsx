@@ -51,9 +51,7 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
             pagePath === "/ecommerce" ||
             pagePath.startsWith("/ecommerce/"));
     const isMioraFullBleed =
-        !hideChrome &&
-        !designStudio &&
-        (creationWorkspace || studioSubWorkbench || pagePath === "/skills" || pagePath === "/connectors" || pagePath === "/settings");
+        !hideChrome && !designStudio && (creationWorkspace || studioSubWorkbench || pagePath === "/skills" || pagePath === "/connectors" || pagePath === "/plugins" || pagePath === "/tools" || pagePath.startsWith("/tools/") || pagePath === "/settings");
     const studioAurora = !hideChrome && !designStudio && !spatialWorkbench && !creationWorkspace && !isMioraFullBleed && !pathname.startsWith("/login") && !pathname.startsWith("/register");
     const showTopBar = showGlobalTopBar && !designStudio && !isMioraFullBleed;
     const teamWorkspace = pathname.startsWith("/teams/");
@@ -143,7 +141,17 @@ export function AppWorkspaceShell({ children }: { children: ReactNode }) {
     return (
         <>
             <WorkspaceTopBarExtensionProvider>
-                <div className={cn("app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden", spatialWorkbench && "is-spatial", creationWorkspace && "is-creation-workspace", studioSubWorkbench && "is-studio-workbench", isMioraFullBleed && "is-miora-full-bleed", designStudio && "is-design-studio", studioAurora && "is-studio-aurora")}>
+                <div
+                    className={cn(
+                        "app-workspace-shell flex h-dvh min-h-0 w-full flex-col overflow-hidden",
+                        spatialWorkbench && "is-spatial",
+                        creationWorkspace && "is-creation-workspace",
+                        studioSubWorkbench && "is-studio-workbench",
+                        isMioraFullBleed && "is-miora-full-bleed",
+                        designStudio && "is-design-studio",
+                        studioAurora && "is-studio-aurora",
+                    )}
+                >
                     {!hideChrome && mobileSidebarExpanded ? <button type="button" className="app-workspace-sidebar-scrim lg:hidden" aria-label={t("shell.collapseSidebar")} onClick={() => setMobileSidebarExpanded(false)} /> : null}
 
                     {showGlobalTopBar && !designStudio ? <BannerAnnouncementsSlider /> : null}

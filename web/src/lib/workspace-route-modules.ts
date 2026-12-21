@@ -19,6 +19,8 @@ export const workspaceRoutePages = {
     skillWorkbench: preloadableLazy(() => import("@/pages/skills/skill-workbench-route")),
     plugins: preloadableLazy(() => import("@/pages/plugins")),
     eagleLibrary: preloadableLazy(() => import("@/pages/plugins/eagle")),
+    tools: preloadableLazy(() => import("@/pages/tools")),
+    toolDetail: preloadableLazy(() => import("@/pages/tools/tool-detail-page")),
     tasks: preloadableLazy(() => import("@/pages/tasks")),
     settings: preloadableLazy(() => import("@/pages/settings")),
     referral: preloadableLazy(() => import("@/pages/referral")),
@@ -34,6 +36,7 @@ const workspaceRouteSlugs: Record<string, keyof typeof workspaceRoutePages> = {
     tasks: "tasks",
     skills: "skills",
     plugins: "plugins",
+    tools: "tools",
     settings: "settings",
     referral: "referral",
     ecommerce: "ecommerceHome",
@@ -68,6 +71,10 @@ export function preloadWorkspaceRoute(pathnameOrSlug: string) {
     }
     if (slug === "plugins" && segments[1] === "eagle") {
         warm("eagleLibrary");
+        return;
+    }
+    if (slug === "tools" && segments.length > 1) {
+        warm("toolDetail");
         return;
     }
     if (slug === "toolbox") {

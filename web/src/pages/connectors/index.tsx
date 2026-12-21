@@ -5,6 +5,7 @@ import { App, Button, Input, Modal } from "antd";
 import { ArrowUpRight, Brain, Check, Link2, MoreHorizontal, Pencil, Plug, PlugZap, Plus, Puzzle, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
 
 import { MCPConnectionEditor } from "@/components/mcp/mcp-connection-editor";
+import { ToolsHubTopBar } from "@/components/layout/tools-hub-top-bar";
 import { deleteMCPConnection, listMCPConnections, saveMCPConnection, testMCPConnection, type MCPConnection, type MCPTransport } from "@/services/api/agent-mcp";
 import "./connectors.css";
 
@@ -119,11 +120,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Personal Access Token (ghp_...)",
         authPlaceholder: "ghp_xxxxxxxxxxxxxxxxxxxx",
         authParamKey: "GITHUB_PERSONAL_ACCESS_TOKEN",
-        cases: [
-            "读取 GitHub 仓库的 README 与产品说明，生成宣传海报",
-            "把本次生成的网页代码提交为 GitHub Pull Request",
-            "汇总最近 7 天的 GitHub Issue，生成版本更新视觉图",
-        ],
+        cases: ["读取 GitHub 仓库的 README 与产品说明，生成宣传海报", "把本次生成的网页代码提交为 GitHub Pull Request", "汇总最近 7 天的 GitHub Issue，生成版本更新视觉图"],
     },
     {
         id: "tencent-docs-personal",
@@ -135,11 +132,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Access Token / 授权凭证",
         authPlaceholder: "输入腾讯文档授权 Token",
         authParamKey: "TENCENT_DOCS_TOKEN",
-        cases: [
-            "根据腾讯文档里的品牌 Brief，生成一套主视觉 KV",
-            "读取腾讯文档表格里的商品卖点，批量生成详情页海报",
-            "把腾讯文档中的短剧大纲拆解成分镜脚本",
-        ],
+        cases: ["根据腾讯文档里的品牌 Brief，生成一套主视觉 KV", "读取腾讯文档表格里的商品卖点，批量生成详情页海报", "把腾讯文档中的短剧大纲拆解成分镜脚本"],
     },
     {
         id: "tencent-docs-enterprise",
@@ -150,11 +143,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "企业应用 Token (Corp Access Token)",
         authPlaceholder: "输入企业腾讯文档 API Token",
         authParamKey: "TENCENT_DOCS_CORP_TOKEN",
-        cases: [
-            "同步企业品牌规范文档，按规范生成新品发布图",
-            "读取部门项目排期表，自动生成周报可视化卡片",
-            "将团队评审纪要同步回企业腾讯文档",
-        ],
+        cases: ["同步企业品牌规范文档，按规范生成新品发布图", "读取部门项目排期表，自动生成周报可视化卡片", "将团队评审纪要同步回企业腾讯文档"],
     },
     {
         id: "notion",
@@ -166,11 +155,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Notion Integration Token (ntn_...)",
         authPlaceholder: "ntn_xxxxxxxxxxxxxxxxxxxx",
         authParamKey: "NOTION_TOKEN",
-        cases: [
-            "按 Notion 品牌规范页面，生成一张海报",
-            "把 Notion 本月选题，逐条做成封面图",
-            "搜索 Notion 的设计参考，画一张同风格插画",
-        ],
+        cases: ["按 Notion 品牌规范页面，生成一张海报", "把 Notion 本月选题，逐条做成封面图", "搜索 Notion 的设计参考，画一张同风格插画"],
     },
     {
         id: "airtable",
@@ -181,11 +166,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Personal Access Token (pat...)",
         authPlaceholder: "patXXXXXXXXXXXXXX",
         authParamKey: "AIRTABLE_API_KEY",
-        cases: [
-            "读取 Airtable 商品表，批量生成社媒种草首图",
-            "把生成的海报链接和提示词写回 Airtable 记录",
-            "按 Airtable 排期字段筛出本周待制作素材",
-        ],
+        cases: ["读取 Airtable 商品表，批量生成社媒种草首图", "把生成的海报链接和提示词写回 Airtable 记录", "按 Airtable 排期字段筛出本周待制作素材"],
     },
     {
         id: "linear",
@@ -196,11 +177,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Linear API Key (lin_api_...)",
         authPlaceholder: "lin_api_xxxxxxxxxxxxxxxx",
         authParamKey: "LINEAR_API_KEY",
-        cases: [
-            "把 Linear 本迭代设计需求整理成视觉任务清单",
-            "读取产品功能更新 Issue，自动生成发布海报",
-            "将评审后的设计稿链接回填到对应 Linear Issue",
-        ],
+        cases: ["把 Linear 本迭代设计需求整理成视觉任务清单", "读取产品功能更新 Issue，自动生成发布海报", "将评审后的设计稿链接回填到对应 Linear Issue"],
     },
     {
         id: "resend",
@@ -211,11 +188,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Resend API Key (re_...)",
         authPlaceholder: "re_xxxxxxxxxxxxxxxxxxxx",
         authParamKey: "RESEND_API_KEY",
-        cases: [
-            "生成新品发布 EDM 头图并一键通过 Resend 预览发送",
-            "按订阅用户分组生成差异化活动视觉邮件",
-            "汇总本周营销邮件打开表现并生成复盘卡片",
-        ],
+        cases: ["生成新品发布 EDM 头图并一键通过 Resend 预览发送", "按订阅用户分组生成差异化活动视觉邮件", "汇总本周营销邮件打开表现并生成复盘卡片"],
     },
     {
         id: "brevo",
@@ -226,11 +199,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Brevo API Key (xkeysib-...)",
         authPlaceholder: "xkeysib-xxxxxxxxxxxxxxxx",
         authParamKey: "BREVO_API_KEY",
-        cases: [
-            "为 Brevo 大促活动设计配套横幅与邮件头图",
-            "读取活动受众标签，定制高转化视觉文案",
-            "将最新营销视觉同步到 Brevo 活动草稿",
-        ],
+        cases: ["为 Brevo 大促活动设计配套横幅与邮件头图", "读取活动受众标签，定制高转化视觉文案", "将最新营销视觉同步到 Brevo 活动草稿"],
     },
     {
         id: "box",
@@ -241,11 +210,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Box Developer Token / OAuth Token",
         authPlaceholder: "输入 Box Access Token",
         authParamKey: "BOX_ACCESS_TOKEN",
-        cases: [
-            "从 Box 素材库拉取产品白底图，生成场景海报",
-            "把本次产出的成片和分层图归档回 Box 文件夹",
-            "检索 Box 中的历史品牌资产作为风格参考",
-        ],
+        cases: ["从 Box 素材库拉取产品白底图，生成场景海报", "把本次产出的成片和分层图归档回 Box 文件夹", "检索 Box 中的历史品牌资产作为风格参考"],
     },
     {
         id: "lark",
@@ -256,11 +221,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "Lark App Token / Bot Credential",
         authPlaceholder: "cli_xxxxxxxxxxxxxxxx",
         authParamKey: "LARK_APP_TOKEN",
-        cases: [
-            "读取 Lark 多维表格的海外社媒排期，批量出图",
-            "将新生成的宣传海报直接推送到 Lark 设计评审群",
-            "从 Lark 文档提取活动要点生成落地页主视觉",
-        ],
+        cases: ["读取 Lark 多维表格的海外社媒排期，批量出图", "将新生成的宣传海报直接推送到 Lark 设计评审群", "从 Lark 文档提取活动要点生成落地页主视觉"],
     },
     {
         id: "feishu",
@@ -271,11 +232,7 @@ const OFFICIAL_CONNECTORS: OfficialConnector[] = [
         authLabel: "飞书应用凭证 (App ID / Tenant Token)",
         authPlaceholder: "cli_xxxxxxxxxxxxxxxx",
         authParamKey: "FEISHU_APP_TOKEN",
-        cases: [
-            "读取飞书多维表格商品清单，一键批量出详情图",
-            "按飞书云文档里的品牌指南生成新品发布海报",
-            "将成片与封面自动推送到飞书项目群确认",
-        ],
+        cases: ["读取飞书多维表格商品清单，一键批量出详情图", "按飞书云文档里的品牌指南生成新品发布海报", "将成片与封面自动推送到飞书项目群确认"],
     },
 ];
 
@@ -347,10 +304,7 @@ export default function ConnectorsPage() {
         return userConnections.filter((item) => item.name.toLowerCase().includes(keyword) || item.serverUrl.toLowerCase().includes(keyword));
     }, [search, userConnections]);
 
-    const featuredConnectors = useMemo(
-        () => FEATURED_ORDER.map((id) => OFFICIAL_CONNECTORS.find((item) => item.id === id)).filter((item): item is OfficialConnector => Boolean(item)),
-        [],
-    );
+    const featuredConnectors = useMemo(() => FEATURED_ORDER.map((id) => OFFICIAL_CONNECTORS.find((item) => item.id === id)).filter((item): item is OfficialConnector => Boolean(item)), []);
 
     const openOfficialModal = (connector: OfficialConnector, startConfiguring = false) => {
         const existing = findBackendConn(connector);
@@ -378,7 +332,7 @@ export default function ConnectorsPage() {
                 name: selectedOfficial.name,
                 transport: transportDraft,
                 serverUrl: url,
-                parameters: token ? { [selectedOfficial.authParamKey]: token } : existing?.parameters ?? {},
+                parameters: token ? { [selectedOfficial.authParamKey]: token } : (existing?.parameters ?? {}),
                 enabled: false,
                 allowedTools: existing?.allowedTools ?? [],
                 allowedUserIds: existing?.allowedUserIds ?? [],
@@ -465,22 +419,8 @@ export default function ConnectorsPage() {
                 <img src="/studio/aklio-connectors-flow-dark-2k.jpg" alt="" draggable={false} className="miora-connectors-hero-bg-img is-aklio-owl is-dark" />
             </div>
             <div className="miora-connectors-shell">
-                {/* Top Sub-Navigation: 技能 | 连接器 | 记忆 ↗ */}
-                <nav className="miora-connectors-subnav" aria-label="技能、连接器与记忆导航">
-                    <Link to="/skills" className="miora-connectors-subnav-link">
-                        <Puzzle className="size-4" strokeWidth={1.9} />
-                        <span>技能</span>
-                    </Link>
-                    <Link to="/connectors" className="miora-connectors-subnav-link is-active" aria-current="page">
-                        <Plug className="size-4" strokeWidth={2} />
-                        <span>连接器</span>
-                    </Link>
-                    <Link to="/settings?section=agent-memory" className="miora-connectors-subnav-link">
-                        <Brain className="size-4" strokeWidth={1.9} />
-                        <span>记忆</span>
-                        <ArrowUpRight className="size-3.5 opacity-60" />
-                    </Link>
-                </nav>
+                {/* 统一能力中心子导航：工具 | 技能 | 插件 | 连接器 | 记忆 ↗ */}
+                <ToolsHubTopBar active="connectors" embedded />
 
                 {/* Hero */}
                 <header className="miora-connectors-hero">
@@ -501,14 +441,7 @@ export default function ConnectorsPage() {
                             </button>
                             <label className="miora-connectors-search">
                                 <Search className="size-4" />
-                                <input
-                                    ref={searchInputRef}
-                                    type="search"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="搜索连接器"
-                                    aria-label="搜索连接器"
-                                />
+                                <input ref={searchInputRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索连接器" aria-label="搜索连接器" />
                                 <kbd>/</kbd>
                             </label>
                         </div>

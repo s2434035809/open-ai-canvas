@@ -67,7 +67,7 @@
             padding: 0 !important;
         }
 
-        & :is(.miora-skills-shell, .miora-connectors-shell) {
+        & :is(.miora-skills-shell, .miora-connectors-shell, .miora-tools-shell, .miora-plugins-shell) {
             padding: 56px var(--mobile-page-gutter) 48px !important;
         }
 

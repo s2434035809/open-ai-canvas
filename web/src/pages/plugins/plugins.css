@@ -3,6 +3,119 @@
     background: var(--user-page-bg);
 }
 
+/* Miora 1:1 插件中心扩展样式（与 /skills 视觉和交互语言完全对齐） */
+.miora-plugin-pill-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+}
+
+.miora-skills-cat-pill.is-active .miora-plugin-pill-dot {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+.miora-plugin-version {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--user-ink-soft);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+}
+
+.miora-plugin-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--user-surface-muted);
+    border: 1px solid var(--user-border);
+    color: var(--user-ink-muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    flex-shrink: 0;
+}
+
+.miora-plugin-status-pill i {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--user-ink-soft);
+}
+
+.miora-plugin-status-pill.is-on {
+    border-color: rgba(16, 185, 129, 0.28);
+    background: rgba(16, 185, 129, 0.1);
+    color: var(--status-success, #10b981);
+}
+
+.miora-plugin-status-pill.is-on i {
+    background: var(--status-success, #10b981);
+}
+
+.miora-plugin-trusted-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--status-success, #10b981);
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.miora-plugin-cover {
+    background:
+        radial-gradient(circle at 82% 18%, color-mix(in srgb, var(--plugin-accent, #fa7014) 24%, transparent), transparent 64%),
+        linear-gradient(145deg, color-mix(in srgb, var(--plugin-accent, #fa7014) 10%, var(--user-surface-muted)), var(--user-surface-muted));
+}
+
+.miora-plugin-cover-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px;
+}
+
+.miora-plugin-cover-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--plugin-accent, #fa7014) 14%, var(--user-surface));
+    border: 1px solid color-mix(in srgb, var(--plugin-accent, #fa7014) 28%, var(--user-border));
+    color: var(--user-ink);
+    transition: transform 200ms ease;
+}
+
+.miora-skill-card:hover .miora-plugin-cover-icon {
+    transform: scale(1.06);
+}
+
+.miora-plugin-cover-badge {
+    position: absolute;
+    right: 6px;
+    bottom: 5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 15px;
+    background: color-mix(in srgb, var(--user-surface) 88%, transparent);
+    border: 1px solid var(--user-border);
+    color: var(--user-ink-muted);
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .plugin-trust-label {
     display: inline-flex;
     align-items: center;

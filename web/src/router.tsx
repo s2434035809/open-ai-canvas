@@ -92,6 +92,8 @@ const SkillWorkbenchPage = workspaceRoutePages.skillWorkbench;
 const ConnectorsPage = preloadableLazy(() => import("@/pages/connectors"));
 const PluginsPage = workspaceRoutePages.plugins;
 const EagleLibraryPage = workspaceRoutePages.eagleLibrary;
+const ToolsHubPage = workspaceRoutePages.tools;
+const ToolDetailPage = workspaceRoutePages.toolDetail;
 const TasksPage = workspaceRoutePages.tasks;
 const ProjectsPage = workspaceRoutePages.projects;
 const ProjectDetailPage = workspaceRoutePages.projectDetail;
@@ -267,6 +269,8 @@ const routes: RouteObject[] = [
             { path: "/skills", element: <RequireAuth>{deferred(<SkillsPage />)}</RequireAuth> },
             { path: "/skills/:skillId/edit", element: <RequireSkillAdmin>{deferred(<SkillWorkbenchPage />)}</RequireSkillAdmin> },
             { path: "/connectors", element: <RequireAuth>{deferred(<ConnectorsPage />)}</RequireAuth> },
+            { path: "/tools", element: <RequireAuth>{deferred(<ToolsHubPage />)}</RequireAuth> },
+            { path: "/tools/:toolId", element: <RequireAuth>{deferred(<ToolDetailPage />)}</RequireAuth> },
             {
                 path: "/plugins",
                 element: (

@@ -41,6 +41,7 @@ import { Link, useNavigate } from "react-router";
 import "./skills-miora.css";
 
 import { PageHeader, PaginationBar, WorkspacePage } from "@/components/layout/workspace-page";
+import { ToolsHubTopBar } from "@/components/layout/tools-hub-top-bar";
 import { WorkspaceErrorState, WorkspaceState } from "@/components/layout/workspace-state";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { cn } from "@/lib/utils";
@@ -203,10 +204,7 @@ export default function SkillsPage() {
     /* 范围计数 + 「我的技能」独立置顶板块（默认展示前 3 条，写操作后自动刷新）。 */
     useEffect(() => {
         let cancelled = false;
-        void Promise.allSettled([
-            ...scopeOptions.map((option) => listSkills({ scope: option.value, page: 1, pageSize: 1 })),
-            listSkills({ scope: "mine", page: 1, pageSize: 12, sort: "updated" }),
-        ]).then((results) => {
+        void Promise.allSettled([...scopeOptions.map((option) => listSkills({ scope: option.value, page: 1, pageSize: 1 })), listSkills({ scope: "mine", page: 1, pageSize: 12, sort: "updated" })]).then((results) => {
             if (cancelled) return;
             const next: Partial<Record<SkillScope, number>> = {};
             scopeOptions.forEach((option, index) => {
@@ -541,22 +539,8 @@ export default function SkillsPage() {
                     <img src="/studio/aklio-skills-flow-dark-2k.jpg" alt="" draggable={false} className="miora-skills-hero-img is-aklio-owl is-dark" />
                 </div>
                 <div className="miora-skills-shell">
-                    {/* Top Sub-Navigation: 技能 | 连接器 | 记忆 ↗ */}
-                    <nav className="miora-connectors-subnav" aria-label="技能、连接器与记忆导航">
-                        <Link to="/skills" className="miora-connectors-subnav-link is-active" aria-current="page">
-                            <Puzzle className="size-4" strokeWidth={2} />
-                            <span>技能</span>
-                        </Link>
-                        <Link to="/connectors" className="miora-connectors-subnav-link">
-                            <Plug className="size-4" strokeWidth={1.9} />
-                            <span>连接器</span>
-                        </Link>
-                        <Link to="/settings?section=agent-memory" className="miora-connectors-subnav-link">
-                            <Brain className="size-4" strokeWidth={1.9} />
-                            <span>记忆</span>
-                            <ArrowUpRight className="size-3.5 opacity-60" />
-                        </Link>
-                    </nav>
+                    {/* 统一能力中心子导航：工具 | 技能 | 插件 | 连接器 | 记忆 ↗ */}
+                    <ToolsHubTopBar active="skills" embedded />
 
                     {/* Hero Section + Dual-Theme Flashlight Rainbow Art */}
                     <header className="miora-skills-hero">
@@ -564,11 +548,7 @@ export default function SkillsPage() {
                             <h1>探索和管理技能</h1>
                             <p>将成熟的工作流程、创作方法形成技能，即可反复调用，更可分享至社区。</p>
                             <div className="miora-skills-hero-actions">
-                                <button
-                                    type="button"
-                                    className="miora-skills-action-btn"
-                                    onClick={() => navigate("/", { state: { creationHome: true, initialPrompt: "帮我创建一个可复用的创作技能，先聊聊这个技能的适用场景与输出规范：" } })}
-                                >
+                                <button type="button" className="miora-skills-action-btn" onClick={() => navigate("/", { state: { creationHome: true, initialPrompt: "帮我创建一个可复用的创作技能，先聊聊这个技能的适用场景与输出规范：" } })}>
                                     <Sparkles className="size-3.5" />
                                     <span>通过对话创建技能</span>
                                 </button>
@@ -587,105 +567,76 @@ export default function SkillsPage() {
                     </header>
 
                     {/* Dedicated "我的技能 (N)" Shelf Section (1:1 miora.design/skills, distinguishing 已加入 vs 我创建的) */}
-                    {scope === "public" && (mySkills.length > 0 || (scopeCounts.mine ?? 0) > 0) ? (() => {
-                        const mineTotalCount = scopeCounts.mine ?? mySkillsTotal;
-                        const createdTotalCount = scopeCounts.created ?? mySkills.filter((item) => item.isOwner).length;
-                        const addedTotalCount = Math.max(0, mineTotalCount - createdTotalCount);
-                        const filteredMySkills = mySkills
-                            .filter((item) => (mySkillsFilter === "added" ? !item.isOwner : mySkillsFilter === "created" ? item.isOwner : true))
-                            .slice(0, 3);
-                        return (
-                            <section className={cn("miora-my-skills-section", mobileMySkillsExpanded && "is-mobile-expanded")} aria-label="我的技能">
-                                <div className="miora-my-skills-head">
-                                    <div className="miora-my-skills-head-left">
-                                        <h2 className="miora-skills-block-title">
-                                            <span>我的技能</span>
-                                            <span className="miora-skills-block-count">({formatSkillCount(mineTotalCount)})</span>
-                                        </h2>
-                                        <button
-                                            type="button"
-                                            className="miora-my-skills-mobile-toggle"
-                                            aria-expanded={mobileMySkillsExpanded}
-                                            aria-controls="miora-my-skills-filters miora-my-skills-content"
-                                            aria-label={mobileMySkillsExpanded ? "收起我的技能" : "展开我的技能"}
-                                            onClick={() => setMobileMySkillsExpanded((expanded) => !expanded)}
-                                        >
-                                            <span>{mobileMySkillsExpanded ? "收起" : "展开"}</span>
-                                            <ChevronDown className="size-3.5" aria-hidden="true" />
-                                        </button>
-                                        <div id="miora-my-skills-filters" className="miora-my-skills-subtabs" role="tablist" aria-label="我的技能来源筛选">
-                                            <button
-                                                type="button"
-                                                role="tab"
-                                                aria-selected={mySkillsFilter === "all"}
-                                                className={cn("miora-my-skills-subtab", mySkillsFilter === "all" && "is-active")}
-                                                onClick={() => setMySkillsFilter("all")}
-                                            >
-                                                <span>全部</span>
-                                                <span>{formatSkillCount(mineTotalCount)}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                role="tab"
-                                                aria-selected={mySkillsFilter === "added"}
-                                                className={cn("miora-my-skills-subtab", mySkillsFilter === "added" && "is-active")}
-                                                onClick={() => setMySkillsFilter("added")}
-                                            >
-                                                <span>已加入</span>
-                                                <span>{formatSkillCount(addedTotalCount)}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                role="tab"
-                                                aria-selected={mySkillsFilter === "created"}
-                                                className={cn("miora-my-skills-subtab", mySkillsFilter === "created" && "is-active")}
-                                                onClick={() => setMySkillsFilter("created")}
-                                            >
-                                                <span>我创建的</span>
-                                                <span>{formatSkillCount(createdTotalCount)}</span>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="miora-my-skills-more"
-                                        onClick={() => selectScope(mySkillsFilter === "created" ? "created" : "mine")}
-                                    >
-                                        <span>查看全部</span>
-                                        <ChevronRight className="size-3.5" aria-hidden="true" />
-                                    </button>
-                                </div>
-                                <div id="miora-my-skills-content" className="miora-my-skills-content">
-                                    {filteredMySkills.length > 0 ? (
-                                        renderSkillGrid(filteredMySkills, "is-my-skills")
-                                    ) : (
-                                        <div className="miora-my-skills-empty">
-                                            {mySkillsFilter === "added"
-                                                ? "还没有从技能广场开启技能，点击下方卡片右上角的开关即可加入。"
-                                                : "还没有自己创建的技能。"}
-                                        </div>
-                                    )}
-                                </div>
-                            </section>
-                        );
-                    })() : null}
+                    {scope === "public" && (mySkills.length > 0 || (scopeCounts.mine ?? 0) > 0)
+                        ? (() => {
+                              const mineTotalCount = scopeCounts.mine ?? mySkillsTotal;
+                              const createdTotalCount = scopeCounts.created ?? mySkills.filter((item) => item.isOwner).length;
+                              const addedTotalCount = Math.max(0, mineTotalCount - createdTotalCount);
+                              const filteredMySkills = mySkills.filter((item) => (mySkillsFilter === "added" ? !item.isOwner : mySkillsFilter === "created" ? item.isOwner : true)).slice(0, 3);
+                              return (
+                                  <section className={cn("miora-my-skills-section", mobileMySkillsExpanded && "is-mobile-expanded")} aria-label="我的技能">
+                                      <div className="miora-my-skills-head">
+                                          <div className="miora-my-skills-head-left">
+                                              <h2 className="miora-skills-block-title">
+                                                  <span>我的技能</span>
+                                                  <span className="miora-skills-block-count">({formatSkillCount(mineTotalCount)})</span>
+                                              </h2>
+                                              <button
+                                                  type="button"
+                                                  className="miora-my-skills-mobile-toggle"
+                                                  aria-expanded={mobileMySkillsExpanded}
+                                                  aria-controls="miora-my-skills-filters miora-my-skills-content"
+                                                  aria-label={mobileMySkillsExpanded ? "收起我的技能" : "展开我的技能"}
+                                                  onClick={() => setMobileMySkillsExpanded((expanded) => !expanded)}
+                                              >
+                                                  <span>{mobileMySkillsExpanded ? "收起" : "展开"}</span>
+                                                  <ChevronDown className="size-3.5" aria-hidden="true" />
+                                              </button>
+                                              <div id="miora-my-skills-filters" className="miora-my-skills-subtabs" role="tablist" aria-label="我的技能来源筛选">
+                                                  <button type="button" role="tab" aria-selected={mySkillsFilter === "all"} className={cn("miora-my-skills-subtab", mySkillsFilter === "all" && "is-active")} onClick={() => setMySkillsFilter("all")}>
+                                                      <span>全部</span>
+                                                      <span>{formatSkillCount(mineTotalCount)}</span>
+                                                  </button>
+                                                  <button type="button" role="tab" aria-selected={mySkillsFilter === "added"} className={cn("miora-my-skills-subtab", mySkillsFilter === "added" && "is-active")} onClick={() => setMySkillsFilter("added")}>
+                                                      <span>已加入</span>
+                                                      <span>{formatSkillCount(addedTotalCount)}</span>
+                                                  </button>
+                                                  <button
+                                                      type="button"
+                                                      role="tab"
+                                                      aria-selected={mySkillsFilter === "created"}
+                                                      className={cn("miora-my-skills-subtab", mySkillsFilter === "created" && "is-active")}
+                                                      onClick={() => setMySkillsFilter("created")}
+                                                  >
+                                                      <span>我创建的</span>
+                                                      <span>{formatSkillCount(createdTotalCount)}</span>
+                                                  </button>
+                                              </div>
+                                          </div>
+                                          <button type="button" className="miora-my-skills-more" onClick={() => selectScope(mySkillsFilter === "created" ? "created" : "mine")}>
+                                              <span>查看全部</span>
+                                              <ChevronRight className="size-3.5" aria-hidden="true" />
+                                          </button>
+                                      </div>
+                                      <div id="miora-my-skills-content" className="miora-my-skills-content">
+                                          {filteredMySkills.length > 0 ? (
+                                              renderSkillGrid(filteredMySkills, "is-my-skills")
+                                          ) : (
+                                              <div className="miora-my-skills-empty">{mySkillsFilter === "added" ? "还没有从技能广场开启技能，点击下方卡片右上角的开关即可加入。" : "还没有自己创建的技能。"}</div>
+                                          )}
+                                      </div>
+                                  </section>
+                              );
+                          })()
+                        : null}
 
                     {/* Scope Tabs (探索技能 | 我的技能 | 我创建的 | 我的收藏) */}
                     <div className="miora-skills-section-head">
                         <div className="miora-skills-scope-tabs" role="tablist" aria-label="技能范围">
                             {scopeOptions.map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={scope === option.value}
-                                    className={cn("miora-skills-scope-tab", scope === option.value && "is-active")}
-                                    onClick={() => selectScope(option.value)}
-                                >
+                                <button key={option.value} type="button" role="tab" aria-selected={scope === option.value} className={cn("miora-skills-scope-tab", scope === option.value && "is-active")} onClick={() => selectScope(option.value)}>
                                     <span>{option.label}</span>
-                                    {typeof scopeCounts[option.value] === "number" ? (
-                                        <span className="miora-skills-scope-count">({formatSkillCount(scopeCounts[option.value] ?? 0)})</span>
-                                    ) : null}
+                                    {typeof scopeCounts[option.value] === "number" ? <span className="miora-skills-scope-count">({formatSkillCount(scopeCounts[option.value] ?? 0)})</span> : null}
                                 </button>
                             ))}
                         </div>
@@ -1057,12 +1008,7 @@ function SkillCard({
     const menuItems = [
         { key: "detail", label: "查看详情" },
         ...(canManage
-            ? [
-                  { key: "workbench", label: workbenchLabel },
-                  { key: "edit", label: "编辑技能信息" },
-                  { type: "divider" as const },
-                  { key: "delete", label: "删除技能", danger: true },
-              ]
+            ? [{ key: "workbench", label: workbenchLabel }, { key: "edit", label: "编辑技能信息" }, { type: "divider" as const }, { key: "delete", label: "删除技能", danger: true }]
             : skill.isOwner
               ? []
               : [{ key: "toggle-added", label: skill.isAdded ? "从我的技能移除" : "加入我的技能", disabled: loading }]),
@@ -1083,12 +1029,7 @@ function SkillCard({
                 <div className="miora-skill-card-top-actions">
                     {canManage ? (
                         <Tooltip title={workbenchLabel}>
-                            <button
-                                type="button"
-                                className="miora-skill-icon-btn"
-                                aria-label={`${workbenchLabel}：${skill.skillName}`}
-                                onClick={onOpenWorkbench}
-                            >
+                            <button type="button" className="miora-skill-icon-btn" aria-label={`${workbenchLabel}：${skill.skillName}`} onClick={onOpenWorkbench}>
                                 <Pencil className="size-3.5" aria-hidden="true" />
                             </button>
                         </Tooltip>
@@ -1098,24 +1039,10 @@ function SkillCard({
                         placement="bottomRight"
                         menu={{
                             items: menuItems,
-                            onClick: ({ key }) =>
-                                key === "detail"
-                                    ? onOpen()
-                                    : key === "workbench"
-                                      ? onOpenWorkbench()
-                                      : key === "edit"
-                                        ? onEdit()
-                                        : key === "delete"
-                                          ? onDelete()
-                                          : onAdd(),
+                            onClick: ({ key }) => (key === "detail" ? onOpen() : key === "workbench" ? onOpenWorkbench() : key === "edit" ? onEdit() : key === "delete" ? onDelete() : onAdd()),
                         }}
                     >
-                        <button
-                            type="button"
-                            className="miora-skill-icon-btn"
-                            aria-label={`${skill.skillName} 更多操作`}
-                            title="更多操作"
-                        >
+                        <button type="button" className="miora-skill-icon-btn" aria-label={`${skill.skillName} 更多操作`} title="更多操作">
                             <MoreHorizontal className="size-4" aria-hidden="true" />
                         </button>
                     </Dropdown>
@@ -1160,20 +1087,11 @@ function SkillCard({
                                     menu={{
                                         selectable: true,
                                         selectedKeys: [skill.libraryCategoryId || "__uncategorized__"],
-                                        items: [
-                                            { key: "__uncategorized__", label: "未分类" },
-                                            ...libraryCategories.map((category) => ({ key: category.id, label: category.name })),
-                                        ],
+                                        items: [{ key: "__uncategorized__", label: "未分类" }, ...libraryCategories.map((category) => ({ key: category.id, label: category.name }))],
                                         onClick: ({ key }) => onSetLibraryCategory(key === "__uncategorized__" ? "" : key),
                                     }}
                                 >
-                                    <button
-                                        type="button"
-                                        className="miora-skill-chip"
-                                        aria-label={`设置技能分类，当前为${libraryCategoryLabel}`}
-                                        title="设置技能库分类"
-                                        disabled={loading}
-                                    >
+                                    <button type="button" className="miora-skill-chip" aria-label={`设置技能分类，当前为${libraryCategoryLabel}`} title="设置技能库分类" disabled={loading}>
                                         <FolderInput className="size-3 shrink-0" aria-hidden="true" />
                                         <span className="truncate">{libraryCategoryLabel}</span>
                                         <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
@@ -1184,14 +1102,7 @@ function SkillCard({
 
                         <div className="miora-skill-card-metrics">
                             <Tooltip title={likeLabel}>
-                                <button
-                                    type="button"
-                                    disabled={loading}
-                                    className="miora-skill-metric-btn"
-                                    aria-pressed={skill.isLike}
-                                    aria-label={likeLabel}
-                                    onClick={onLike}
-                                >
+                                <button type="button" disabled={loading} className="miora-skill-metric-btn" aria-pressed={skill.isLike} aria-label={likeLabel} onClick={onLike}>
                                     <Heart className={cn("size-3.5", skill.isLike && "fill-current")} aria-hidden="true" />
                                     <span>{formatSkillCount(skill.likeCount)}</span>
                                 </button>

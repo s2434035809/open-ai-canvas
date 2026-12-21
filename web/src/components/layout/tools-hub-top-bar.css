@@ -1,0 +1,147 @@
+/*
+ * 能力中心统一子导航条（工具 | 技能 | 插件 | 连接器 | 记忆 ↗ + 回到画布）
+ * 统一用于 /tools、/skills、/plugins、/connectors，彻底消除双顶栏与窄屏侧栏按钮遮挡。
+ */
+
+.tools-hub-topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky, 20);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4, 16px);
+    min-height: 54px;
+    padding: 0 var(--space-6, 24px);
+    background: var(--user-surface);
+    border-bottom: 1px solid var(--user-border);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.tools-hub-topbar::-webkit-scrollbar {
+    display: none;
+}
+
+.tools-hub-topbar.is-embedded {
+    position: static;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border-bottom: 1px solid var(--user-border);
+    margin-bottom: var(--space-5, 20px);
+}
+
+.tools-hub-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6, 24px);
+    height: 100%;
+    flex-shrink: 0;
+}
+
+.tools-hub-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 54px;
+    padding: 0 2px;
+    font-size: var(--fs-body, 14px);
+    font-weight: 500;
+    color: var(--user-ink-muted);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color var(--motion-dur-fast, 150ms) ease;
+}
+
+.tools-hub-topbar.is-embedded .tools-hub-tab {
+    height: 44px;
+}
+
+.tools-hub-tab:hover {
+    color: var(--user-ink);
+}
+
+.tools-hub-tab.is-active {
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.tools-hub-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--miora-brand, #fa7014);
+}
+
+.tools-hub-tab:focus-visible {
+    outline: var(--focus-ring-width, 2px) solid var(--ring);
+    outline-offset: -4px;
+    border-radius: var(--r-xs, 4px);
+}
+
+.tools-hub-topbar-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2, 8px);
+    flex-shrink: 0;
+}
+
+.tools-hub-back-canvas {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--r-md, 8px);
+    border: 1px solid var(--user-border);
+    background: var(--user-surface);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption, 12px);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background var(--motion-dur-fast, 150ms) ease,
+        color var(--motion-dur-fast, 150ms) ease,
+        border-color var(--motion-dur-fast, 150ms) ease;
+}
+
+.tools-hub-back-canvas:hover {
+    background: var(--user-surface-muted);
+    color: var(--user-ink);
+    border-color: var(--user-border-strong);
+}
+
+.tools-hub-back-canvas:focus-visible {
+    outline: var(--focus-ring-width, 2px) solid var(--ring);
+    outline-offset: 2px;
+}
+
+/* 1023px 以下左侧存在悬浮「展开侧栏」按钮（x:14, w:36），留出安全左距防止遮挡 */
+@media (max-width: 1023px) {
+    .tools-hub-topbar:not(.is-embedded) {
+        padding-left: 62px;
+        padding-right: var(--space-4, 16px);
+    }
+}
+
+@media (max-width: 760px) {
+    .tools-hub-tabs {
+        gap: var(--space-4, 16px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tools-hub-back-canvas,
+    .tools-hub-tab {
+        transition: none;
+    }
+}

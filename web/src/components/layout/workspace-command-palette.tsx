@@ -1,4 +1,4 @@
-import { Bot, Brush, Command, Home, Search, ShoppingBag, X } from "lucide-react";
+import { Bot, Brush, Command, Home, Link2, Plug, Search, ShoppingBag, Wrench, X } from "lucide-react";
 import { useGlobalAgentStore } from "@/stores/use-global-agent-store";
 import { useShopAgentStore } from "@/pages/shop/shop-agent-store";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
@@ -29,6 +29,7 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
     const pagePath = workspacePagePath(pathname);
     const inEcommerce = pagePath === "/ecommerce" || pagePath.startsWith("/ecommerce/");
     const features = useUserStore((state) => state.features);
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
     const canUseSkills = useSkillLibraryAccess();
     const [query, setQuery] = useState("");
     const [highlight, setHighlight] = useState(0);
@@ -47,15 +48,16 @@ export function WorkspaceCommandPalette({ open, onClose }: { open: boolean; onCl
             toolEntry("canvas", "/canvas"),
             ...(features.taskCenterEnabled ? [toolEntry("tasks", "/tasks")] : []),
             toolEntry("assets", "/assets"),
+            { id: "tools", title: "工具", icon: Wrench, to: "/tools" },
             ...(canUseSkills ? [toolEntry("skills", "/skills")] : []),
+            ...(features.pluginCenterEnabled || isAdmin ? [{ id: "plugins", title: "插件", icon: Link2, to: "/plugins" }] : []),
+            { id: "connectors", title: "连接器", icon: Plug, to: "/connectors" },
             ...(features.creditsEnabled ? [{ ...toolEntry("wallet"), run: () => openWorkspaceWallet() }] : []),
             toolEntry("settings", "/settings"),
             // 电商工作台下唤起 Mye 电商 Agent；其余工作区唤起影策全局 Agent。
-            inEcommerce
-                ? { id: "agent", title: "电商 Agent", icon: Bot, run: () => useShopAgentStore.getState().setOpen(true) }
-                : { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
+            inEcommerce ? { id: "agent", title: "电商 Agent", icon: Bot, run: () => useShopAgentStore.getState().setOpen(true) } : { id: "agent", title: t("shell.palette.agent"), icon: Bot, run: () => useGlobalAgentStore.getState().openAgent() },
         ];
-    }, [features, t, i18n.language, canUseSkills, inEcommerce]);
+    }, [features, isAdmin, t, i18n.language, canUseSkills, inEcommerce]);
 
     const filtered = useMemo(() => {
         const keyword = query.trim().toLowerCase();

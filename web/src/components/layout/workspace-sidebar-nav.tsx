@@ -8,6 +8,7 @@ import {
     History as HistoryIcon,
     Image as ImageIcon,
     Infinity as InfinityIcon,
+    Link2,
     Package,
     PanelLeftClose,
     PanelLeftOpen,
@@ -19,6 +20,7 @@ import {
     UsersRound,
     Video,
     Wallet,
+    Wrench,
     X,
 } from "lucide-react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
@@ -105,8 +107,7 @@ export function buildNav(features: FeatureAvailability, isAdmin: boolean, t: TFu
                 ...(features.imageWorkbenchEnabled ? [{ id: "toolbox-image", title: t("nav.sidebar.toolboxImage"), icon: ImageIcon, to: "/toolbox/image" }] : []),
                 ...(features.videoWorkbenchEnabled ? [{ id: "toolbox-video", title: t("nav.sidebar.toolboxVideo"), icon: Video, to: "/toolbox/video" }] : []),
                 { ...toolItem("assets", "/assets", t), title: t("nav.sidebar.assets") },
-                ...(features.pluginCenterEnabled || isAdmin ? [{ ...toolItem("plugins", "/plugins", t), title: t("nav.sidebar.plugins") }] : []),
-                { id: "skills-hub", title: "技能 · 连接器 · 记忆", icon: Package, to: "/skills" },
+                { id: "skills-hub", title: "工具 · 技能 · 连接器", collapsedTitle: "扩展", icon: Package, to: "/skills" },
                 ...(features.teamsEnabled ? [{ id: "teams", title: "公司与团队", collapsedTitle: "团队", icon: Users, to: "/teams" }] : []),
             ],
         },
@@ -469,17 +470,22 @@ function NavGroup({ group, activeId, onNavigate, onOpenSearch, onLogout, collaps
 function SkillsHubPopoverNavItem({ item, activeId, collapsed, onSelect }: { item: WorkspaceNavItem; activeId: string; collapsed: boolean; onSelect: () => void }) {
     const [open, setOpen] = useState(false);
     const { pathname, search } = useLocation();
+    const features = useUserStore((state) => state.features);
+    const isAdmin = useUserStore((state) => state.user?.role === "admin");
     const Icon = item.icon;
     const isActive = activeId === "skills-hub";
     const reducedMotion = useReducedMotion();
+    const showPlugins = features.pluginCenterEnabled || isAdmin;
     const entries = [
+        { to: "/tools", title: "工具", desc: "独立图像、空间、游戏与纹理工具", icon: Wrench, active: pathname === "/tools" || pathname.startsWith("/tools/") },
         { to: "/skills", title: "技能", desc: "可复用的提示词与工作流", icon: Puzzle, active: pathname.startsWith("/skills") },
-        { to: "/connectors", title: "连接器", desc: "连接你常用的应用", icon: Plug, active: pathname.startsWith("/connectors") },
-        { to: "/settings?section=agent-memory", title: "记忆", desc: "影策对你的记忆", icon: Brain, active: pathname.startsWith("/settings") && search.includes("agent-memory") },
+        ...(showPlugins ? [{ to: "/plugins", title: "插件", desc: "模型渠道、素材库与工作流插件", icon: Link2, active: pathname.startsWith("/plugins") }] : []),
+        { to: "/connectors", title: "连接器", desc: "连接你常用的外部应用", icon: Plug, active: pathname.startsWith("/connectors") },
+        { to: "/settings?section=agent-memory", title: "记忆", desc: "影策对你的长期记忆", icon: Brain, active: pathname.startsWith("/settings") && search.includes("agent-memory") },
     ];
 
     const popoverContent = (
-        <div className="miora-hub-popover-card" role="menu" aria-label="技能 · 连接器 · 记忆">
+        <div className="miora-hub-popover-card" role="menu" aria-label="工具 · 技能 · 插件 · 连接器 · 记忆">
             {entries.map((entry) => {
                 const EntryIcon = entry.icon;
                 return (
@@ -488,6 +494,8 @@ function SkillsHubPopoverNavItem({ item, activeId, collapsed, onSelect }: { item
                         to={entry.to}
                         role="menuitem"
                         className={cn("miora-hub-popover-item", entry.active && "is-active")}
+                        onFocus={() => preloadWorkspaceRoute(entry.to)}
+                        onPointerEnter={() => preloadWorkspaceRoute(entry.to)}
                         onClick={() => {
                             setOpen(false);
                             onSelect();
@@ -535,7 +543,7 @@ function SkillsHubPopoverNavItem({ item, activeId, collapsed, onSelect }: { item
                                 <Icon className="size-4.5 shrink-0" strokeWidth={2.2} />
                             </span>
                         ) : null}
-                        <span className="app-workspace-nav-title truncate">{collapsed ? "技能" : item.title}</span>
+                        <span className="app-workspace-nav-title truncate">{collapsed ? (item.collapsedTitle ?? "扩展") : item.title}</span>
                     </span>
                 </Link>
             </Popover>
@@ -551,7 +559,7 @@ export function workspaceNavActiveId(pathname: string, section?: string | null) 
     if (segments[0] === "toolbox" && segments[1]) return `toolbox-${segments[1]}`;
     const slug = segments[0] || "home";
     if (slug === "create" || slug === "c") return "home";
-    if (slug === "skills" || slug === "connectors" || (slug === "settings" && section === "agent-memory")) return "skills-hub";
+    if (slug === "tools" || slug === "skills" || slug === "plugins" || slug === "connectors" || (slug === "settings" && section === "agent-memory")) return "skills-hub";
     return slug === "settings" && section ? `settings:${section}` : slug;
 }
 

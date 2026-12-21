@@ -56,6 +56,7 @@ func RegisterCanvasAPI(api *gin.RouterGroup, svc *service.Service) {
 	RegisterSkillRoutes(api, svc)
 	RegisterAdminSkillRoutes(api, svc)
 	RegisterToolRoutes(api, svc)
+	RegisterMediaToolsRoutes(api, svc)
 	RegisterPoseLibraryRoutes(api, svc)
 	RegisterInspirationFeedRoutes(api, svc)
 	RegisterDiscoverCanvasRoutes(api, svc)
